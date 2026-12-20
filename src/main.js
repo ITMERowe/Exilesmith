@@ -19,7 +19,7 @@ const fail = (text) => { dialog.showErrorBox('Exilesmith', text); app.quit(); };
 if (fs.existsSync(path.join(ROOT, 'portable'))) app.setPath('userData', path.join(path.dirname(process.execPath), 'data'));
 
 async function offerUpdate(win) {
-  const u = await findUpdate(app.getVersion());
+  const u = await findUpdate(app.getVersion(), require('../package.json').hotfix);
   if (!u || win.isDestroyed()) return;
   const { response } = await dialog.showMessageBox(win, { type: 'info', title: 'Exilesmith', message: `Exilesmith ${u.version} is available`,
     detail: `You have ${app.getVersion()}.`, buttons: ['Open download page', 'Later'], defaultId: 0, cancelId: 1 });
