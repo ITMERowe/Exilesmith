@@ -1,0 +1,101 @@
+// Local server for the build viewer. Serves this folder and answers:
+//   POST /api/calc   {xml}        -> Path of Building's numbers for every skill (engine/server.lua)
+//   POST /api/query  {xml, slot}  -> PoB's own weighted trade search for a slot (the upgrade finder, from upgrade-checker/)
+// Run: node serve.js   then open http://127.0.0.1:8765/build-viewer.html   (127.0.0.1 only)
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const ROOT = __dirname, ENGINE = path.join(ROOT, 'engine'), PORT = +process.env.PORT || 8765;
+const { createEngine } = require('./upgrade-checker/src/pobengine.js');
+const finder = createEngine({ log: () => {}, appPath: path.join(ROOT, 'upgrade-checker'), packaged: false });
+const verdict = require('./upgrade-checker/src/core/pobverdict.js');
+const { find, tradeoff, bare } = require('./find.js');
+const { rank, anointNames } = require('./anoint.js');
+// the finder engine holds one build at a time: one request uses it from load to verdict before the next
+let turn = Promise.resolve();
+const inTurn = (job) => { const r = turn.then(job); turn = r.catch(() => {}); return r; };
+const SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Belt', 'Amulet', 'Ring 1', 'Ring 2'];
+
+// which of your slots an item class is tried in (both ring slots; a one-hander in either hand)
+const ITEM_SLOTS = [[/^Helmets?$/i, ['Helmet']], [/^Body Armours?$/i, ['Body Armour']], [/^Gloves$/i, ['Gloves']], [/^Boots$/i, ['Boots']], [/^Belts?$/i, ['Belt']], [/^Amulets?$/i, ['Amulet']],
+  [/^Rings?$/i, ['Ring 1', 'Ring 2']], [/^(Shields?|Foci|Focus|Quivers?|Bucklers?)$/i, ['Weapon 2']], [/(Wands?|Sceptres?|Daggers?|Claws?|One Hand|Spears?|Flails?)/i, ['Weapon 1', 'Weapon 2']], [/(Bows?|Staves|Staff|Two Hand|Crossbows?|Talismans?)/i, ['Weapon 1']]];
+
+// calc engine: one persistent PoB process speaking JSON lines (engine/server.lua)
+let calc = null, calcBuf = '', calcWait = null, chain = Promise.resolve();
+function calcProc() {
+  if (calc && calc.exitCode === null) return calc;
+  calc = spawn(path.join(ENGINE, 'host', 'pobhost.exe'), [path.join(ENGINE, 'server.lua')], {
+    cwd: path.join(ENGINE, 'pob'), windowsHide: true,
+    env: { ...process.env, ENGINE_DIR: ENGINE.replace(/\\/g, '/'), HOST_DIR: path.join(ENGINE, 'host') },
+  });
+  calc.stderr.on('data', () => {});
+  calc.stdout.setEncoding('utf8');
+  calc.stdout.on('data', (c) => {
+    calcBuf += c; let i;
+    while ((i = calcBuf.indexOf('\n')) >= 0) {
+      const line = calcBuf.slice(0, i); calcBuf = calcBuf.slice(i + 1);
+      if (line.startsWith('@@') && calcWait) { const w = calcWait; calcWait = null; w(JSON.parse(line.slice(2))); }
+    }
+  });
+  calc.on('exit', () => { if (calcWait) { calcWait({ ok: false, error: 'engine stopped' }); calcWait = null; } });
+  return calc;
+}
+const ask = (req) => (chain = chain.then(() => new Promise((res) => { const p = calcProc(); calcWait = res; p.stdin.write(JSON.stringify(req) + '\n'); })));
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css' };
+const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+const readBody = (req) => new Promise((ok, no) => { let n = 0; const b = []; req.on('data', (c) => { n += c.length; if (n > 20e6) { no(new Error('too large')); req.destroy(); } else b.push(c); }); req.on('end', () => ok(Buffer.concat(b).toString())); });
+
+module.exports = http.createServer(async (req, res) => {
+  try {
+    if (req.method === 'POST' && req.url === '/api/calc') return send(res, 200, await ask({ cmd: 'load', xml: JSON.parse(await readBody(req)).xml }));
+    if (req.method === 'POST' && req.url === '/api/gems') {
+      const { xml, group } = JSON.parse(await readBody(req));
+      return send(res, 200, await ask({ cmd: 'gems', xml, group: Number(group) }));
+    }
+    if (req.method === 'POST' && req.url === '/api/tree') {
+      const { xml, respec } = JSON.parse(await readBody(req));
+      return send(res, 200, await ask({ cmd: 'tree', xml, respec: !!respec }));
+    }
+    if (req.method === 'POST' && req.url === '/api/why') {
+      const { xml, add } = JSON.parse(await readBody(req));
+      return send(res, 200, await ask({ cmd: 'why', xml, add: [].concat(add).map(Number) }));
+    }
+    if (req.method === 'POST' && req.url === '/api/query') {
+      const { xml, slot } = JSON.parse(await readBody(req));
+      if (!SLOTS.includes(slot)) return send(res, 200, { ok: false, error: 'No search for that slot.' });
+      const q = await inTurn(async () => { await finder.loadBuild(xml); return finder.makeQuery({ slot, weights: [{ stat: 'TotalDPS', weightMult: 0.6 }, { stat: 'TotalEHP', weightMult: 0.4 }] }); });
+      return send(res, 200, { ok: true, query: typeof q.query === 'string' ? JSON.parse(q.query) : q.query });
+    }
+    if (req.method === 'POST' && req.url === '/api/verdict') {
+      const { xml, item } = JSON.parse(await readBody(req));
+      const cls = (String(item).match(/^Item Class:\s*(.+)$/im) || [])[1] || '';
+      const slots = ITEM_SLOTS.find(([re]) => re.test(cls));
+      if (!slots) return send(res, 200, { ok: false, error: cls ? `Can't compare "${cls}" yet.` : 'Paste the item as copied in game (Ctrl+C over it), including the Item Class line.' });
+      const [info, out] = await inTurn(async () => [await finder.loadBuild(xml), await finder.evalItems(slots[1].map((slot) => ({ slot, text: item })))]);
+      const ci = verdict.hasCI(info.stats);
+      const judged = out.map((r, i) => r && r.ok ? { slot: slots[1][i], ...verdict.judge(r.before, r.after, { ignoreChaos: ci }) } : null).filter(Boolean);
+      const best = judged.map(tradeoff).sort((a, b) => b.score - a.score)[0];
+      return send(res, 200, best ? { ok: true, result: best } : { ok: false, error: (out.find((r) => r && r.error) || {}).error || 'Path of Building could not read this item.' });
+    }
+    if (req.method === 'POST' && req.url === '/api/find') {
+      const { xml, slot, filters } = JSON.parse(await readBody(req));
+      if (!SLOTS.includes(slot)) return send(res, 200, { ok: false, error: 'No search for that slot.' });
+      return send(res, 200, await inTurn(() => find(finder, xml, slot, filters || {})));
+    }
+    // every notable tried as the amulet's anointment, against the one it has now
+    if (req.method === 'POST' && req.url === '/api/anoint') {
+      const { xml } = JSON.parse(await readBody(req));
+      const r = await ask({ cmd: 'anoint', xml: bare(xml) });
+      if (!r.ok) return send(res, 200, r);
+      return send(res, 200, { ...rank(r, anointNames(xml)), noAmulet: !/<Slot [^>]*name="Amulet"[^>]*itemId="[1-9]|<Slot [^>]*itemId="[1-9]\d*"[^>]*name="Amulet"/.test(xml) });
+    }
+    if (req.url === '/api/ping') return send(res, 200, { ok: true });
+    // static files, kept inside this folder
+    const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'build-viewer.html';
+    const file = path.resolve(ROOT, rel);
+    if (!file.startsWith(ROOT + path.sep) || file.startsWith(path.join(ROOT, 'upgrade-checker')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'Not found', 'text/plain');
+    send(res, 200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
+  } catch (e) { send(res, 200, { ok: false, error: String(e.message || e) }); }
+}).listen(PORT, '127.0.0.1', () => console.log(`Build viewer: http://127.0.0.1:${PORT}/build-viewer.html  (Ctrl+C to stop)`));
+process.on('exit', () => { try { calc && calc.kill(); finder.stop(); } catch (_) {} });
+process.on('SIGINT', () => process.exit(0));

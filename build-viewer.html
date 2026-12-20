@@ -1,0 +1,1417 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exilesmith</title>
+<style>
+:root{
+  --bg:#0c0a08;--panel:#15110d;--panel-2:#1c1610;--line:#34291c;--line-hi:#5a4630;
+  --gold:#d6b574;--gold-dim:#a68b5b;--text:#d8ccb6;--muted:#9a8c74;
+  --normal:#d0d0d0;--magic:#9a9aff;--rare:#ffe36e;--unique:#e07a35;
+  --fire:#ff7a5c;--cold:#6cc0ff;--light:#ffe05c;--chaos:#d070e0;
+  --s:clamp(26px,calc((100vw - 110px)/8),44px);--gap:4px;
+  --ease:cubic-bezier(.16,1,.3,1);
+}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+::selection{background:#5a4630;color:#fff}
+*{}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:normal;margin:0}
+h1{font-size:20px;color:var(--gold)}
+h2{font-size:16px;color:var(--gold);margin-bottom:10px}
+
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+.import{display:flex;gap:8px;flex:1;min-width:260px;max-width:640px;margin-left:auto}
+input[type=text]{flex:1;min-width:0;height:44px;background:#080604;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:0 12px;font:inherit}
+input[type=text]::placeholder{color:var(--muted)}
+.btn{height:44px;padding:0 16px;display:inline-flex;align-items:center;background:var(--panel-2);color:var(--gold);border:1px solid var(--line-hi);border-radius:6px;cursor:pointer;font:inherit;transition:background .15s,border-color .15s}
+.btn:hover{background:#2a2016;border-color:var(--gold-dim)}
+.btn.primary{background:var(--gold);color:#1a1209;border-color:var(--gold);font-weight:600}
+.btn.primary:hover{background:#e6c68a}
+#msg{width:100%;font-size:13px;color:var(--muted);min-height:0}
+#msg.err{color:#ff8a7a}
+
+main{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr) auto;gap:24px;padding:24px;align-items:start}
+#tree{min-height:200px}
+#tsvg{width:100%;height:min(66vh,640px);background:#0c0a08;border:1px solid var(--line);border-radius:10px;touch-action:none;cursor:grab;display:block}#tsvg:active{cursor:grabbing}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.btn.sm{height:32px;font-size:13px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{background:none;border:0;color:var(--muted);padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:32px}.seg button.on{background:#2a2218;color:var(--gold-dim)}.seg button:disabled{opacity:.4;cursor:default}
+.nl{list-style:none;margin:0;padding:0;font-size:13px}.nl li{padding:6px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}.nl span{color:var(--muted);font-size:12px}.nl .nt{color:#f0c050}.nl .ks{color:#ff9a4a}
+.ntip{position:fixed;z-index:100;max-width:320px;background:#0b0907;border:1px solid var(--gold-dim);border-radius:8px;padding:8px 10px;font-size:13px;pointer-events:none;color:#9a9aff}.ntip b{display:block;color:#f0c050;margin-bottom:2px}.ntip small{display:block;color:var(--muted);margin-top:4px}
+@media(max-width:1100px){main{grid-template-columns:1fr;padding:16px}#tree{display:none}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:20px}
+.sub{color:var(--muted);font-size:13px;margin:-6px 0 12px}
+
+.inv{display:grid;grid-template-columns:repeat(8,var(--s));grid-auto-rows:var(--s);justify-content:center;gap:var(--gap)}
+.slot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px;text-align:center;
+  background:#0a0806;border:1px solid var(--line);border-radius:6px;color:var(--muted);font-size:12px;line-height:1.2;overflow:visible}
+.slot .lbl{font-size:11px;color:#6f634f}
+.slot.full{border-color:var(--c);background:color-mix(in srgb,var(--c) 9%,#0a0806);color:var(--c);cursor:default;
+  animation:in .5s var(--ease) backwards;animation-delay:calc(var(--i)*35ms)}
+.slot.full .nm{font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.slot.full .base{font-size:11px;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.slot.tall .nm{-webkit-line-clamp:5}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.slot.full{animation:none}}
+
+.tip{display:none;position:absolute;z-index:20;top:0;left:auto;right:calc(100% + 8px);width:min(480px,92vw);
+  background:#0a0806;border:1px solid var(--c);border-radius:8px;padding:12px;text-align:left;color:var(--text);font-size:13px;
+  box-shadow:0 8px 24px #000b}
+.slot.left .tip{left:auto;right:calc(100% + 8px)}
+.slot:hover,.slot:focus-visible{z-index:50}
+.slot:hover .tip,.slot:focus-visible .tip{display:block}
+@media(max-width:820px){.tip,.slot.left .tip{position:fixed;left:12px;right:12px;top:auto;bottom:12px;width:auto}}
+
+.sw{display:flex;gap:6px;align-items:center}
+.sw button{width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--muted);cursor:pointer;font:inherit}
+.sw button[aria-pressed=true]{background:#3a2d1c;color:var(--gold);border-color:var(--gold-dim)}
+.sw.r{justify-self:end}
+.charms{grid-column:3/span 4;grid-row:8;display:flex;justify-content:center;gap:var(--gap)}
+.charms .slot{width:var(--s);height:var(--s)}
+.extra{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.extra h3{width:100%;margin:8px 0 0;font:inherit;font-size:13px;color:var(--muted)}
+.extra .slot{width:var(--s);height:var(--s)}
+.slot.full .nm{font-size:clamp(9px,1.4vw,13px)}
+.slot.hasimg{padding:3px}.slot.hasimg img{width:100%;height:100%;object-fit:contain;pointer-events:none}.slot.hasimg .nm{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.tip{padding:0;overflow:hidden;text-align:center}
+.tip .th{background:#2c2a14;border-bottom:1px solid var(--c);padding:8px 12px}
+.tip .tn{color:var(--c);font-size:15px;font-weight:600;line-height:1.3}
+.tip .tb{color:var(--c);font-size:15px;font-weight:600;line-height:1.3}
+.tip .tbody{padding:6px 12px 10px}
+.tip .blk{padding:6px 0;border-top:1px solid transparent;border-image:linear-gradient(90deg,transparent,var(--line-hi),transparent) 1}
+.tip .blk:first-child{border-top:0}
+.tip .cl,.tip .pr span{color:var(--muted)}
+.tip .pr b{color:#fff;font-weight:400}.tip .pr b.dm{color:#9a9aff}
+.tip .m{position:relative;padding:2px 46px;color:#9a9aff;min-height:26px}
+.tip .gut{position:absolute;left:0;top:1px;width:38px;height:24px;border:1px solid var(--line);border-radius:3px;background:#0a0806;font-size:11px;line-height:20px;color:#d8d8d8;overflow:hidden}
+.tip .gut i{position:absolute;left:0;bottom:0;height:3px;background:#e0b020}
+.tip .gut.P i{background:#e05a5a}.tip .gut.S i{background:#4a8ade}.tip .gut.r{color:var(--muted)}
+.tip .kw{border-bottom:1px dotted currentColor}
+.tip .dbar{display:flex;height:3px;width:120px;margin:4px auto 0;gap:1px}.tip .dbar i{display:block}
+.tip .pr{font-size:14px;line-height:1.65}
+.tip .m.aug{color:#8fd6ff}
+.tip .badge{position:absolute;right:0;top:3px;font-size:10px;color:var(--muted);border:1px solid var(--line-hi);border-radius:4px;padding:0 4px}
+.tip .note{font-size:11px;color:var(--muted);margin-top:6px}
+.tip .meta{color:var(--muted);text-decoration:underline}
+
+.empty{grid-column:1/-1;grid-row:1/-1;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);padding:24px;border:1px dashed var(--line-hi);border-radius:8px}
+
+.stats{display:block}.ss{margin-bottom:14px}.ss:last-child{margin-bottom:0}.sh{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}.sl{color:var(--muted)}
+.stat{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid #241c12;font-variant-numeric:tabular-nums}
+.rows3,.rows4{display:grid;gap:8px}.rows3{grid-template-columns:repeat(3,1fr)}.rows4{grid-template-columns:repeat(4,1fr)}
+.rows3 .stat,.rows4 .stat{flex-direction:column;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 4px;background:var(--panel-2)}
+.stat span:first-child{color:var(--muted)}.stat span:last-child{color:var(--text);font-weight:600}
+.stat.fire span:last-child{color:var(--fire)}.stat.cold span:last-child{color:var(--cold)}
+.stat.light span:last-child{color:var(--light)}.stat.chaos span:last-child{color:var(--chaos)}
+.stat.key span:last-child{color:var(--gold)}
+
+.skills{display:grid;grid-template-columns:1fr;gap:10px}
+.sk{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:0}
+.sk summary{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:12px;cursor:pointer;list-style:none;min-height:44px}
+.sk summary::-webkit-details-marker{display:none}
+.sk summary::after{content:"+";color:var(--gold-dim);padding-left:8px}
+.sk[open] summary::after{content:"\2212"}
+.sk .main{color:#f0b8a8;font-weight:600}
+.sk .lv{color:var(--muted);font-size:12px}
+.sk ul{list-style:none;margin:0;padding:0 12px 8px;font-size:13px;color:#9fc3e0}
+.sk li{padding:2px 0}
+.dmgbtn{height:36px;margin:0 12px 12px;font-size:13px}
+.dmg{padding:0 12px 12px}
+.gh{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 6px;font:inherit;font-size:14px;color:var(--gold-dim)}.gh:first-child{margin-top:0}.gh span{font-size:12px;color:var(--muted)}
+.skills{gap:8px}
+.gap{height:10px}.dr small{color:var(--muted);font-size:12px}
+.addsd{margin-bottom:12px}.addsd summary{cursor:pointer;color:var(--gold);min-height:32px}.addsd textarea{width:100%;background:#080604;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;font:12px/1.4 monospace;margin-bottom:8px}
+.dr{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #241c12;font-variant-numeric:tabular-nums}.dr span:last-child{font-weight:600}
+.sk .sn{display:flex;flex-direction:column}.sk .big{margin-left:auto;font-weight:600;color:#fff;border-bottom:3px solid #d04a9a;padding:0 6px}
+
+/* ---- redesign: calmer neutral palette, larger type, clearer hierarchy ---- */
+:root{--bg:#0f1115;--panel:#161a21;--panel-2:#1c212a;--line:#2a313d;--line-hi:#434c5c;
+  --gold:#e0b96e;--gold-dim:#b99a62;--text:#e2e6ec;--muted:#a3abb9;--r:12px}
+html{scroll-padding-top:84px}
+body{font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+h1,h2{font-family:inherit;font-weight:600;letter-spacing:.01em}
+h1{font-size:19px;color:var(--text)}h2{font-size:17px;color:var(--text);margin-bottom:12px}
+header{position:sticky;top:0;z-index:60;background:rgba(22,26,33,.97);padding:12px 24px;border-bottom:1px solid var(--line)}
+header h1{white-space:nowrap}
+input[type=text],.addsd textarea{background:#0d0f13;border-color:var(--line-hi);color:var(--text)}
+input[type=text]:focus{border-color:var(--gold)}
+.btn{background:var(--panel-2);border-color:var(--line-hi);color:var(--text)}.btn:hover{background:#252c38;border-color:var(--gold-dim)}
+.btn.primary{background:var(--gold);color:#18130a;border-color:var(--gold)}.btn.primary:hover{background:#ecc982}
+main{max-width:1760px;margin:0 auto;gap:20px;padding:20px 24px}
+.panel{border-radius:var(--r);padding:20px;background:var(--panel);border-color:var(--line);box-shadow:0 1px 0 #ffffff08 inset}
+main>section:last-child{position:sticky;top:76px}
+.sub{color:var(--muted);font-size:14px;margin:-4px 0 14px}
+.sh{font-size:12px;font-weight:600;letter-spacing:.1em;color:var(--gold-dim);margin-bottom:6px}
+.ss{margin-bottom:20px}
+.stat{padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}.stat:last-child{border-bottom:0}
+.stat span:first-child{color:var(--muted)}.stat span:last-child{color:var(--text)}
+.rows3 .stat,.rows4 .stat{background:var(--panel-2);border-color:var(--line)}
+.sk{background:var(--panel-2);border-color:var(--line);border-radius:10px}.sk:hover{border-color:var(--line-hi)}
+.sk summary{padding:12px 14px}.sk summary::after{color:var(--muted);font-size:18px}
+.sk .main{color:var(--text);font-size:16px}.sk .lv{font-size:13px}
+.sk ul{font-size:14px;padding:0 14px 10px;color:#9cc4ea}
+.sk .big{border-bottom-color:var(--gold);color:var(--text)}
+.dmgbtn{margin:0 14px 14px;height:40px}.dmg{padding:0 14px 14px}
+.dr{border-bottom-color:var(--line)}
+.gh{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-dim);margin:20px 0 8px}.gh span{text-transform:none;letter-spacing:0;font-size:13px}
+.slot{background:#12161c;border-color:var(--line)}
+.slot:hover,.slot:focus-visible{border-color:var(--gold-dim)}
+#tsvg{background:#0b0d11;border-color:var(--line)}
+.seg{border-color:var(--line-hi)}.seg button{color:var(--muted);min-height:36px;padding:6px 14px}.seg button.on{background:#2b3342;color:var(--text)}
+.btn.sm{height:36px}
+.nl li{border-top-color:var(--line);padding:8px 0}.nl{font-size:14px}.nl span{font-size:13px}
+.ntip{background:#0d0f13;border-color:var(--line-hi)}
+:focus-visible{outline-color:var(--gold)}
+@media(max-width:1100px){main{padding:14px}main>section:last-child{position:static}header{padding:10px 14px}}
+@media(max-width:560px){h1{font-size:17px}.panel{padding:16px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---- layout v2: tabbed app shell, hero numbers, roomier equipment ---- */
+:root{--s:60px;--gap:6px}
+header.top{display:grid;grid-template-columns:auto 1fr minmax(320px,560px);align-items:center;gap:24px;padding:10px 28px}
+.brand{display:flex;gap:12px;align-items:center}.logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#e0b96e,#8a6a2c);box-shadow:0 0 0 1px #ffffff22 inset}
+.who{font-size:13px;color:var(--muted);line-height:1.2}
+.tabs{display:flex;gap:4px;justify-content:center}
+.tabs button{background:none;border:0;color:var(--muted);font:inherit;font-weight:600;padding:10px 18px;border-radius:8px;cursor:pointer;min-height:44px;transition:background .15s,color .15s}
+.tabs button:hover{color:var(--text);background:#ffffff0a}.tabs button[aria-selected=true]{color:var(--text);background:#2b3342;box-shadow:0 -2px 0 var(--gold) inset}
+.import{margin:0;max-width:none}
+#msg{max-width:1760px;margin:0 auto;padding:8px 28px 0;font-size:14px}#msg:empty{display:none}
+.hero{max-width:1760px;margin:16px auto 0;padding:0 28px;display:grid;grid-template-columns:1.4fr repeat(4,1fr) 1.6fr;gap:12px}
+.hero[hidden]{display:none}
+.hc{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.hc small{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.hc b{font-size:26px;line-height:1.15;font-weight:650;font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
+.hc.dps b{color:var(--gold);font-size:30px}.hc b.rs{font-size:20px;letter-spacing:.02em}
+main{display:block;max-width:1760px;padding:16px 28px 40px}
+main:not([data-view=check]) .v-check{display:none}main[data-view=check] .v-build,main[data-view=check] .v-skills,main[data-view=check] .v-tree{display:none}main[data-view=build] .v-skills,main[data-view=build] .v-tree,main[data-view=skills] .v-build,main[data-view=skills] .v-tree,main[data-view=tree] .v-build,main[data-view=tree] .v-skills{display:none}
+.v-build{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:start}
+main>section:last-child{position:static}
+.eq .inv{justify-content:start}
+@media(min-width:821px){.slot .tip,.slot.left .tip{right:auto;left:calc(100% + 10px)}}
+#stats{display:block;column-count:2;column-gap:48px}.ss{margin-bottom:20px;break-inside:avoid}
+.stat{font-size:16px}
+.v-skills .skills{display:block;column-width:400px;column-gap:20px}.v-skills .sk{break-inside:avoid;margin-bottom:10px}.v-skills .gh{break-after:avoid}
+.v-skills .gh:first-child{margin-top:0}
+.v-tree .panel{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto auto auto auto 1fr;column-gap:24px;margin-bottom:0}
+.v-tree .panel>h2,.v-tree .trow,.v-tree .panel>.sub{grid-column:1/-1}
+.v-tree #tsvg{grid-column:1;grid-row:4/span 2;height:min(76vh,860px)}
+.v-tree .gh{grid-column:2;grid-row:4;margin-top:0}
+.v-tree .nl{grid-column:2;grid-row:5;overflow:auto;max-height:calc(min(76vh,860px) - 36px);padding-right:6px}
+@media(max-width:1000px){.hero{grid-template-columns:repeat(3,1fr)}.v-build{grid-template-columns:1fr}.v-tree .panel{grid-template-columns:1fr}.v-tree #tsvg,.v-tree .gh,.v-tree .nl{grid-column:1;grid-row:auto}.v-tree .nl{max-height:none}header.top{grid-template-columns:1fr;gap:10px}.tabs{justify-content:start}}
+
+/* ---- fit-to-window: the page itself never scrolls; panels scroll inside if they must ---- */
+html,body{height:100%;overflow:hidden}
+body{display:flex;flex-direction:column}
+header.top,#msg,.hero{flex:none}
+main{flex:1;min-height:0;width:100%;padding:16px 28px 20px;overflow:hidden}
+main>section{height:100%}.v-build{height:100%}
+.panel{margin-bottom:0;min-height:0}
+.v-build>.panel{height:100%;overflow:auto}
+.v-skills>.panel{height:100%;overflow:auto}
+body[data-view=tree] .hero{display:none}
+.v-tree .panel{height:100%;overflow:hidden;grid-template-rows:auto auto auto minmax(0,1fr)}
+.v-tree .panel>h2{display:none}
+.v-tree .trow{margin-bottom:6px}
+.v-tree #tsvg{height:100%;min-height:0;grid-row:4/span 2}
+.v-tree .gh{grid-row:4;display:none}
+.v-tree .nl{grid-row:4;grid-column:2;max-height:none;height:100%;overflow:auto}
+.v-tree .panel>.sub{margin-bottom:10px}
+
+/* fit pass */
+:root{--s:clamp(32px,calc((100vh - 500px)/8.4),60px);--gap:5px}
+.hero,#msg{width:100%}
+.stat{padding:5px 0;font-size:15px}.ss{margin-bottom:14px}
+.panel{padding:18px 20px}
+@media(max-height:800px){.stat{padding:3px 0;font-size:14px}.ss{margin-bottom:10px}.hc{padding:8px 14px}.hc b{font-size:21px}.hc.dps b{font-size:24px}.hero{margin-top:10px}main{padding-top:10px}.v-build .sub{margin-bottom:8px}}
+
+/* equipment card: never scrolls, tooltips escape it, slots fit the card's width and height */
+:root{--s:clamp(26px,min(calc((100vh - 500px)/8.4),calc((100vw - 120px)/8.6)),60px)}
+@media(min-width:1001px){:root{--s:clamp(32px,min(calc((100vh - 500px)/8.4),60px),60px)}}
+.v-build>.eq{overflow:visible;position:relative;z-index:5}
+@media(max-width:1000px){html,body{height:auto;overflow:auto}body{display:block}main{overflow:visible;height:auto}main>section,.v-build{height:auto}.v-build>.panel,.v-skills>.panel{height:auto;overflow:visible}.v-tree .panel{height:82vh}header.top{position:sticky}}
+@media(max-width:820px){.slot .tip,.slot.left .tip{position:fixed;left:12px;right:12px;top:auto!important;bottom:12px;width:auto;z-index:200;max-height:70vh;overflow:auto}}
+
+/* skills v2 */
+.v-skills .skills{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:24px;column-width:auto;align-items:start}
+.grp{display:flex;flex-direction:column;gap:8px;min-width:0}
+.grp .gh{margin:0 0 4px}
+.v-skills .sk{margin-bottom:0}
+.sk .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.sk .chips i{font-style:normal;font-size:12px;color:#9cc4ea;background:#9cc4ea14;border:1px solid #9cc4ea22;border-radius:999px;padding:1px 8px}
+.sk .also{font-size:12px;color:var(--gold-dim);margin-top:4px}
+.sk.plain .sum{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:12px 14px}
+.sk .big{position:relative;border-bottom:0;padding:0 0 6px;min-width:56px;text-align:right}
+.sk .big::after{content:"";position:absolute;right:0;bottom:0;height:4px;width:100%;background:var(--g,transparent);border-radius:2px}
+
+.v-check .panel{max-width:760px;height:100%;overflow:auto}
+#citem{width:100%;margin:8px 0 12px;background:var(--bg,#0d1117);color:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.4 ui-monospace,Consolas,monospace;resize:vertical}
+.crow{display:flex;gap:12px;align-items:center;margin-bottom:16px}
+.verdict{display:flex;gap:10px;align-items:baseline;font-size:18px;margin-bottom:8px}.verdict span{font-size:13px;color:var(--muted,#8b93a1)}
+.verdict.good b{color:#6fcf8f}.verdict.bad b{color:#ff7a6b}.verdict.warn b{color:#e8b96a}
+.brk{margin:0 0 10px;padding-left:18px;color:#ff9c8f}
+.slot .tip::before{content:"";position:absolute;top:0;bottom:0;left:-12px;width:12px}.slot.left .tip::before{left:auto;right:-12px}
+@media(min-width:821px){.slot.left .tip::before{left:-12px;right:auto}}
+.hit{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px}.hit summary{cursor:pointer;font-size:12px}.hit pre{white-space:pre-wrap;font-size:12px;margin:8px 0 0}
+#sheet{position:fixed;inset:0 0 0 auto;margin:0;width:min(560px,100%);height:100%;max-height:100%;max-width:100%;padding:20px;border:0;border-left:1px solid var(--line);background:var(--panel);color:inherit;overflow:auto}
+#sheet::backdrop{background:#0009}.sh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.sh h2{margin:0}
+.hh{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline}.hh .verdict{font-size:14px;margin:0 0 0 auto}
+.gl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0}.gl h4{margin:0 0 4px;font-size:12px}.gl .good h4{color:#6fcf8f}.gl .bad h4{color:#ff7a6b}.gl ul{margin:0;padding-left:16px;font-size:12px}
+.slot>button.bestup{position:absolute;left:3px;right:3px;bottom:3px;z-index:2;padding:0;height:20px;min-height:0;min-width:0;font-size:11px;line-height:16px;justify-content:center;opacity:0;pointer-events:none}.slot:hover>button.bestup,.slot:focus-within>button.bestup{opacity:1;pointer-events:auto}@media(hover:none){.slot>button.bestup{opacity:1;pointer-events:auto}}.slot:has(>.bestup) .tip a[href*="/trade2/"]{display:none}
+#sheet{width:min(640px,100%)}
+.hit{display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px;padding:14px;margin-bottom:10px;border-radius:10px}
+.hit.good{border-color:#6fcf8f66}
+.hit .art{display:flex;align-items:flex-start;justify-content:center}.hit .art img{width:100%;max-height:150px;object-fit:contain}
+.hit .hh2{display:flex;justify-content:space-between;gap:12px}.hit h3{margin:0;font-size:16px}.hit small{color:#8b93a1;font-size:12px}
+.hit .pay{display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap}.hit .pay>b{font-size:16px;color:var(--gold)}
+.hit .tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#ffffff12}.hit.good .tag{background:#6fcf8f26;color:#6fcf8f}.hit.bad .tag{background:#ff7a6b26;color:#ff7a6b}.hit.warn .tag{background:#e8b96a26;color:#e8b96a}
+.stats2{display:flex;gap:24px;margin:10px 0 6px}.st1 b{display:block;font-size:20px;font-variant-numeric:tabular-nums}.st1 span{font-size:11px;color:#8b93a1}.st1.good b{color:#6fcf8f}.st1.bad b{color:#ff7a6b}
+.warns{margin:6px 0;padding:6px 10px;list-style:none;border-radius:6px;background:#ff7a6b14;color:#ff9c8f;font-size:12px}
+.hit details summary{font-size:11px;color:#8b93a1;cursor:pointer;margin-top:4px}
+.flt{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:14px;align-items:end}.flt label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#8b93a1}
+.flt input,.flt select{min-width:0;width:100%;background:#0d1117;color:#e6e6e6;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:13px}
+.mods{grid-column:1/-1;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0;min-width:0}.mods legend{font-size:12px;color:var(--gold);padding:0 4px}
+.flt .mods .need{flex-direction:row;align-items:center;gap:6px;margin-bottom:6px}.flt .need select{width:auto}
+.smod{display:grid;grid-template-columns:auto minmax(0,1fr) 76px;gap:8px;align-items:center;margin:4px 0;font-size:13px}.flt .smod label{display:block;color:inherit;font-size:13px}.flt .smod input[type=checkbox]{width:16px;height:16px;padding:0}
+.calc{width:100%;border-collapse:collapse;margin:10px 0 6px;font-size:12px;font-variant-numeric:tabular-nums}.calc th{text-align:left;font-weight:500}.calc td{text-align:right;padding:2px 0 2px 8px}.calc th{padding:2px 0}
+.calc thead td{color:#8b93a1;font-size:11px}.calc td{white-space:nowrap}.calc tbody tr{border-top:1px solid #ffffff10}.calc tr.good td:last-child{color:#6fcf8f}.calc tr.bad td:last-child{color:#ff7a6b}.score{margin:6px 0;font-size:11px;color:#8b93a1}
+.flt .mods .slack{margin-bottom:8px;font-size:12px}.flt .slack input{padding:0;border:0;background:none;accent-color:var(--gold)}
+.mods h5{margin:10px 0 4px;font-size:11px;text-transform:uppercase;color:#8b93a1;font-weight:600}.smod em{font-style:normal;font-size:10px;padding:1px 6px;border-radius:999px;background:#ffffff14;color:#8b93a1}
+.skills .a-str{color:#ff8a7a!important}.skills .a-dex{color:#7fd88f!important}.skills .a-int{color:#7fb4ff!important}
+.wpn{display:inline-block;margin-left:8px;font-size:10px;font-weight:600;padding:1px 7px;border-radius:999px;vertical-align:middle;background:#ffffff14;color:#c3cad6}
+.w-dagger{background:#b58cff2e;color:#c9a9ff}.w-mace{background:#ff9d4d2e;color:#ffb377}.w-sword{background:#d5dbe52e;color:#e3e8f0}.w-axe,.w-flail{background:#ff6b8a2e;color:#ff93aa}.w-bow,.w-crossbow{background:#e8d46a2e;color:#f0df85}.w-spear{background:#4fd6c92e;color:#73e3d8}.w-quarterstaff{background:#8fd3ff2e;color:#a9deff}.w-talisman{background:#c98f5a2e;color:#e0ad7d}
+.skills i.a-str{background:#ff8a7a24!important;border-color:#ff8a7a66!important}.skills i.a-dex{background:#7fd88f24!important;border-color:#7fd88f66!important}.skills i.a-int{background:#7fb4ff24!important;border-color:#7fb4ff66!important}
+.flt label .opt{display:flex;align-items:center;gap:5px}.flt label .opt input{width:13px;height:13px;margin:0;padding:0}
+
+/* ---- C: workbench. gear list | search bench | current stats ---- */
+:root{--bg:#111110;--panel:#191918;--panel-2:#212120;--line:#31302e;--line-hi:#53504b;
+  --gold:#e9e2d0;--gold-dim:#b5ae9c;--text:#e7e5e0;--muted:#a5a29a;--r:10px}
+::selection{background:#2c6356}
+header.top{background:var(--panel);padding:8px 20px}
+.tabs button[aria-selected=true]{background:var(--panel-2);box-shadow:none;color:var(--gold)}
+.btn.primary,.btn.primary:hover{color:#161512}.btn.primary:hover{background:#f6f1e4;border-color:#f6f1e4}
+.sk .big{color:var(--text)}
+.ss>.sh{display:block;font-size:14px;letter-spacing:0;text-transform:none;color:var(--text);margin:0 0 2px}
+.gh,.hc small,.mods h5{text-transform:none;letter-spacing:0}.gh{font-size:14px;color:var(--text)}.mods h5{font-size:12px}
+.panel{box-shadow:none;padding:14px 16px}
+.hero{margin-top:12px;padding:0 20px;gap:8px}.hc{padding:8px 14px}.hc b,.hc.dps b{font-size:22px}.hc b.rs{font-size:18px}
+main,#msg{max-width:none}main{padding:12px 20px}
+body[data-view=build] .hero{display:none}
+.v-build{grid-template-columns:320px minmax(0,1fr) 290px;gap:16px;align-items:stretch}
+.v-build>.panel{height:100%;min-height:0}
+.v-build>.eq{overflow:visible;z-index:5}
+.v-build .eq h2{margin-bottom:8px}
+
+/* gear as a list */
+.eq .inv{display:flex;flex-wrap:wrap;gap:3px}
+.eq .sw{width:100%;justify-content:flex-start}
+.eq .inv>.slot{width:100%;height:39px;flex-direction:row;justify-content:flex-start;gap:8px;padding:2px 6px;text-align:left}
+.eq .inv>.slot[data-slot^=Flask]{width:calc(50% - 4px)}
+.eq .inv>.slot img{width:34px;height:34px;flex:none;object-fit:contain}
+.eq .slot.full{animation:none}
+.slot .id{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.slot .sname{font-size:11px;color:var(--muted)}
+.eq .inv>.slot .nm{position:static;width:auto;height:auto;clip:auto;display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .lbl{color:var(--muted)}
+.eq .inv>.slot>button.bestup{position:static;flex:none;height:28px;padding:0 10px;font-size:12px}
+.slot[aria-current=true]{box-shadow:0 0 0 2px var(--gold)}
+.slot .tip,.slot.left .tip{left:calc(100% + 10px);right:auto}
+.slot .tip::before,.slot.left .tip::before{left:-12px;right:auto}
+.charms{width:100%;justify-content:flex-start;margin-top:5px}.charms .slot,.extra .slot{width:44px;height:44px}
+.charms .sname,.extra .sname{display:none}
+.charms .slot:not(.hasimg) .nm,.extra .slot:not(.hasimg) .nm{font-size:9px}
+.extra{margin-top:8px;gap:5px}.extra h3{margin:0}
+
+/* bench */
+.bench{display:flex;flex-direction:column;overflow:hidden}
+.bench h2{margin-bottom:10px}
+#sheetbody{flex:1;min-height:0}
+.pane{display:grid;grid-template-columns:290px minmax(0,1fr);gap:16px;height:100%;min-height:0}
+.pane[hidden]{display:none}
+.pane>*{overflow:auto;min-height:0;padding:2px}
+.pane .flt{grid-template-columns:1fr 1fr;align-content:start;margin:0}
+.pane .flt>.btn{grid-column:1/-1;justify-content:center;order:-1}
+.res:empty::before{content:"Press Search to compare listings with what you wear.";color:var(--muted);font-size:14px}
+.res>.sub{margin-top:0}
+.hint{color:var(--muted);margin:0}
+.flt label,.hit small,.st1 span,.hit details summary,.score,.calc thead td,.mods h5,.smod em{color:var(--muted)}
+.flt input,.flt select{background:var(--bg)}
+.hit{grid-template-columns:64px minmax(0,1fr);gap:10px;padding:10px}
+.st #stats{column-count:1}.st .stat{flex-wrap:wrap;gap:0 8px;font-size:14px;padding:3px 0}.st .stat span:last-child{margin-left:auto}.st .ss{margin-bottom:10px}
+
+/* check: input and result side by side */
+.v-check .panel{max-width:none;display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;column-gap:24px}
+.v-check .panel>*{grid-column:1}.v-check #citem{min-height:0;height:auto;align-self:stretch;margin:0 0 12px;resize:none}
+.panel a{color:var(--gold)}
+.v-check .crow{margin:0}.v-check #cres{grid-column:2;grid-row:1/-1;overflow:auto}
+@media(max-width:1100px){html,body{height:auto;overflow:auto}body{display:block}main{height:auto;overflow:visible}main>section,.v-build,.v-build>.panel{height:auto}.v-build{grid-template-columns:1fr}.pane{grid-template-columns:1fr;height:auto}.v-check .panel{display:block;height:auto}#citem{height:auto}}
+/* 12px floor */
+.slot .sname,.slot .lbl,.bench .flt label,.bench .smod label em,.bench .smod em,.bench .score,.bench .hit small,.bench .hit .tag,.bench .calc thead td,.bench .st1 span,.bench .hit details summary,.skills .wpn{font-size:12px}
+/* round 2 */
+.pane{display:block;overflow:auto}.pane>*{overflow:visible}.pane[hidden]{display:none}
+.pane .flt{display:block;margin:0 0 12px}
+.go{display:grid;grid-template-columns:140px 140px minmax(0,1fr);gap:8px;align-items:end;margin-bottom:6px}.go .btn{height:36px;justify-content:center}
+.flt details summary{cursor:pointer;min-height:32px;display:list-item;line-height:32px;color:var(--text);font-size:14px}
+.flt .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;align-items:end;padding:2px 2px 10px}
+.flt details.mods{border:0;padding:0}.modbody{padding:2px}
+.res:empty::before{content:none}
+.res{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:0 10px;align-items:start}.res>.sub{grid-column:1/-1}
+.pane .gl{grid-template-columns:1fr;gap:4px}.pane .gl ul,.pane .gl h4,.pane .brk{font-size:12px}.pane .brk{margin:4px 0}
+.slot[data-slot="Ring 3"]:not(.full),.slot[data-slot^=Charm]:not(.full){display:none}
+.v-check .panel{grid-template-rows:auto minmax(0,1fr) auto}.v-check #cres{grid-row:1/-1}
+/* round 3 */
+.slot .tip,.slot.left .tip{left:calc(100% - 1px)}
+@media(min-width:1101px) and (max-height:800px){.eq .inv>.slot{height:34px}.eq .inv>.slot img{width:28px;height:28px}.eq .inv>.slot>button.bestup{height:26px}.charms .slot,.extra .slot{width:36px;height:36px}.sw button{height:28px}.v-build .eq{padding-top:10px;padding-bottom:8px}.extra{margin-top:4px}.eq .inv{gap:2px}.charms{margin-top:2px}}
+.tip .badge,.tip .gut,.tip .note{font-size:12px}
+.eq>#upall{float:right;height:26px;padding:0 10px;font:inherit;font-size:12px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--muted);cursor:pointer}.eq>#upall[aria-pressed=true]{color:var(--gold);border-color:var(--gold-dim)}
+/* game layout: the in-game grid instead of the named list */
+
+/* ---- motion: short, transform/opacity only; the reduced-motion rule above switches it all off ---- */
+:root{--ease-out:cubic-bezier(.23,1,.32,1)}
+/* view and pane changes: fade only for tabs (used often), a small rise for the upgrade pane */
+.v-build,.v-skills,.v-tree,.v-check{transition:opacity .15s var(--ease-out)}
+@starting-style{.v-build,.v-skills,.v-tree,.v-check{opacity:0}}
+.pane,details[open]>:not(summary){transition:opacity .18s var(--ease-out),translate .18s var(--ease-out)}
+@starting-style{.pane,details[open]>:not(summary){opacity:0;translate:0 4px}}
+/* tooltip grows from the item it belongs to */
+.slot .tip{transform-origin:left top;transition:opacity .15s var(--ease-out),scale .15s var(--ease-out)}
+@starting-style{.slot:hover .tip,.slot:focus-visible .tip{opacity:0;scale:.97}}
+/* press feedback */
+button{transition:background-color .15s ease,border-color .15s ease,color .15s ease,scale .12s var(--ease-out)}
+button:active:not(:disabled):not(.slot *){scale:.97}
+@media(hover:hover) and (pointer:fine){.slot img{transition:scale .15s var(--ease-out)}.slot.full:hover img{scale:1.05}}
+.slot>button.bestup{transition:opacity .12s ease}
+/* search results arrive one after another */
+.hit{animation:hit .25s var(--ease-out) backwards}
+.hit:nth-of-type(2){animation-delay:40ms}.hit:nth-of-type(3){animation-delay:80ms}.hit:nth-of-type(4){animation-delay:120ms}.hit:nth-of-type(n+5){animation-delay:160ms}
+@keyframes hit{from{opacity:0;transform:translateY(8px)}}
+.busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:2px solid var(--line-hi);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{rotate:1turn}}
+
+/* fields show focus by their own border, not a second ring around it; no native number arrows */
+input:not([type=checkbox]):not([type=range]):focus-visible,select:focus-visible,textarea:focus-visible{outline:none;border-color:var(--gold)}
+input[type=number]{appearance:textfield;-moz-appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* ---- one scale: space 4/8/12/16/24, type 12/13/14/17/19, controls 36 (28 inside lists), corners 6 and 10 ---- */
+html body :is(button,#_),html body :is(input,#_):not([type=checkbox]):not([type=range]),html body :is(select,#_){border-radius:6px;font-size:14px}
+html body :is(.top,#_) button,html body :is(.top,#_) input[type=text],html body .flt .go button,html body .flt .go select,html body .flt input[type=number],html body .smod input[type=number],html body #cgo,html body .nl button{height:36px;min-height:0}
+html body .eq>#upall,html body .sw button,html body .eq .inv>.slot>button.bestup{height:28px;min-height:0;font-size:12px}
+html body .panel{padding:16px;border-radius:10px}
+html body .panel h2{font-size:17px;margin:0 0 12px}
+html body .panel h3{font-size:14px;font-weight:600;margin:12px 0 8px}
+html body .panel h5{margin:12px 0 8px}
+html body .eq .inv{gap:4px}
+html body .charms{gap:4px;margin-top:4px}
+html body .sw{gap:8px}
+html body .extra{gap:8px;margin-top:8px}
+html body .extra h3{margin:4px 0 0}
+html body .v-build,html body .v-skills,html body .v-check{column-gap:16px}
+@media(min-width:1101px) and (max-height:800px){html body .eq .inv{gap:2px}html body .eq .inv>.slot>button.bestup{height:26px}}
+html body .top .import{align-items:center}
+html body .top label.btn{height:36px;min-height:0;display:inline-flex;align-items:center;border-radius:6px;font-size:14px}
+html body .v-skills .gh{font-size:17px;margin:0 0 12px}
+/* wide enough: results on the left, two cards across; filters in their own column on the right */
+.bench{container-type:inline-size}
+@container (min-width:640px){
+  .bench .pane{display:grid;grid-template-columns:290px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px;overflow:hidden}
+  .bench .pane[hidden]{display:none}
+  .bench .pane>*{overflow:auto;min-height:0}
+  .bench .pane .res{grid-column:2;grid-row:1;align-content:start;grid-template-columns:repeat(auto-fill,minmax(max(230px,40%),1fr))}
+  .bench .pane .flt{grid-column:1;grid-row:1;margin:0;align-self:stretch;padding:0 12px 0 2px;border-right:1px solid var(--line)}
+  .bench .pane .go{grid-template-columns:1fr 1fr}.bench .pane .go .btn{grid-column:1/-1}
+  .bench .res:empty::before{content:"Press Search to compare listings with what you wear.";color:var(--muted);font-size:14px}
+}
+/* filter sidebar */
+@container (min-width:640px){
+  .bench .pane .go{position:sticky;top:0;z-index:2;background:var(--panel);padding:2px 0 12px;margin:0;border-bottom:1px solid var(--line)}
+  .bench .pane .flt details{border-bottom:1px solid var(--line);padding:4px 0}
+  .bench .pane .flt details.mods{border-bottom:0;border-top:0}
+  .bench .pane .flt .grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 8px;padding:4px 0 8px}
+  .bench .pane .flt .grid>label{grid-column:span 2}
+  .bench .pane .flt .grid>label:has([name=str],[name=dex],[name=int]){grid-column:span 2}
+  .bench .res:empty{align-content:center;justify-content:center;text-align:center;padding:24px}
+}
+.flt input[type=checkbox],.flt input[type=range]{accent-color:var(--gold);cursor:pointer}
+.flt details.mods h5{margin:16px 0 4px}
+.flt .smod{grid-template-columns:auto minmax(0,1fr) 64px;padding:2px 4px;margin:0 -4px;border-radius:6px}
+.flt .smod:hover{background:var(--panel-2)}
+/* filters in their own box, clear of the results */
+@container (min-width:640px){
+  .bench .pane{gap:24px}
+  .bench .pane .flt{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:0 12px 12px}
+  .bench .pane .go{background:var(--panel-2);padding:12px 0}
+}
+/* thin scrollbars, no track, everywhere */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--line-hi);border-radius:3px}
+::-webkit-scrollbar-button{display:none}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--line-hi) transparent}}
+.flt .grid.key{grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 0 12px;border-bottom:1px solid var(--line)}
+/* result cards: small picture beside the name, text on the full width, comparison pinned to the foot */
+.bench .pane .res{gap:12px;align-items:start}
+.res>.sub{margin:0;order:1}
+.res .hit{position:relative;display:flex;flex-direction:column;margin:0;padding:12px}
+.res .hit .art{position:absolute;left:12px;top:12px;width:48px;height:72px}
+.res .hit .art img{width:100%;height:100%;max-height:none}
+.res .hit .main{flex:1;display:flex;flex-direction:column;min-width:0}
+.res .hit .hh2{margin-left:60px;min-height:72px;align-items:flex-start;gap:8px}
+.res .hit .hh2 h3{margin:0 0 2px;font-size:15px;line-height:1.3}
+.res .hit .gl{margin:12px 0}
+.res .hit details{margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+/* equipment list breathes with the window height */
+html body .eq:not(.game) .inv{gap:clamp(4px,calc((100vh - 760px)/24),10px) 8px}
+html body .eq:not(.game) .inv>.slot{height:46px;padding:6px 12px;gap:12px}
+@media(max-height:1000px){html body .eq:not(.game) .inv>.slot{height:45px}html body .eq:not(.game) :is(.charms,.extra) .slot:is(.slot,#_){width:36px;height:36px}}
+html body .eq:not(.game) .charms{margin-top:8px;gap:8px}
+html body .eq:not(.game) .extra{margin-top:12px}
+@media(max-height:800px){html body .eq:not(.game) .inv{gap:3px}html body .eq:not(.game) .inv>.slot{height:34px;padding:2px 10px}html body .eq:not(.game) .inv>.slot img{width:26px;height:26px}html body .eq:not(.game) .charms,html body .eq:not(.game) .extra{margin-top:2px}}
+/* game layout: same card width, so the extra room is all vertical */
+/* game layout: sizes and gaps taken from the in-game inventory, scaled to the card */
+/* game slots are too narrow for the word: show an arrow (the button keeps its spoken name) */
+/* wide slots have room for the word beside the chevron; ring and amulet keep the chevron alone */
+/* Upgrade button: a quiet green that sits with the Bone palette, same in both layouts */
+html body .eq .inv>.slot>button.bestup:is(.bestup,#_){background:#203c2bf2;border:1px solid #5a9a70;border-radius:6px;color:var(--text);font-weight:600;box-shadow:0 2px 8px #0009}
+html body .eq .inv>.slot>button.bestup:is(.bestup,#_):hover{background:#2b533a;border-color:#7fbf93}
+/* list view: same button as the game layout */
+html body .eq:not(.game) .inv>.slot>button.bestup:is(.bestup,#_){background:#203c2bf2;border:1px solid #5a9a70;border-radius:6px;color:var(--text);gap:4px}
+html body .eq:not(.game) .inv>.slot>button.bestup:is(.bestup,#_):hover{background:#2b533a;border-color:#7fbf93}
+html body .eq:not(.game) .inv>.slot>button.bestup::before{content:"";flex:none;width:11px;height:11px;background:#a6dcb5;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l7-6 7 6M5 19l7-6 7 6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l7-6 7 6M5 19l7-6 7 6'/%3E%3C/svg%3E") center/contain no-repeat}
+/* inside the slot: small word and chevron so there is still padding */
+/* the popup follows the row only: the mouse passes through it, so moving onto it closes it */
+@media(hover:hover){html .slot .tip,html .slot .tip *{pointer-events:none}}
+/* status messages float at the bottom so the page doesn't jump */
+html body #msg:is(#msg,#_){position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:300;width:max-content;max-width:min(640px,90vw);margin:0;padding:10px 16px;background:var(--panel-2);border:1px solid var(--line-hi);border-radius:10px;box-shadow:0 8px 24px #000a;font-size:13px;pointer-events:none}
+html body #msg.err:is(#msg,#_){border-color:#ff8a7a80}
+html body #msg:empty:is(#msg,#_){display:none}
+/* each card starts right under the one above it: 1px grid rows, span set by script; reading order stays left to right */
+.bench .pane .res{grid-auto-rows:1px;row-gap:0;align-content:start}
+.bench .pane .res>*{margin-bottom:12px}
+.res .hit .pay{white-space:normal;text-align:right}.res .hit .pay>b{white-space:nowrap}
+.res .hit .pay .tag{max-width:130px;border-radius:8px}
+/* warnings are pills, close under the gains and losses */
+html body .brk:is(.brk,#_){display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0 0 10px;padding:0}
+.brk li{padding:3px 10px;border-radius:999px;background:#ff7a6b1f;border:1px solid #ff7a6b59;font-size:12px;line-height:1.4}
+html body .res .hit .gl:has(+.brk){margin-bottom:8px}
+/* results scrollbar sits against the panel's right edge */
+@container (min-width:640px){.bench .pane{margin-right:-12px}.bench .pane .res{padding-right:12px}}
+/* bigger picture on the left, gains and losses beside it, comparison across the foot */
+html body .res .hit:is(.hit,#_){display:grid;grid-template-columns:88px minmax(0,1fr);grid-template-rows:auto auto;column-gap:14px;align-content:start}
+html body .res .hit .main{display:contents}
+html body .res .hit .art:is(.art,#_){position:static;grid-column:1;grid-row:1/span 2;width:88px;height:160px;align-self:start}
+html body .res .hit .hh2{grid-column:2;margin:0;min-height:0}
+html body .res .hit .gl:is(.gl,#_){grid-column:2;margin:12px 0 8px}
+html body .res .hit .brk:is(.brk,#_){grid-column:2}
+html body .res .hit details{grid-column:1/-1;margin-top:4px}
+.res .hit .one{font-size:12px;padding:3px 10px;border:1px solid var(--line-hi);border-radius:6px;color:var(--text);text-decoration:none}
+.res .hit .one:hover{background:var(--panel-2);border-color:var(--gold-dim)}
+/* compact: trade link shares the comparison line, tighter gaps between blocks */
+html body .res .hit:is(.hit,#_){grid-template-rows:auto auto auto auto}
+html body .res .hit .art:is(.art,#_){grid-row:1/span 2;height:136px}
+html body .res .hit .hh2{grid-row:1}
+html body .res .hit .gl:is(.gl,#_){grid-row:2;margin:6px 0}
+html body .res .hit .brk:is(.brk,#_){grid-row:3;grid-column:1/-1;margin:0}
+html body .res .hit details{grid-row:4;grid-column:1/-1;margin-top:4px;min-height:34px}
+html body .res .hit .one{grid-row:4;grid-column:2;justify-self:end;align-self:start;margin-top:11px;z-index:1}
+.res .hit .gl h4{margin-bottom:2px}
+html body .res .hit .gl :is(ul,h4):is(ul,h4,#_){margin-bottom:0}
+html body .res .hit .gl:is(.gl,#_){margin:6px 0 2px}
+html body .res .hit .art:is(.art,#_){height:124px}
+html body .res .hit details{margin-top:2px}
+html body .res .hit .one{margin-top:9px}
+/* an older .hit rule left a 10px gap between every grid row, empty rows included */
+html body .res .hit:is(.hit,#_){row-gap:0}
+html body .res .hit .gl:is(.gl,#_){margin:8px 0 6px}
+html body .res .hit .brk:is(.brk,#_){margin-bottom:4px}
+/* same 4px under the lists as between them */
+html body .res .hit .gl:is(.gl,#_){margin-bottom:4px}
+html body .res .hit details:is(details,#_){margin-top:0}
+html body .res .hit .one:is(.one,#_){margin-top:7px}
+/* home screen until a build is loaded */
+body.has-build .home{display:none}
+html body:not(.has-build) :is(main,.tabs,.import){display:none}
+.home{flex:1;display:grid;place-items:center;overflow:auto;padding:24px}
+.homecard{width:min(560px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:32px;display:flex;flex-direction:column;gap:16px}
+.homecard h2{margin:0;font-size:24px}.homecard p{margin:0;color:var(--muted)}
+.homecard form{display:flex;gap:8px;margin-top:8px}.homecard input[type=text]{flex:1;min-width:0;height:44px}
+html body .homecard .btn{height:44px;display:inline-flex;align-items:center;justify-content:center}
+.homecard h3{margin:16px 0 0;padding-top:16px;border-top:1px solid var(--line);font-size:14px}
+.homecard ul{margin:0;padding-left:18px;display:grid;gap:8px;color:var(--muted);font-size:13px}.homecard ul b{color:var(--text);font-weight:600}
+/* skills as a compact table: name | damage and its type split | supports */
+@media(min-width:900px){
+html body .v-skills .skills{grid-template-columns:minmax(0,1fr);gap:20px}
+html body .v-skills .grp{display:block}
+.v-skills .grp>.gh{margin-bottom:8px}
+html body .v-skills .sk{margin:0;border-radius:0;border-width:0 1px 1px}
+.v-skills .gh+.sk{border-top-width:1px;border-radius:8px 8px 0 0}
+.v-skills .sk:last-child{border-radius:0 0 8px 8px}
+.v-skills .gh+.sk:last-child{border-radius:8px}
+html body .v-skills .sk summary,html body .v-skills .sk.plain .sum{display:grid;grid-template-columns:minmax(200px,260px) 240px minmax(0,1fr) 16px;column-gap:16px;align-items:center;padding:8px 14px;min-height:52px}
+.v-skills .sk .sn{display:contents}
+.v-skills .sk .sn>.main{grid-column:1;grid-row:1}
+.v-skills .sk .sn>.lv{grid-column:1;grid-row:2}
+.v-skills .sk .sn>.also{grid-column:1;grid-row:3;margin:0}
+.v-skills .sk .sn>.chips{grid-column:3;grid-row:1/span 3;margin:0}
+html body .v-skills .sk .big{grid-column:2;grid-row:1;position:relative;margin:0;width:240px;padding:0;text-align:left;font-size:17px}
+.v-skills .sk .big::after{left:72px;right:0;width:auto;top:calc(50% - 3px);bottom:auto;height:6px}
+.v-skills .sk summary::after{grid-column:4;grid-row:1;padding:0}
+}
+@media(min-width:900px){
+html body .v-skills .sk summary,html body .v-skills .sk.plain .sum{row-gap:0;padding:6px 14px;min-height:48px;grid-template-columns:minmax(260px,320px) 240px minmax(0,1fr) 16px}
+.v-skills .sk .sn>:is(.lv,.also){line-height:1.35;font-size:12px}
+}
+/* two columns: active skills left, everything else right */
+@media(min-width:1200px){
+html body .v-skills .skills{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.v-skills .grp{grid-column:2}.v-skills .grp:first-child{grid-column:1;grid-row:1/span 4}
+html body .v-skills .sk summary,html body .v-skills .sk.plain .sum{grid-template-columns:minmax(0,190px) 130px minmax(0,1fr) 12px;column-gap:12px}
+html body .v-skills .sk .big{width:130px}
+.v-skills .sk .big::after{left:52px}
+}
+html body .v-skills .sk .chips:is(.chips,#_){gap:7px 4px;padding:4px 0}
+html body .v-skills .sk .chips:is(.chips,#_) i{font-size:11px;line-height:16px;padding:0 6px}
+/* the all-items list: a status line, then results across the whole panel */
+html body .bench .pane.all:not([hidden]){display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
+.allbar{display:flex;align-items:center;justify-content:space-between;gap:12px}.allbar p{margin:0}.allbar .btn{flex:none}
+html body .bench .pane.all .res{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));column-gap:12px}
+.gems{padding:0 14px 14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;font-size:13px}
+.gems [role=status]{width:100%;color:var(--muted)}
+.gems ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.gems li{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 10px;border:1px solid var(--line);border-radius:8px}
+.gems li>b{min-width:200px;color:var(--text);font-weight:600}.gems li i{font-style:normal;color:#6fcf8f}.gems li em{font-style:normal;color:var(--muted)}
+.gems p{margin:6px 0 0;font-size:12px}
+.warnline{margin:0 0 8px;padding:8px 10px;border:1px solid #8a6d2a;border-radius:8px;color:#e8c46a;font-size:13px}
+.advbtns{margin-left:auto;display:flex;gap:8px}
+.v-tree .trow{justify-content:flex-start}
+.v-tree #adv{grid-column:2;grid-row:4;min-height:0;overflow:auto;display:none;padding-right:6px}
+.v-tree .panel.advising #adv{display:block}.v-tree .panel.advising .nl{display:none}
+.advh{display:flex;justify-content:space-between;align-items:center;gap:8px}.advh h3{margin:0;font-size:14px}
+#adv .sub{margin:6px 0 10px;font-size:12px}
+.advl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.advl button{display:flex;flex-direction:column;gap:8px;width:100%;text-align:left;padding:12px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--text);font:inherit;font-size:13px;cursor:pointer;transition:border-color .15s var(--ease-out),background-color .15s var(--ease-out)}
+.advl button:hover{border-color:#5a9a70}.advl button[aria-pressed=true]{border-color:#5a9a70;background:#18261d}
+.advl .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.advl .top b{font-size:14px}
+.advl .pts{white-space:nowrap;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.advl .chips{display:flex;flex-wrap:wrap;gap:6px}.advl .chips i,.advl .chips em{font-style:normal;font-size:12px;padding:3px 8px;border-radius:6px;font-variant-numeric:tabular-nums}
+.advl .chips .good{background:#203c2b;color:#9fe3b6}.advl .chips .bad{background:#3d2222;color:#f0a8a8}.advl .chips em{background:#3a3016;color:#e8c46a}
+.advl .what{display:flex;flex-direction:column;gap:2px;color:var(--muted);font-size:12px;line-height:1.45}
+.advl .back{border-top:1px solid var(--line);padding-top:8px;font-size:12px;line-height:1.45;color:#e8a0a0}.advl .back strong{font-weight:600;color:var(--text);margin-right:4px}
+html body .gems .ghead,html body .gems [role=status]>ul>li{display:grid;grid-template-columns:minmax(130px,1fr) minmax(170px,1.3fr) minmax(170px,1.3fr);gap:4px 12px;align-items:center}
+.gems .ghead{padding:0 12px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.gems [role=status]>ul>li{padding:8px 12px}.gems li>b{min-width:0;font-weight:500}
+.gems .opt{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;color:var(--text)}.gems .opt i{font-variant-numeric:tabular-nums}
+.gems .opt.best>span{font-weight:600}.gems .opt.best i{font-size:15px;font-weight:600}
+.gems .alts{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.gems .opt em{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:0 6px;color:var(--muted)}
+html body .gems .notes summary{display:block!important;width:100%}
+html body .gems .notes ul.unread{display:block}
+html body .gems .notes ul.unread li{display:block;border:0;border-radius:0;padding:2px 0;color:var(--muted)}
+.advl .why{display:none;border-top:1px solid var(--line);padding-top:8px;flex-direction:column;gap:4px;font-size:12px;line-height:1.45;color:var(--muted)}
+.advl button[aria-pressed=true] .why{display:flex}.advl .why strong{color:var(--text);font-weight:600}
+.advl .ch{display:flex;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}.advl .ch b.up{color:#9fe3b6}.advl .ch b.down{color:#f0a8a8}
+.advl .syn{display:flex;flex-direction:column;gap:4px}.advl .syn b{color:var(--text);font-weight:600}
+html body .dmg{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));column-gap:32px;align-content:start}
+html body .dmg>:not(.dr){grid-column:1/-1}
+.home{grid-template-columns:repeat(auto-fit,minmax(340px,480px));justify-content:center;align-content:center;align-items:stretch;gap:24px}
+.home .homecard{width:100%}
+html body .top #gohome{all:unset;cursor:pointer}html body .top #gohome:hover{text-decoration:underline}
+html body .top #gohome:focus-visible{outline:2px solid var(--text);outline-offset:3px}
+html body .home{grid-template-columns:minmax(0,560px);justify-content:center}
+html body #backbuild[hidden]{display:none}
+.advl .perpt{font-size:12px;color:var(--muted);align-self:center}
+</style></head><body>
+<header class="top">
+  <div class="brand"><div><h1><button type="button" id="gohome" title="Home">Exilesmith</button></h1><div id="who" class="who">No build loaded</div></div></div>
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button type="button" role="tab" data-v="build">Build</button>
+    <button type="button" role="tab" data-v="skills">Skills</button>
+    <button type="button" role="tab" data-v="tree">Passive tree</button>
+    <button type="button" role="tab" data-v="check">Check an item</button>
+  </nav>
+  <form class="import" onsubmit="event.preventDefault();load(code.value)">
+    <input type="text" id="code" aria-label="Path of Building import code" placeholder="Paste a Path of Building import code, or poe.ninja skills text" autocomplete="off">
+    <button class="btn primary" type="submit">Load</button>
+    <label class="btn">Open .xml<input type="file" accept=".xml" hidden onchange="this.files[0]&&this.files[0].text().then(load)"></label>
+  </form>
+</header>
+<div id="msg" role="status"></div>
+<section class="home" aria-labelledby="hometitle">
+  <div class="homecard">
+    <h2 id="hometitle">Load your build</h2>
+    <button type="button" class="btn" id="backbuild" hidden>Back to your build</button>
+    <p>See your gear and skills, then search the trade site for upgrades.</p>
+    <form onsubmit="event.preventDefault();load(homecode.value)">
+      <input type="text" id="homecode" aria-label="Path of Building import code" placeholder="Paste your import code" autocomplete="off">
+      <button class="btn primary" type="submit">Load build</button>
+    </form>
+    <label class="btn">Open a .xml file<input type="file" accept=".xml" hidden onchange="this.files[0]&&this.files[0].text().then(load)"></label>
+    <h3>Where to get the code</h3>
+    <ul>
+      <li><b>Path of Building:</b> open your build, go to Import/Export Build, press Generate, then copy.</li>
+      <li><b>poe.ninja:</b> open your character and copy the Import Code for Path of Building.</li>
+    </ul>
+  </div>
+</section>
+
+<main data-view="build">
+  <section class="v-build">
+    <div class="panel eq"><button type="button" id="upall">Upgrade</button><h2 id="title">Equipment</h2>
+      <div class="inv" id="inv"></div><div class="extra" id="extra"></div></div>
+    <div class="panel bench" id="bench" aria-labelledby="sheettitle"><h2 id="sheettitle">Upgrades</h2><div id="sheetbody"><p class="hint">Press Upgrade on an item.</p></div></div>
+    <div class="panel st"><h2>Stats</h2><div class="stats" id="stats"><span class="sub">Nothing loaded yet.</span></div></div>
+  </section>
+  <section class="v-skills"><div class="panel"><div class="skills" id="skills"><span class="sub">Nothing loaded yet.</span></div></div></section>
+  <section class="v-check"><div class="panel">
+    <label class="sub" for="citem">Item text, copied in game or from trade (Ctrl+C)</label>
+    <textarea id="citem" rows="9" spellcheck="false"></textarea>
+    <div class="crow"><button class="btn primary" id="cgo" type="button">Compare with my gear</button><span id="cnote" class="sub"></span></div>
+    <div id="cres"></div></div></section>
+  <section class="v-tree" id="tree" aria-label="Passive tree"></section>
+  <div id="ntip" class="ntip" hidden></div>
+</main>
+<script src="icons.js"></script>
+<script src="mods.js"></script>
+<script src="bases.js"></script>
+<script src="tiers.js"></script>
+<script src="tree.js"></script>
+<script src="tradestats.js"></script>
+<script src="gems.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const POS={"Weapon 1":[1,2,2,4],"Weapon 2":[7,2,2,4],"Helmet":[4,2,2,2],"Body Armour":[4,4,2,3],"Gloves":[2,6,2,2],"Boots":[6,6,2,2],"Belt":[4,7,2,1],"Amulet":[6,4,1,1],"Ring 1":[3,5,1,1],"Ring 2":[6,5,1,1],"Ring 3":[3,4,1,1],"Flask 1":[2,8,1,2],"Flask 2":[7,8,1,2]};
+const CHARMS=["Charm 1","Charm 2","Charm 3"];
+const swap={"Weapon 1":0,"Weapon 2":0};
+let EQ={};
+const COL={RARE:'var(--rare)',MAGIC:'var(--magic)',UNIQUE:'var(--unique)',NORMAL:'var(--normal)'};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const IMG='https://cdn.poe2db.tw/image/Art/2DItems/';
+// ICONS_MAP comes from icons.js (run build-icons.py). Images are hotlinked from poe2db, not stored.
+const MAP=typeof ICONS_MAP!=='undefined'?ICONS_MAP:{}, KEYS=Object.keys(MAP).sort((x,y)=>y.length-x.length);
+const iconFor=(n,b)=>{const t=(n+' '+b).toLowerCase().replace(/[^a-z0-9]/g,'');const k=KEYS.find(k=>k.length>3&&t.includes(k));return k?{url:'https://poe2db.tw/us/'+MAP[k][0],img:IMG+MAP[k][1]+'.webp'}:null};
+const MM=typeof MODS_MAP!=='undefined'?MODS_MAP:{};
+const modNorm=t=>t.replace(/\(\s*[\d.]+\s*[\u2014\u2013-]\s*[\d.]+\s*\)/g,'#').replace(/[+-]?\d+(?:\.\d+)?/g,'#').toLowerCase().replace(/[^a-z#%]+/g,' ').trim();
+const clean=s=>s.replace(/\{[^}]*\}/g,'').replace(/\[([^\]|]*\|)?([^\]]*)\]/g,'$2').trim();
+const META=/^(Rarity|Unique ID|Item Level|LevelReq|Quality|Sockets|Rune|Implicits|Prefix|Suffix|Variant|Selected Variant|Catalyst|Armour|Evasion|Energy Shield|Radius|Limited to|Has Alt Variant|Crafted|Cluster|League|Source|Requires|Corrupted|Mirrored|Talisman|Charm Slots)\b/i;
+
+function setMsg(t,err){const m=$('msg');m.textContent=t||'';m.className=err?'err':''}
+async function toXml(t){
+  t=t.trim(); if(!t)throw new Error('Paste an import code or XML first.');
+  if(t.startsWith('<'))return t;
+  const b=atob(t.replace(/-/g,'+').replace(/_/g,'/').replace(/\s/g,''));
+  const u=Uint8Array.from(b,c=>c.charCodeAt(0));
+  return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate'))).text();
+}
+async function load(t){
+  const tt=(t||'').trim();
+  if(/^https?:\/\/(www\.)?poe\.ninja\//i.test(tt)){setMsg("A browser can't read poe.ninja pages directly. Open the link, copy its Import Code for Path of Building, and paste that here.",true);return}
+  if(!/^</.test(tt)&&Object.keys(parseSkills(tt)).length){   // text copied from poe.ninja's Main skills section
+    try{localStorage.setItem('skilldmg',tt)}catch(e){}
+    setMsg('Skill damage saved from poe.ninja.'); if(window.LAST)render(window.LAST); return}
+  try{
+    const d=new DOMParser().parseFromString(await toXml(t),'text/xml');
+    if(!d.querySelector('Build'))throw new Error('No build found in that data.');
+    window.XML=await toXml(t); document.body.classList.add('has-build'); try{localStorage.setItem('build',window.XML)}catch(e){} window.ENG=null; $('cres').innerHTML=''; window.PICK=null; $('sheettitle').textContent='Upgrades'; $('sheetbody').innerHTML='<p class="hint">Press Upgrade on an item.</p>'; render(d); setMsg('');
+    runEngine(window.XML,d);
+  }catch(e){setMsg("Couldn't read that build: "+e.message+" Check you copied the full import code.",true)}
+}
+
+
+// Check an item: the finder swaps it into your build in Path of Building and judges the change
+const VERD={tradeoff:['Trade-off','warn'],upgrade:['Upgrade','good'],small:['Small upgrade','good'],same:['No real change',''],downgrade:['Downgrade','bad'],risky:['Upgrade, but it breaks something','warn'],dmgloss:['Loses damage','bad'],resloss:['Loses resistance','bad']};
+// what a swap gives and takes, from the finder's verdict object
+function gainLose(v){
+  const up=[],down=[], f=x=>Number(x).toLocaleString('en',{maximumFractionDigits:1});
+  const add=(label,from,to,unit='')=>{if(from==null||to==null||Math.abs(to-from)<0.5)return;(to>from?up:down).push(`${label} ${to>from?'+':'−'}${f(Math.abs(to-from))}${unit} (${f(Math.round(from))}${unit} → ${f(Math.round(to))}${unit})`)};
+  add('Damage',v.dps.from,v.dps.to); add('Effective HP',v.ehp.from,v.ehp.to);
+  for(const [n,d] of [['Life',v.life],['Energy shield',v.es],['Mana',v.mana],['Spirit',v.spirit]])if(d)add(n,d.from,d.to);
+  for(const r of v.res)add(r.el+' resistance',r.from,r.to,'%');
+  if(v.speed)add('Movement speed',v.speed.from,v.speed.to,'%');
+  return {up,down};
+}
+// the trade site has no address for one listing: search its seller for that base at that price instead
+function itemLink(x){
+  if(!x.seller||!x.base||!x.price)return '';
+  const q={status:{option:'securable'},type:x.base,stats:[{type:'and',filters:[]}],filters:{trade_filters:{filters:{account:{input:x.seller},price:{min:x.price.amount,max:x.price.amount,option:x.price.currency}}}}};
+  return `<a class="one" href="https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(LEAGUE)}/${gzB64(JSON.stringify(q))}" target="_blank" rel="noopener noreferrer">View on trade</a>`;
+}
+function glHtml(v,lost=[]){
+  const g=gainLose(v); lost.forEach(x=>g.down.push(x));
+  const col=(t,c,l)=>`<div class="${c}"><h4>${t}</h4><ul>${l.length?l.map(x=>`<li>${esc(x)}</li>`).join(''):'<li>Nothing</li>'}</ul></div>`;
+  return `<div class="gl">${col('You gain','good',g.up)}${col('You lose','bad',g.down)}</div>`+(v.breaks.length?`<ul class="brk">${v.breaks.map(b=>{const m=b.match(/^Not enough (Str|Dex|Int)/);return `<li title="${esc(b)}">${esc(m?m[0]:b)}</li>`}).join('')}</ul>`:'');
+}
+$('cgo').onclick=async()=>{
+  const out=$('cres'), item=$('citem').value.trim();
+  if(!window.XML){out.innerHTML='<p class="sub">Load a build first.</p>';return}
+  if(!item){out.innerHTML='<p class="sub">Paste an item first.</p>';return}
+  out.innerHTML='<p class="sub">Comparing in Path of Building…</p>';
+  try{
+    const r=await (await fetch('/api/verdict',{method:'POST',body:JSON.stringify({xml:window.XML,item})})).json();
+    if(!r.ok)throw new Error(r.error);
+    const v=r.result, [lab,cls]=VERD[v.verdict]||[v.verdict,''];
+    const sg=x=>(x>0?'+':'')+f(x,1)+'%', row=(a,b)=>`<div class="dr"><span>${a}</span><span>${b}</span></div>`;
+    out.innerHTML=`<div class="verdict ${cls}"><b>${lab}</b><span>in ${esc(v.slot)}</span></div>`+glHtml(v);
+  }catch(e){out.innerHTML=`<p class="sub">${esc(e.message)}</p>`}
+};
+// Find upgrades: the server searches the trade site, then Path of Building judges every listing in your build
+let finding=false;
+// sensible minimums from the item you're wearing; all editable before searching
+function defaultFilters(slot){
+  const lines=[].concat(EQ[slot]||[]).join('\n').split('\n'), text=lines.join('\n');
+  const prop=k=>+((text.match(new RegExp('^\\s*'+k+': (\\d+)','m'))||[])[1]||0);
+  const sum=re=>lines.reduce((t,l)=>t+(+(l.match(re)||[])[1]||0),0);
+  const stat=k=>Math.floor(+(window.LAST?.querySelector(`PlayerStat[stat="${k}"]`)?.getAttribute('value')||0));
+  const it=EQ[slot]?tip(EQ[slot]):null, weapon=/^Weapon/.test(slot)&&it&&it.ws;
+  return {price:'',// only what you must have to use it; Path of Building picks the stats. Weapons keep a DPS floor, or the cheapest are all junk
+    dps:weapon?Math.round(it.ws.total):'',ev:'',es:'',ar:'',life:'',eleRes:'',chaosRes:'',move:'',
+    lvl:+(window.LAST?.querySelector('Build')?.getAttribute('level')||'')||'',str:stat('Str')||'',dex:stat('Dex')||'',int:stat('Int')||''};
+}
+// your item's own mods, split like the in-game tooltip, each tied to its trade stat id
+function itemMods(slot){
+  const lines=[].concat(EQ[slot]||[]).join('\n').split('\n').map(l=>l.trim());
+  const at=lines.findIndex(l=>/^Implicits: \d+/.test(l)); if(at<0)return [];
+  const n=+lines[at].split(' ')[1], norm=t=>t.toLowerCase().replace(/[^a-z0-9#%]+/g,' ').trim();
+  return lines.slice(at+1).map((raw,i)=>{
+    const sec=/\{(enchant|rune)\}/.test(raw)?'Augment':i<n?'Implicit':'Explicit';
+    const text=raw.replace(/\{[^}]*\}/g,'').replace(/&apos;/g,"'").trim(); if(!text||/^(<|Corrupted|Mirrored)/.test(text))return null;
+    const nums=(text.match(/\d+(\.\d+)?/g)||[]).map(Number);
+    const attr=sec==='Explicit'&&text.match(/^\+\d+ to (Strength|Dexterity|Intelligence)$/);
+    const map=sec==='Explicit'?TRADE_STATS:TRADE_OTHER[sec==='Augment'?'augment':'implicit'];
+    const key=norm(text.replace(/\d+(\.\d+)?/g,'#').replace(/^\+/,''));
+    // the item's own modifiers have "(Local)" trade ids: any of them on a weapon, only defences on armour
+    const loc=sec==='Explicit'&&(/^Weapon/.test(slot)||/(Armour|Evasion|Energy Shield)/i.test(text)&&/^(Helmet|Body Armour|Gloves|Boots)$/.test(slot))?TRADE_LOCAL[key]:undefined;
+    let id=attr?'pseudo.pseudo_total_'+attr[1].toLowerCase():loc||map[key]
+      ||map[norm(text.replace(' inflict ',' have #% chance to inflict '))]; // the trade site words this one as a chance
+    // two trade stats read "increased Critical Hit Chance": this one is the weapon's own, the other is everywhere else
+    if(id==='explicit.stat_2375316951'&&!/^Weapon/.test(slot))id='explicit.stat_587431675';
+    const local=!!loc||sec==='Explicit'&&(/^Weapon/.test(slot)?/^(Adds \d+ to \d+ \w+ Damage|\+?[\d.]+% (increased|to) (Physical Damage|Attack Speed|Critical Hit Chance))$/i:/^\+?\d+%? (increased|to maximum) (Armour|Evasion|Energy Shield)/i).test(text);
+    const tag=local?'local':attr?'pseudo':'';
+    return {sec,text,id,tag,min:/\d+ to \d+/.test(text)?Math.max(5,5*Math.round((nums[0]+nums[1])/10)):nums.length?Math.floor(nums.reduce((a,b)=>a+b,0)/nums.length):'',on:false};
+  }).filter(Boolean);
+}
+const FIELDS=[['price','Max price'],['dps','Min DPS'],['pdps','Min phys DPS'],['edps','Min e DPS'],['aps','Min attacks/s'],['crit','Min crit %'],['ev','Min evasion'],['es','Min energy shield'],['ar','Min armour'],['life','Min life'],['eleRes','Min total ele res'],['chaosRes','Min chaos res'],['move','Min move speed %'],['lvl','Max level req'],['str','Max Str req'],['dex','Max Dex req'],['int','Max Int req']];
+function filterForm(slot){
+  const d=defaultFilters(slot),
+    // a shield or focus sits in a weapon slot but is judged on its defences
+    weapon=/^Weapon/.test(slot)&&!/^\s*(Armour|Evasion|Evasion Rating|Energy Shield): \d/m.test([].concat(EQ[slot]||[]).join('\n')),
+    dmg=['dps','pdps','edps','aps','crit'], hide=weapon?['ev','es','ar','move','life','eleRes','chaosRes']:slot==='Boots'?dmg:[...dmg,'move'];
+  const field=([k,l])=>`<label>${k==='life'?`<span class="opt"><input type="checkbox" name="lifeOn" aria-label="Require minimum life">${l}</span>`:l}<input name="${k}" type="number" min="0" step="any" value="${d[k]??''}" aria-label="${l}"></label>`;
+  // the three always in view: damage for a weapon, defences for armour, life and resistances for jewellery
+  const key=weapon?['dps','pdps','edps']:/^(Belt|Amulet|Ring)/.test(slot)?['life','eleRes','chaosRes']:['ev','es','ar'];
+  return `<form class="flt" data-slot="${esc(slot)}"><div class="go">${field(FIELDS[0])}<label>Currency<select name="currency"><option>exalted</option><option>chaos</option><option>divine</option></select></label><button class="btn primary" type="submit">Search</button></div>
+    <div class="grid key">${key.map(k=>field(FIELDS.find(f=>f[0]===k))).join('')}</div><details class="mods"><summary>Require specific stats</summary><div class="grid">${FIELDS.slice(1).filter(f=>!hide.includes(f[0])&&!key.includes(f[0])).map(field).join('')}</div><div class="modbody"></div></details></form><div class="res"></div>`;
+}
+$('upall').onclick=openAll;
+document.addEventListener('click',e=>{
+  const a=e.target.closest('.bestup'); if(!a)return; e.preventDefault();
+  openBench(a.dataset.slot,e.detail===0);
+});
+// one pane per slot, so switching slots keeps filters and results without searching again
+function getPane(slot){
+  const body=$('sheetbody'); let pane=[...body.children].find(p=>p.dataset.pane===slot);
+  if(!pane){pane=document.createElement('div');pane.className='pane';pane.dataset.pane=slot;pane.hidden=true;pane.innerHTML=filterForm(slot);body.append(pane);fillStats(pane.querySelector('form'))}
+  return pane;
+}
+function openBench(slot,byKey){
+  const body=$('sheetbody'); body.querySelector('.hint')?.remove();
+  const pane=getPane(slot);
+  [...body.children].forEach(p=>p.hidden=p!==pane);
+  $('sheettitle').textContent=slot.replace(' Swap',' (set II)').replace(' Set 3',' (set III)')+' upgrades'; window.PICK=slot; drawInv();
+  if(byKey)pane.querySelector('input').focus();
+}
+// Enter or Space on an item opens its search; Esc goes back to the item
+document.addEventListener('keydown',e=>{
+  const t=e.target;
+  if((e.key==='Enter'||e.key===' ')&&t.matches('.slot')){const b=t.querySelector('.bestup'); if(b){e.preventDefault();b.click()}}
+  if(e.key!=='Escape')return;
+  if(t.closest('#bench')&&window.PICK)document.querySelector(`.bestup[data-slot="${window.PICK}"]`)?.focus();
+  else if(t.closest('.slot'))t.blur();
+});
+// list your item's mods by section, then search with the ticked ones
+function fillStats(form){
+  const mods=itemMods(form.dataset.slot), box=form.querySelector('.modbody');
+  box.innerHTML='<label class="slack"><span>Ticked stats may roll <output>20%</output> under the minimum.</span><input type="range" name="slack" min="0" max="50" step="5" value="20" oninput="this.previousElementSibling.querySelector(\'output\').value=this.value+\'%\'"></label>'+
+    ['Explicit'].map(sec=>{const l=mods.filter(m=>m.sec===sec); return l.length?`<h5>${sec}</h5>`+l.map((m,i)=>`<div class="smod"><input type="checkbox" id="m_${esc(form.dataset.slot)}${sec}${i}" data-id="${esc(m.id||'')}"${m.on?' checked':''}${m.id?'':' disabled'}><label for="m_${esc(form.dataset.slot)}${sec}${i}">${esc(m.text)}${m.tag?` <em>${m.tag}</em>`:''}${m.id?'':' <em>not searchable</em>'}</label><input type="number" min="0" value="${m.min}" aria-label="Minimum for ${esc(m.text)}"${m.id&&m.min!==''?'':' hidden'}></div>`).join(''):''}).join('');
+  // nothing is sent to the trade site until Search is pressed: it rate-limits
+}
+document.addEventListener('submit',e=>{
+  const form=e.target.closest('.flt'); if(!form)return; e.preventDefault();
+  if(sweeping){form.nextElementSibling.innerHTML='<p class="sub">Upgrade is searching every item. Press Search when it has finished.</p>';return}
+  runSearch(form);
+});
+// A weapon in set II or III is judged by trading places with set I's: Path of Building only counts the set
+// the main skill uses, so this shows what each listing would do for your main skill.
+function searchBuild(slot){
+  const m=slot.match(/^(Weapon [12])( Swap| Set 3)$/); if(!m)return {xml:window.XML,slot};
+  const xml=window.XML.replace(new RegExp('name="(Weapon [12])('+m[2]+')?"','g'),(_,w,other)=>'name="'+w+(other?'':m[2])+'"');
+  return {xml,slot:m[1]};
+}
+// one slot's search; true when it finished, otherwise the reason it did not
+// Way of the Stonefist (node 39595) rewrites equipped gloves, which Path of Building does not do
+// shortcut: looks at every passive spec in the code, not only the active one
+const stonefist=()=>/<Spec [^>]*\bnodes="(?:[^"]*,)?39595[,"]/.test(window.XML||'');
+const STONE='Way of the Stonefist changes your gloves, and Path of Building does not do that';
+async function runSearch(form){
+  const slot=form.dataset.slot, out=form.nextElementSibling;
+  if(finding){out.innerHTML='<p class="sub">A search is still running. Press Search when it has finished.</p>';return 'a search is already running'} finding=true;
+  let failed='';
+  out.innerHTML=`<p class="sub busy" role="status">Searching, about 30 seconds.</p>`;
+  try{
+    const r=await (await fetch('/api/find',{method:'POST',body:JSON.stringify({...searchBuild(slot),filters:{...Object.fromEntries(new FormData(form)),stats:[...form.querySelectorAll('.smod')].filter(m=>m.firstElementChild.checked).map(m=>({id:m.firstElementChild.dataset.id,min:m.lastElementChild.value}))}})})).json();
+    if(!r.ok)throw new Error(r.error||'no search');
+    const link=`https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(LEAGUE)}/${gzB64(JSON.stringify(r.url.query))}`;
+    const good=r.results.filter(x=>x.verdict==='upgrade'||x.verdict==='small');
+    const pc=x=>x==null?'n/a':(x>0?'+':'')+x+'%';
+    // skills only your current item grants go on the "lose" side
+    const grants=t=>[...String(t||'').matchAll(/Grants Skill: (?:Level \d+ )?([^\n,]+)/g)].map(m=>m[1].trim());
+    const now=grants([].concat(EQ[slot]||[]).join('\n'));
+    out.innerHTML=(slot==='Gloves'&&stonefist()?`<p class="warnline" role="note">${STONE}, so these glove results are unreliable.</p>`:'')+`<p class="sub">${good.length?`${good.length} upgrade${good.length===1?"":"s"} in the ${r.read} cheapest of ${r.total.toLocaleString()}.`:r.total?`No better option in the ${r.read} cheapest of ${r.total.toLocaleString()} listings that match your filters.`:'No listings match your filters.'} <a href="${link}" target="_blank" rel="noopener noreferrer">Open on trade site</a></p>`+(r.results.length?'':'<p class="sub">No listings to compare. Loosen a filter and search again.</p>')+
+      good.map(x=>{const [lab,cls]=VERD[x.verdict]||[x.verdict,''], has=grants(x.text), L=x.text.split('\n');
+        const f=v=>Number(v).toLocaleString('en',{maximumFractionDigits:Math.abs(v)<100?1:0});
+        const lost=now.filter(n=>!has.includes(n)), warn=x.breaks.filter(t=>!/damage drops/i.test(t));
+        if(slot==='Gloves'&&stonefist())warn.push('Stonefist not counted');
+        const rows=[['Damage',x.dps],['Effective HP',x.ehp],['Life',x.life],['Energy shield',x.es],['Mana',x.mana],['Spirit',x.spirit],
+          ...x.res.map(r=>[r.el+' res',r,'%']),['Movement speed',x.speed,'%']].filter(([,d])=>d&&d.from!=null&&d.to!=null)
+          .map(([n,d,u=''])=>{const diff=d.to-d.from, c=diff>=.5?'good':diff<=-.5?'bad':'', sign=diff>0?'+':'';
+            return `<tr class="${c}"><th>${n}</th><td>${f(d.from)}${u}</td><td>${f(d.to)}${u}</td><td>${c?sign+f(diff)+u+(u?'':d.pct!=null?` (${pc(d.pct)})`:''):'same'}</td></tr>`}).join('');
+        // the same weighting upgrade-checker's verdict uses: damage 60%, effective HP 40%, plus resistance and speed points
+        const dp=x.dps.pct||0, hp=x.ehp.pct||0, extra=Math.round((x.score-dp*.6-hp*.4)*10)/10;
+        const img=/^https:\/\/web\.poecdn\.com\//.test(x.icon||'')?`<img src="${esc(x.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'';
+        return `<article class="hit ${cls}" data-v="${esc(x.verdict)}" data-score="${x.score}" data-breaks="${x.breaks.length}"><div class="art">${img}</div><div class="main">
+          <div class="hh2"><div><h3>${esc(L[2]||'Item')}</h3><small>${esc(L[3]&&!L[3].startsWith('-')?L[3]:'')}</small></div><div class="pay"><b>${x.price?esc(x.price.amount+' '+x.price.currency):'no price'}</b><span class="tag">${lab}</span></div></div>
+          ${glHtml({...x,breaks:warn},lost.map(n=>'Skill '+n.replace(/^Skill: /,'')))}
+          <details><summary>Full comparison</summary><table class="calc"><thead><tr><th></th><td>Now</td><td>With this</td><td>Change</td></tr></thead><tbody>${rows}</tbody></table>
+          </details>${itemLink(x)}
+</div></article>`}).join('');
+  }catch(err){failed=err.message;out.innerHTML=`<p class="sub">Couldn't search: ${esc(location.protocol==='file:'||err instanceof TypeError?'the local server isn’t running. Run node serve.js and open http://127.0.0.1:8765/build-viewer.html':err.message)}</p>`}
+  finding=false;
+  return failed||true;
+}
+// Upgrade: every item in turn, then every upgrade found in one list, biggest gain first
+let sweeping=false;
+function openAll(){
+  const body=$('sheetbody'); body.querySelector('.hint')?.remove();
+  let pane=[...body.children].find(p=>p.dataset.pane==='all'), fresh=!pane;
+  if(fresh){pane=document.createElement('div');pane.className='pane all';pane.dataset.pane='all';
+    pane.innerHTML='<div class="allbar"><p class="sub" role="status"></p><button type="button" class="btn"></button></div><div class="res"></div>';
+    pane.querySelector('button').onclick=()=>{if(sweeping)pane.stop=true;else sweep(pane)};
+    body.append(pane)}
+  [...body.children].forEach(p=>p.hidden=p!==pane);
+  $('sheettitle').textContent='Best upgrades'; window.PICK=null; drawInv();
+  if(fresh)sweep(pane);
+}
+// the trade site limits how often it may be asked, so there is a pause between items
+const SWEEP_PAUSE=15000;
+async function sweep(pane){
+  const status=pane.querySelector('[role=status]'), btn=pane.querySelector('button'), list=pane.querySelector('.res'), xml=window.XML;
+  let slots=[...new Set([...document.querySelectorAll('.eq .bestup')].map(b=>b.dataset.slot))];
+  if(slots.includes('Ring 1'))slots=slots.filter(n=>n!=='Ring 2'); // a ring listing is already tried on both fingers
+  sweeping=true; pane.stop=false; btn.textContent='Stop'; list.innerHTML='';
+  let done=0, found=0, why='';
+  for(const slot of slots){
+    if(done)for(let t=0;t<SWEEP_PAUSE&&!pane.stop;t+=250)await new Promise(r=>setTimeout(r,250));
+    if(pane.stop||window.XML!==xml)break;
+    status.textContent=`Searching ${slot}, ${done+1} of ${slots.length}. ${found} upgrade${found===1?'':'s'} so far.`;
+    const from=getPane(slot), res=await runSearch(from.querySelector('form'));
+    if(res!==true){why=res;break}   // the first refusal ends it; nothing is retried
+    done++;
+    for(const card of [...from.querySelectorAll('.res .hit')].filter(c=>['upgrade','small'].includes(c.dataset.v)).slice(0,3)){
+      const c=card.cloneNode(true); c.querySelector('.hh2 small').textContent=slot.replace(/^Ring \d$/,'Ring')+' · '+c.querySelector('.hh2 small').textContent;
+      const after=[...list.children].find(o=>+o.dataset.breaks>+c.dataset.breaks||(+o.dataset.breaks===+c.dataset.breaks&&+o.dataset.score<+c.dataset.score));
+      list.insertBefore(c,after||null); found++;
+    }
+  }
+  sweeping=false; btn.textContent='Search again';
+  status.textContent=(found||!done?`${found} upgrade${found===1?'':'s'} from ${done} of ${slots.length} items, biggest gain first.`:`No better option for ${done} of ${slots.length} items in the cheapest listings.`)+(why?` Stopped: ${why}`:done<slots.length?' Stopped early.':'');
+}
+
+// Path of Building's own numbers, from the local server (serve.py). Without it the viewer falls back to the saved stats.
+async function runEngine(xml,d){
+  if(!/^https?:/.test(location.protocol))return;
+  try{
+    setMsg('Calculating with Path of Building…');
+    const r=await (await fetch('/api/calc',{method:'POST',body:JSON.stringify({xml})})).json();
+    if(!r.ok)throw new Error(r.error||'engine error');
+    window.ENG={};for(const s of r.skills)window.ENG[s.name]={...s.out,group:s.group};
+    if(window.LAST===d)render(d); setMsg('');
+  }catch(e){window.ENG=null;setMsg('');console.warn('engine unavailable:',e.message)}
+}
+// the bar under a skill's damage: how its hit splits by damage type
+const DTYPES=[['Physical','#c9ced6'],['Fire','#ff6b4a'],['Cold','#5aa9ff'],['Lightning','#ffd84d'],['Chaos','#d04ad0']];
+function typeBar(o){
+  if(!o)return '';
+  const v=DTYPES.map(([t])=>o[t+'StoredCombinedAvg']||0), sum=v.reduce((a,b)=>a+b,0); if(!sum)return '';
+  let at=0; const stops=[], label=[];
+  DTYPES.forEach(([t,c],i)=>{if(!v[i])return; const p=100*v[i]/sum; stops.push(`${c} ${at.toFixed(1)}% ${(at+=p).toFixed(1)}%`); label.push(`${t} ${Math.round(p)}%`)});
+  return ` style="--g:linear-gradient(90deg,${stops.join(',')})" title="${label.join(', ')}" aria-label="${label.join(', ')}"`;
+}
+const engTable=o=>{const f=(v,n=0)=>Number(v).toLocaleString('en',{maximumFractionDigits:n});
+  const hit=['Physical','Fire','Cold','Lightning','Chaos'].filter(t=>o[t+'StoredCombinedAvg']>0).map(t=>`<div class="dr"><span>${t} per hit</span><span>${f(o[t+'StoredCombinedAvg'])}</span></div>`).join('');
+  return `${o.AverageHit?`<div class="dr"><span>Average hit</span><span>${f(o.AverageHit)}</span></div>`:''}${hit}<div class="dr"><span>Attacks or casts per second</span><span>${f(o.Speed,2)}</span></div><div class="dr"><span>Critical chance</span><span>${f(o.CritChance,1)}%</span></div><div class="dr"><span>Critical multiplier</span><span>${f(o.CritMultiplier*100)}%</span></div><div class="dr"><span>Hit chance</span><span>${f(o.HitChance,0)}%</span></div><div class="dr"><span>Total DPS</span><span>${f(o.TotalDPS)}</span></div>`};
+
+// Parses text copied from poe.ninja's "Main skills" section: name, "3.3/s · 34% / 260% crit · 96% hit", dps, then label/value lines.
+function parseSkills(t){
+  const L=(t||'').split('\n').map(x=>x.trim()).filter(Boolean), out={};
+  for(let i=0;i<L.length;i++){
+    if(!/^[\d.]+\/s\s*·/.test(L[i+1]||''))continue;
+    const sk={sum:L[i+1],dps:'',rows:[]}; let j=i+2;
+    if(!/^[\d.]+[km]?$/.test(L[j]||'')&&!/Damage/.test(L[j]||'')&&L[j+1]&&/^[\d.]+[km]?$/.test(L[j+1])){sk.sum+=' · '+L[j];j++}
+    if(/^[\d.]+[km]?$/.test(L[j]||''))sk.dps=L[j++];
+    while(j<L.length&&!/^[\d.]+\/s\s*·/.test(L[j+1]||'')){
+      let lab=L[j],val=L[j+1]; if(val===undefined)break;
+      if(val==='COOLDOWN'){val=L[j+2]+' (cooldown)';j++}
+      sk.rows.push([lab,val]); j+=2;
+    }
+    out[L[i]]=sk; i=j-1;
+  }
+  return out;
+}
+const loadSD=()=>{let ls='';try{ls=localStorage.getItem('skilldmg')||''}catch(e){}return {...parseSkills(typeof SKILL_TEXT!=='undefined'?SKILL_TEXT:''),...parseSkills(ls)}};
+const sdTable=sd=>{const dmg=sd.rows.filter(r=>/Damage/.test(r[0])),oth=sd.rows.filter(r=>!/Damage/.test(r[0]));
+  const lab=l=>{const m=l.match(/^(.*?Damage)\s*(Off Hand|Main Hand)?$/);return m&&m[2]?`${esc(m[1])} <small>${m[2]}</small>`:esc(l)};
+  const r=a=>a.map(([l,v])=>`<div class="dr"><span>${lab(l)}</span><span>${esc(v)}</span></div>`).join('');
+  return r(dmg)+(dmg.length&&oth.length?'<div class="gap"></div>':'')+r(oth)};
+const BM=typeof BASES_MAP!=='undefined'?BASES_MAP:{}, BKEYS=Object.keys(BM).sort((x,y)=>y.length-x.length);
+const baseFor=(n,b)=>{const t=(n+' '+b).toLowerCase().replace(/[^a-z0-9]/g,'');const k=BKEYS.find(k=>k.length>3&&t.includes(k));return k?BM[k]:null};
+const TM=typeof TIERS_MAP!=='undefined'?TIERS_MAP:{};
+const KW=/\b(Physical|Elemental|Fire|Cold|Lightning|Chaos|Melee|Impales?|Weapon|Critical Hit|Attack|Spell|Projectile|Minion|Poison|Bleed|Ignite|Freeze|Shock)\b/g;
+const kw=t=>esc(t).replace(KW,'<span class="kw">$1</span>');
+const nums=t=>(t.match(/[+-]?\d+(?:\.\d+)?/g)||[]).map(x=>Math.abs(+x));
+// tier (T1 = best) and roll position of a mod line, matched against poe2db's value ranges for this item class
+function tierOf(cls,text){
+  const key=modNorm(text), list=TM[cls+'|'+key]||TM['*|'+key]; if(!list)return null;
+  const v=nums(text);
+  for(const [tier,r] of list){
+    if(r.length!==v.length)continue;
+    if(!r.every(([lo,hi],i)=>v[i]>=lo-1e-9&&v[i]<=hi+1e-9))continue;
+    const f=r.map(([lo,hi],i)=>hi>lo?(v[i]-lo)/(hi-lo):1); return {tier,roll:f.reduce((x,y)=>x+y,0)/f.length};
+  }
+  return null;
+}
+const EL={Fire:'#ff6a5c',Cold:'#5aa9ff',Lightning:'#ffd23f',Chaos:'#c070e0'};
+// weapon numbers from the base item plus the item's own mods (flat added damage, quality, local % increases)
+function weaponStats(bs,mods,q){
+  const P=bs[1].find(x=>/^Physical Damage:/.test(x)); if(!P)return null;
+  const rng=x=>x.split(':')[1].trim().split('-').map(Number);
+  const base=rng(P), val=n=>{const l=bs[1].find(x=>x.startsWith(n+':'));return l?parseFloat(l.split(':')[1]):null};
+  let flat={Physical:[0,0],Fire:[0,0],Cold:[0,0],Lightning:[0,0],Chaos:[0,0]}, incP=0, incCrit=0, incAS=0;
+  for(const t of bs[1]){const r=t.match(/^(Fire|Cold|Lightning|Chaos) Damage:\s*([\d.]+)-([\d.]+)/);if(r){flat[r[1]][0]+=+r[2];flat[r[1]][1]+=+r[3]}}   // elemental damage built into the base
+  for(const m of mods){
+    let r=m.match(/^Adds ([\d.]+) to ([\d.]+) (Physical|Fire|Cold|Lightning|Chaos) Damage$/);
+    if(r){flat[r[3]][0]+=+r[1];flat[r[3]][1]+=+r[2];continue}
+    if(r=m.match(/^(\d+)% increased Physical Damage$/))incP+=+r[1];
+    else if(r=m.match(/^(\d+)% increased Critical Hit Chance$/))incCrit+=+r[1];
+    else if(r=m.match(/^(\d+)% increased Attack Speed$/))incAS+=+r[1];
+  }
+  const f=1+(q+incP)/100, phys=[(base[0]+flat.Physical[0])*f,(base[1]+flat.Physical[1])*f];
+  const aps=(val('Attacks per Second')||0)*(1+incAS/100), crit=(val('Critical Hit Chance')||0)*(1+incCrit/100);
+  const avg=r=>(r[0]+r[1])/2, parts={Physical:avg(phys)*aps};
+  for(const e of Object.keys(EL))if(flat[e][1]>0)parts[e]=avg(flat[e])*aps;
+  return {phys,flat,aps,crit,parts,total:Object.values(parts).reduce((x,y)=>x+y,0)};
+}
+const TS=typeof TRADE_STATS!=='undefined'?TRADE_STATS:{}, LEAGUE='Conquerors of Wraeclast';
+const CAT={Dagger:'weapon.dagger',Claw:'weapon.claw',Bow:'weapon.bow',Crossbow:'weapon.crossbow',Wand:'weapon.wand',Staff:'weapon.staff',Warstaff:'weapon.warstaff',Sceptre:'weapon.sceptre',Spear:'weapon.spear',Flail:'weapon.flail',OneHandSword:'weapon.onesword',TwoHandSword:'weapon.twosword',Helmet:'armour.helmet',BodyArmour:'armour.chest',Gloves:'armour.gloves',Boots:'armour.boots',Quiver:'armour.quiver',Focus:'armour.focus',Buckler:'armour.buckler',Amulet:'accessory.amulet',Ring:'accessory.ring',Belt:'accessory.belt'};
+const DMG=/damage|attack speed|critical|penetrat|level of all|skill speed|cast speed/i;
+// The trade site's own link format: gzip of the query JSON, base64url. Stored (uncompressed) deflate blocks keep this synchronous.
+const CRC=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function gzB64(str){
+  const d=new TextEncoder().encode(str), out=[0x1f,0x8b,8,0,0,0,0,0,0,0xff];
+  for(let i=0;i<d.length||i===0;i+=65535){const n=Math.min(65535,d.length-i),last=i+65535>=d.length;out.push(last?1:0,n&255,n>>8,~n&255,(~n>>8)&255);for(let j=0;j<n;j++)out.push(d[i+j])}
+  let c=0xFFFFFFFF;for(const x of d)c=CRC[(c^x)&255]^(c>>>8);c=(c^0xFFFFFFFF)>>>0;
+  for(const v of [c,d.length])out.push(v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255);
+  let bin='';for(let i=0;i<out.length;i+=8192)bin+=String.fromCharCode(...out.slice(i,i+8192));
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+// "No drawback" search: keep every mod at its current value; weapons must also match pDPS, eDPS, speed and crit and beat total DPS.
+// Other gear needs one damage mod to roll higher. Two-number mods (added damage) can't take a minimum, so they only need to exist.
+const WPN=/attack speed|critical hit chance|increased physical damage|^adds /i;
+function tradeUrl(cls,rar,name,mods,ws){
+  let q;
+  if(rar==='UNIQUE')q={name,status:{option:'securable'}};
+  else{
+    const keep=[],better=[];
+    for(const m of mods){const id=TS[modNorm(m.text)]; if(!id||(ws&&WPN.test(m.text)))continue; const v=nums(m.text), one=v.length===1;
+      keep.push(one?{id,value:{min:v[0]},disabled:false}:{id,disabled:false});
+      if(!ws&&DMG.test(m.text))better.push(one?{id,value:{min:v[0]+1},disabled:false}:{id,disabled:false})}
+    q={status:{option:'securable'},stats:[{type:'and',filters:keep}].concat(better.length?[{type:'count',filters:better,value:{min:1}}]:[]),filters:{type_filters:{filters:{rarity:{option:'nonunique'}}}}};
+    if(CAT[cls])q.filters.type_filters.filters.category={option:CAT[cls]};
+    if(ws){const f=x=>Math.floor(x*98)/100, ele=ws.total-ws.parts.Physical;
+      q.filters.equipment_filters={filters:{damage:{min:Math.ceil(ws.total)+1},pdps:{min:Math.floor(ws.parts.Physical*.98)},edps:{min:Math.floor(ele*.98)},aps:{min:f(ws.aps)},crit:{min:f(ws.crit)}}}}
+    if(!keep.length&&!ws)return '';
+  }
+  return `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(LEAGUE)}/${gzB64(JSON.stringify(q))}`;
+}
+function tip(lines){
+  const rar=(lines.join('\n').match(/Rarity:\s*(\w+)/)||[])[1]?.toUpperCase()||'NORMAL';
+  const body=lines.filter(l=>!/^Rarity:/i.test(l));
+  const name=clean(body[0]||''), base=body[1]&&!META.test(body[1])?clean(body[1]):'';
+  const rest=body.slice(base?2:1);
+  const get=k=>((rest.find(l=>new RegExp('^'+k+':','i').test(l))||'').split(':')[1]||'').trim();
+  const impN=+get('Implicits')||0, idx=rest.findIndex(l=>/^Implicits:/i.test(l));
+  const raw=rest.filter(l=>!META.test(l)).map(l=>({tag:(l.match(/\{(rune|enchant|desecrated|crafted|fractured|custom)\}/)||[])[1],text:clean(l)})).filter(m=>m.text);
+  const slots=idx>=0?raw.slice(0,impN):[], expl=idx>=0?raw.slice(impN):raw;
+  const isAug=m=>m.tag==='rune'||m.tag==='enchant';
+  const aug=slots.filter(isAug), imp=slots.filter(m=>!isAug(m));
+  // Prospero's coins (Assassin) aren't in the icon map: their base type id says which of the two pictures
+  const coin=(lines.join('\n').match(/AssassinCoins\/AssassinCoin([12])/)||[])[1];
+  const bs=baseFor(name,base), link=coin?{url:'https://poe2db.tw/us/Prosperos_Coin',img:IMG+'Jewels/ShadowProsperosCoin'+coin+'.webp'}:iconFor(name,base), cls=bs?bs[0]:'*';
+  const q=+get('Quality')||0, lvl=get('Item Level'), lreq=get('LevelReq');
+  const ws=bs?weaponStats(bs,raw.map(m=>m.text),q):null;
+  const f1=n=>Math.round(n), fl=n=>Math.floor(n+1e-9);
+  const gut=(m,aug)=>{
+    if(aug)return '<span class="gut r">R</span>';
+    const k=MM[modNorm(m.text)], t=tierOf(cls,m.text); if(!t&&!k)return '';
+    return `<span class="gut ${k||''}" title="${k==='P'?'Prefix':k==='S'?'Suffix':''}">${t?'T'+t.tier:k||''}${t?`<i style="width:${Math.round(t.roll*100)}%"></i>`:''}</span>`;
+  };
+  const row=(cls2,list,isA)=>list.map(m=>`<div class="m ${cls2}">${gut(m,isA)}<span>${kw(m.text)}</span>${m.tag&&!isAug(m)?`<span class="badge">${m.tag}</span>`:''}</div>`).join('');
+  const prop=(l,v,c)=>`<div class="pr"><span>${kw(l)}:</span> <b${c?` style="color:${c}"`:''}>${v}</b></div>`;
+  let props='';
+  if(bs){
+    props+=`<div class="cl">${esc(bs[0])}</div>`;
+    if(q)props+=prop('Quality',`+${q}%`,'#9a9aff');
+    if(ws){
+      props+=prop('Physical Damage',`${fl(ws.phys[0])}-${fl(ws.phys[1])}`,'#9a9aff');
+      const el=['Fire','Cold','Lightning'].filter(e=>ws.flat[e][1]>0);
+      if(el.length)props+=`<div class="pr"><span>${kw('Elemental')} Damage:</span> ${el.map(e=>`<b style="color:${EL[e]}">${fl(ws.flat[e][0])}-${fl(ws.flat[e][1])}</b>`).join(', ')}</div>`;
+      if(ws.flat.Chaos[1]>0)props+=prop('Chaos Damage',`${fl(ws.flat.Chaos[0])}-${fl(ws.flat.Chaos[1])}`,EL.Chaos);
+      props+=prop('Critical Hit Chance',ws.crit.toFixed(2)+'%','#9a9aff');
+      props+=prop('Attacks per Second',ws.aps.toFixed(2),'#9a9aff');
+    }else props+=bs[1].map(t=>{const i=t.indexOf(':');return prop(t.slice(0,i),esc(t.slice(i+1).trim()),/Damage/.test(t)?'#9a9aff':'')}).join('');
+  }
+  if(lvl)props+=prop('Item Level',esc(lvl));
+  const req=bs&&bs[2]?(lreq?bs[2].replace(/Level \d+/,'Level '+lreq):bs[2]):(lreq?'Level '+lreq:'');
+  let dps='';
+  if(ws&&ws.total>0){
+    const cols={Physical:'#b8b8b8',Fire:EL.Fire,Cold:EL.Cold,Lightning:EL.Lightning,Chaos:EL.Chaos}, ele=ws.total-ws.parts.Physical;
+    dps=`<div class="pr"><span>DPS:</span> <b>${f1(ws.total)}</b> (${f1(ws.parts.Physical)}p / <b style="color:${EL.Lightning}">${f1(ele)}e</b>)</div><div class="dbar">${Object.entries(ws.parts).map(([k,v])=>`<i style="flex:${v};background:${cols[k]}"></i>`).join('')}</div>`;
+  }
+  const parts=[props, req?prop('Requires',esc(req)):'', row('aug',aug,true), row('imp',imp), row('mod',expl), dps, [link?`<a class="meta" href="${link.url}" target="_blank" rel="noopener noreferrer">View on poe2db</a>`:'',(u=>u?`<a class="meta" href="${u}" target="_blank" rel="noopener noreferrer">Find upgrades on trade</a>`:'')(tradeUrl(bs?bs[0]:'',rar,name,expl,ws))].filter(Boolean).join(' &middot; ')].filter(Boolean);
+  return {rar,name,base,ws,icon:link,html:
+    `<div class="th"><div class="tn">${esc(name)}</div>${base?`<div class="tb">${esc(base)}</div>`:''}</div><div class="tbody">${parts.map(x=>`<div class="blk">${x}</div>`).join('')}${bs&&!ws?'<div class="note">Item values are the base item&rsquo;s, before mods.</div>':''}${ws?'<div class="note">Damage, crit and speed are estimates.</div>':''}</div>`};
+}
+
+const fmt=(v,u)=>(Math.abs(v)>=100?Math.round(v).toLocaleString():Math.round(v*100)/100)+(u||'');
+
+// only the weapon sets that hold something get a button; with just one set there's nothing to switch
+const SETS=['',' Swap',' Set 3'];
+const hasSet=k=>!!(EQ['Weapon 1'+SETS[k]]||EQ['Weapon 2'+SETS[k]]);
+function swBtns(){
+  const sets=[0,1,2].filter(hasSet);
+  if(!sets.includes(swap['Weapon 1']))swap['Weapon 1']=swap['Weapon 2']=sets[0]||0;
+  return sets.length<2?'':`<div class="sw" style="grid-row:1;grid-column:4/span 2;justify-self:center">${sets.map(k=>`<button aria-label="Weapon set ${'I'.repeat(k+1)}" aria-pressed="${swap['Weapon 1']==k}" onclick="swap['Weapon 1']=swap['Weapon 2']=${k};drawInv();document.querySelectorAll('.sw button')[${sets.indexOf(k)}].focus()">${'I'.repeat(k+1)}</button>`).join('')}</div>`}
+
+function slotHtml(n,pos,it,side,i){
+  if(!it)return `<div class="slot${side}" data-slot="${esc(n)}" style="${pos}"><span class="lbl">${n}</span></div>`;
+  const t=tip(it);
+  const im=t.icon?`<img src="${t.icon.img}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.remove('hasimg');this.remove()">`:'';
+  return `<div class="slot full${side}${t.icon?' hasimg':''}" tabindex="0" aria-label="${esc(t.name)}" data-slot="${esc(n)}"${window.PICK===n?' aria-current="true"':''} style="${pos};--c:${COL[t.rar]||COL.NORMAL};--i:${i}">${im}<span class="id"><span class="sname">${esc(n)}</span><span class="nm">${esc(t.name)}</span></span><div class="tip" role="tooltip">${t.html}</div>${window.XML&&/^(Weapon [12]|Helmet|Body Armour|Gloves|Boots|Belt|Amulet|Ring [12])$/.test(n)?`<button type="button" class="btn primary bestup" data-slot="${esc(n+(SETS[swap[n]]||''))}" aria-label="Find upgrades for ${esc(n)}" title="Find upgrades">Upgrade</button>`:''}</div>`;
+}
+function drawInv(){
+  let i=0; const eq=EQ;
+  let h=swBtns();
+  h+=Object.entries(POS).map(([n,[c,r,w,hh]])=>{
+    const key=n in swap?n+SETS[swap[n]]:n;
+    return slotHtml(n,`grid-column:${c}/span ${w};grid-row:${r}/span ${hh}`,eq[key],c+w-1>=5?' left':'',i++);
+  }).join('');
+  h+=`<div class="charms">${CHARMS.map(n=>slotHtml(n,'',eq[n],' left',i++)).join('')}</div>`;
+  const rest=Object.keys(eq).filter(k=>!(k in POS)&&!CHARMS.includes(k)&&!/ (Swap|Set 3)$/.test(k));
+  const grp=k=>/Coin/.test(k)?'Coins':/Jewel/i.test(k)?'Jewels':'Other';
+  const groups={}; rest.forEach(k=>(groups[grp(k)]=groups[grp(k)]||[]).push(k));
+  $('inv').innerHTML=h;
+  $('extra').innerHTML=Object.entries(groups).map(([g,ks])=>`<h3>${g}</h3>`+ks.map(k=>slotHtml(k,'',eq[k],'',i++)).join('')).join('');
+}
+
+// ---- passive tree + ascendancy (data: tree.js, generated from Path of Building's tree) ----
+const TN=typeof TREE!=='undefined'?TREE.nodes:{}, TV={mode:'tree',vb:null};
+const KR=[28,48,70,40,34,60], ATTR={S:'#ff5a4a',D:'#4cd04c',I:'#4a9aff'};
+function treeInfo(d){
+  const specs=[...d.querySelectorAll('Tree > Spec')], sp=specs[(+d.querySelector('Tree')?.getAttribute('activeSpec')||1)-1]||specs[0]; if(!sp)return null;
+  const ids=t=>new Set((t||'').split(',').filter(Boolean).map(Number));
+  const attr={}; const ov=sp.querySelector('AttributeOverride');
+  if(ov)[['strNodes','S'],['dexNodes','D'],['intNodes','I']].forEach(([a,c])=>ids(ov.getAttribute(a)).forEach(i=>attr[i]=c));
+  return {alloc:ids(sp.getAttribute('nodes')),ws1:ids(sp.querySelector('WeaponSet1')?.getAttribute('nodes')),ws2:ids(sp.querySelector('WeaponSet2')?.getAttribute('nodes')),attr,
+    asc:d.querySelector('Build')?.getAttribute('ascendClassName')||''};
+}
+// the notable the amulet grants: not a spent point, so it is drawn apart from the allocated ones
+function anointed(){
+  const x=new DOMParser().parseFromString(window.XML||'<a/>','text/xml');
+  const id=x.querySelector('Slot[name="Amulet"]')?.getAttribute('itemId');
+  const name=(x.querySelector(`Item[id="${id}"]`)?.textContent.match(/\{enchant\}Allocates ([^\r\n]+)/)||[])[1]?.trim();
+  const i=name&&Object.keys(TN).find(k=>TN[k][3]===name&&!TN[k][4]);
+  return i?+i:null;
+}
+function renderTree(d){
+  const el=$('tree'), ti=treeInfo(d); window.TI=ti;
+  if(!ti||!ti.alloc.size||!Object.keys(TN).length){el.innerHTML='';return}
+  const mode=TV.mode, inMode=n=>mode==='asc'?n[4]===ti.asc&&ti.asc:!n[4];
+  const an=anointed(), A=id=>ti.alloc.has(id), ids=Object.keys(TN).map(Number).filter(i=>inMode(TN[i]));
+  let sel=ids.filter(i=>A(i)||i===an); if(mode==='tree')sel=sel.concat(ids.filter(i=>TN[i][2]===5&&TN[i][4]===''&&ti.alloc.size&&TN[i][6].some(A)));
+  if(!sel.length)sel=ids;
+  const xs=sel.map(i=>TN[i][0]),ys=sel.map(i=>TN[i][1]), pad=mode==='asc'?300:500;
+  const b=[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)-Math.min(...xs)+2*pad,Math.max(...ys)-Math.min(...ys)+2*pad]; TV.home=b; TV.vb=b.slice();
+  const dim=[],lit=[],dots=[];
+  for(const a of ids){const na=TN[a];
+    for(const c of na[6]){if(c<a||!TN[c]||!inMode(TN[c]))continue; const nc=TN[c], on=A(a)&&A(c);
+      (on?lit:dim).push(`M${na[0]} ${na[1]}L${nc[0]} ${nc[1]}`)}}
+  for(const i of ids){const n=TN[i], on=A(i), r=KR[n[2]], w=ti.ws1.has(i)?'#4ad0c0':ti.ws2.has(i)?'#b080ff':'';
+    const col=on?(w||(n[2]===4&&ti.attr[i]?ATTR[ti.attr[i]]:n[2]===2?'#ff9a4a':n[2]===1?'#f0c050':'#d8c8a0')):'#1a1f27';
+    dots.push(`<circle data-i="${i}" cx="${n[0]}" cy="${n[1]}" r="${r}" fill="${col}" fill-opacity="${on?.95:1}" stroke="${on?'#ffffff40':'#343c4a'}" stroke-width="${on?6:5}"/>`)}
+  if(mode==='tree'&&an){const n=TN[an];dots.push(`<circle data-i="${an}" cx="${n[0]}" cy="${n[1]}" r="100" fill="#b080ff" stroke="#b080ff66" stroke-width="70"/>`)}
+  const got=[...ti.alloc].map(i=>TN[i]).filter(Boolean), cnt=k=>got.filter(n=>n[2]===k&&!n[4]).length;
+  const list=(mode==='asc'?got.filter(n=>n[4]===ti.asc):got.filter(n=>n[2]>=1&&n[2]<=2&&!n[4])).sort((x,y)=>y[2]-x[2]);
+  if(mode==='tree'&&an&&!ti.alloc.has(an))list.unshift(TN[an]);
+  el.innerHTML=`<div class="panel"><h2>${mode==='asc'?esc(ti.asc)+' ascendancy':'Passive tree'}</h2>
+    <div class="trow"><div class="seg" role="group" aria-label="Tree view"><button type="button" class="${mode==='tree'?'on':''}" data-m="tree">Passive tree</button><button type="button" class="${mode==='asc'?'on':''}" data-m="asc"${ti.asc?'':' disabled'}>Ascendancy</button></div>
+    <button type="button" class="btn sm" id="treereset">Reset view</button>${mode==='tree'?'<span class="advbtns"><button type="button" class="btn sm" data-adv="">Suggest</button><button type="button" class="btn sm" data-adv="1">Respec upgrade</button><button type="button" class="btn sm" data-adv="2">Suggest anointment</button></span>':''}</div>
+    <div id="adv" role="status"></div>
+    <p class="sub">${got.filter(n=>!n[4]).length} passive points · ${mode==='tree'&&an?`anointed ${esc(TN[an][3])} (purple) · `:''}${cnt(1)} notables · ${cnt(2)} keystones · ${got.filter(n=>n[4]===ti.asc).length} ascendancy nodes.</p>
+    <svg id="tsvg" viewBox="${b.join(' ')}" role="img" aria-label="Allocated passive tree"><path d="${dim.join('')}" stroke="#2d3441" stroke-width="10" fill="none"/><path d="${lit.join('')}" stroke="#c9a24a" stroke-width="16" fill="none"/>${dots.join('')}</svg>
+    <h3 class="gh">${mode==='asc'?'Ascendancy nodes':'Notables &amp; keystones'}<span>${list.length}</span></h3>
+    <ul class="nl">${list.map(n=>`<li><b class="${n[2]===2?'ks':n[2]===1?'nt':''}">${esc(n[3])}</b><span>${n[5].map(esc).join(' · ')}</span></li>`).join('')}</ul></div>`;
+  el.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{TV.mode=x.dataset.m;renderTree(d)});
+  el.querySelectorAll('[data-adv]').forEach(b=>b.onclick=()=>b.dataset.adv==='2'?anoint():advise(b.dataset.adv==='1'));
+  const svg=$('tsvg'); $('treereset').onclick=()=>{TV.vb=TV.home.slice();svg.setAttribute('viewBox',TV.vb.join(' '))};
+  const set=()=>svg.setAttribute('viewBox',TV.vb.join(' '));
+  svg.onwheel=e=>{e.preventDefault();const r=svg.getBoundingClientRect(),f=e.deltaY>0?1.15:1/1.15,v=TV.vb,mx=v[0]+(e.clientX-r.left)/r.width*v[2],my=v[1]+(e.clientY-r.top)/r.height*v[3];
+    TV.vb=[mx-(mx-v[0])*f,my-(my-v[1])*f,v[2]*f,v[3]*f];set()};
+  let drag=null; svg.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,v:TV.vb.slice()};svg.setPointerCapture(e.pointerId)};
+  svg.onpointermove=e=>{const t=$('ntip');
+    if(drag){const r=svg.getBoundingClientRect(),v=drag.v;TV.vb=[v[0]-(e.clientX-drag.x)/r.width*v[2],v[1]-(e.clientY-drag.y)/r.height*v[3],v[2],v[3]];set();t.hidden=true;return}
+    const i=e.target.dataset?.i, n=i&&TN[i]; if(!n){t.hidden=true;return}
+    t.innerHTML=`<b>${esc(n[3])}</b>${n[5].map(x=>`<div>${esc(x)}</div>`).join('')}<small>${+i===an?'Anointed on your amulet':A(+i)?'Allocated':'Not allocated'}${ti.ws1.has(+i)?' · weapon set 1':ti.ws2.has(+i)?' · weapon set 2':''}</small>`;
+    t.hidden=false;t.style.left=Math.min(e.clientX+14,innerWidth-t.offsetWidth-8)+'px';t.style.top=Math.min(e.clientY+14,innerHeight-t.offsetHeight-8)+'px'};
+  svg.onpointerup=svg.onpointerleave=()=>{drag=null;$('ntip').hidden=true};
+  if(mode==='tree')showAdvice();
+}
+// gold = take these points, red = hand these back
+function markNodes(add,remove){
+  const svg=$('tsvg'); svg.querySelectorAll('.mark').forEach(c=>c.remove());
+  for(const [list,col] of [[add,'#5fe08a'],[remove||[],'#ff5a5a']])for(const i of list){const n=TN[i];if(!n)continue;
+    const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    for(const [k,v] of Object.entries({class:'mark',cx:n[0],cy:n[1],r:70,fill:col,'fill-opacity':.35,stroke:col,'stroke-width':18,'pointer-events':'none'}))c.setAttribute(k,v);
+    svg.append(c)}
+}
+// kept outside the tree: the page redraws it when the engine finishes
+let ADV=null;
+// zoom the tree so the picked nodes sit in the middle, with their surroundings
+function focusNodes(ids){
+  const p=ids.map(i=>TN[i]).filter(Boolean); if(!p.length)return;
+  const xs=p.map(n=>n[0]), ys=p.map(n=>n[1]), w=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),1500)*1.5;
+  TV.vb=[(Math.min(...xs)+Math.max(...xs)-w)/2,(Math.min(...ys)+Math.max(...ys)-w)/2,w,w];
+  $('tsvg').setAttribute('viewBox',TV.vb.join(' '));
+}
+// which gear, support, passive or assumption a gain leans on, measured by switching each one off
+async function explain(x,el,xml){
+  if(!el)return;
+  try{
+    x.syn||=fetch('/api/why',{method:'POST',body:JSON.stringify({xml,add:x.add})}).then(r=>r.json()).then(r=>{if(!r.ok)throw new Error(r.error||'no answer');return r});
+    const r=await x.syn, l=Array.isArray(r.list)?r.list:[], sign=v=>(v>0?'+':'')+v+'%';
+    el.innerHTML=l.length?l.map(s=>{const up=Math.abs(s.without)<Math.abs(r.full);
+      return `<span>${up?'Works with':'Overlaps with'} your <b>${esc(s.name)}</b> (${s.kind}): ${sign(r.full)} ${esc(r.key)} with it, ${sign(s.without)} without.</span>`}).join('')
+      :`<span>It doesn't lean on any one item, support, notable or assumption: it adds to <b>${esc(r.skill||'your main skill')}</b> by itself.</span>`;
+  }catch(e){x.syn=null;el.textContent="Couldn't check synergies: "+e.message}
+}
+function showAdvice(){
+  const out=$('adv'); if(!out)return;
+  const on=!!ADV&&ADV.xml===window.XML; out.parentElement.classList.toggle('advising',on&&TV.mode==='tree');
+  out.innerHTML=on?ADV.html:''; $('tree').querySelectorAll('[data-adv]').forEach(b=>b.disabled=on&&!!ADV.busy);
+  if(!on)return;
+  const cards=out.querySelectorAll('[data-i]');
+  const pick=b=>{cards.forEach(c=>c.setAttribute('aria-pressed',c===b));const x=ADV.list[b.dataset.i];markNodes(x.add,x.remove);explain(x,b.querySelector('.syn'),ADV.xml)};
+  cards.forEach(b=>b.onclick=()=>{pick(b);const x=ADV.list[b.dataset.i];focusNodes([...x.add,...(x.remove||[])])});
+  const x=out.querySelector('[data-close]'); if(x)x.onclick=()=>{ADV=null;markNodes([]);showAdvice()};
+  if(cards.length)pick(cards[0]);
+}
+async function advise(respec){
+  const xml=window.XML; ADV={xml,busy:true,html:'Trying nodes in Path of Building, up to a minute.',list:[]}; showAdvice();
+  try{
+    const r=await (await fetch('/api/tree',{method:'POST',body:JSON.stringify({xml,respec})})).json();
+    if(!r.ok)throw new Error(r.error||'no result');
+    const list=Array.isArray(r.list)?r.list:[], pc=(n,v)=>v?`<i class="${v>0?'good':'bad'}"><b>${v>0?'+':''}${v}%</b> ${n}</i>`:'';
+    const tally=a=>Object.entries(a.reduce((o,x)=>(o[x]=(o[x]||0)+1,o),{})).map(([n,c])=>c>1?`${esc(n)} ×${c}`:esc(n)).join(', ');
+    const both=m=>[m.dps?`${m.dps>0?'+':''}${m.dps}% damage`:'',m.ehp?`${m.ehp>0?'+':''}${m.ehp}% effective HP`:''].filter(Boolean).join(' and ');
+    const num=v=>Number(v).toLocaleString('en',{maximumFractionDigits:2});
+    const why=x=>{const per=v=>Math.round(v/x.points*10)/10, via=[].concat(x.via||[]);
+      const lines=respec&&x.take?[`Taking it gives ${both(x.take)||'no damage or effective HP on its own'}.`,
+        both(x.cost)?`Handing those back changes ${both(x.cost)}.`:'Handing those back changes neither your main skill’s damage nor your effective HP.']
+        :[`Gives ${both(x)||'nothing measurable'}: ${[x.dps?per(x.dps)+'% damage':'',x.ehp?per(x.ehp)+'% effective HP':''].filter(Boolean).join(' and ')} per point.`,
+          via.length?`You path through ${tally(via)}.`:'It is next to a node you already have.'];
+      const ch=(Array.isArray(x.changes)?x.changes:[]).map(([n,a,b])=>`<span class="ch"><span>${n}</span><span>${num(a)} → <b class="${b>a?'up':'down'}">${num(b)}</b></span></span>`).join('');
+      const lost=Array.isArray(x.lost)?x.lost:[];
+      const [back,cost]=[].concat(x.pool||[]);
+      if(cost>0)lines.push(`Mana: ${num(Math.round(back))}/s comes back against ${num(Math.round(cost))}/s spent attacking nonstop${back>=cost?', so you keep up.':x.mana?', and this makes it worse.':', no worse than now.'}`);
+      return `<span class="why"><strong>Why it works for you</strong><span class="syn">Checking what it works with…</span><strong>What changes</strong>${lines.map(l=>`<span>${l}</span>`).join('')}${ch}${lost.length?`<strong>You give up</strong><span>${tally(lost)}</span>`:''}</span>`};
+    const head=`<div class="advh"><h3>${respec?'Respec upgrades':'Next to take'}</h3><button type="button" class="btn sm" data-close>Close</button></div>`;
+    ADV={xml,list,title:respec,html:head+(list.length?`<p class="sub">${respec?'Each is one swap on its own. Green is gained, red is lost.':'Best gain per point first.'} Main skill damage and effective HP only; keystones left out.${respec?' Swaps that would leave you short of mana are not shown.':''}</p>
+      <ul class="advl">${list.map((x,i)=>`<li><button type="button" data-i="${i}" aria-pressed="false"><span class="top"><b>${esc(x.name)}</b><span class="pts">${x.points} pt${x.points===1?'':'s'}</span></span>
+      <span class="chips">${pc('damage',x.dps)}${pc('eff. HP',x.ehp)}${respec?'':[[x.dps,'damage'],[x.ehp,'eff. HP']].filter(v=>v[0]>0).map(v=>`<span class="perpt">${Math.round(v[0]/x.points*10)/10}% ${v[1]} per point</span>`).join('')}${x.unmet?'<em>Attribute requirement not met</em>':''}${x.mana?'<em>Harder on your mana</em>':''}</span>
+      <span class="what">${[].concat(x.stats||[]).map(t=>`<span>${esc(t)}</span>`).join('')}</span>
+      ${x.removed?`<span class="back"><strong>Hand back</strong> ${tally(x.removed)}</span>`:''}${why(x)}</button></li>`).join('')}</ul>`
+      :`<p class="sub">${respec?'No better option: no swap of a few points adds damage or effective HP at a reasonable cost.':'No better option: no notable within 7 points adds damage or effective HP.'}</p>`)};
+  }catch(err){ADV={xml,list:[],html:esc("Couldn't check the tree: "+err.message)}}
+  showAdvice();
+}
+async function anoint(){
+  const xml=window.XML; ADV={xml,busy:true,html:'Trying every anointment in Path of Building, up to a minute.',list:[]}; showAdvice();
+  try{
+    const r=await (await fetch('/api/anoint',{method:'POST',body:JSON.stringify({xml})})).json();
+    if(!r.ok)throw new Error(r.error||'no result');
+    const pc=(n,v)=>v?`<i class="${v>0?'good':'bad'}"><b>${v>0?'+':''}${v}${n==='mana'||n==='spirit'?'':'%'}</b> ${n}</i>`:'';
+    const list=r.list.map(x=>({...x,add:Object.keys(TN).map(Number).filter(i=>TN[i][3]===x.name)}));
+    const have=r.now?`Your amulet has ${esc(r.now)}. Changes are against it.`:r.noAmulet?'No amulet equipped, so a plain one was used.':'Your amulet has no anointment.';
+    const w=r.nowWorth||{}, worth=[w.dps?`${w.dps}% damage`:'',w.ehp?`${w.ehp}% effective HP`:''].filter(Boolean).join(' and ');
+    const back=r.now&&r.nowStats?`<span class="back"><strong>You give up</strong> ${esc(r.now)}: ${[].concat(r.nowStats).map(esc).join(', ')}${worth?` (worth ${worth} to you)`:''}</span>`:'';
+    ADV={xml,list,html:`<div class="advh"><h3>Anointments</h3><button type="button" class="btn sm" data-close>Close</button></div><p class="sub">${have}${r.checked<r.total?` Time ran out after ${r.checked} of ${r.total}.`:''}</p>`
+      +(list.length?`<ul class="advl">${list.map((x,i)=>`<li><button type="button" data-i="${i}" aria-pressed="false"><span class="top"><b>${esc(x.name)}</b></span>
+      <span class="chips">${pc('damage',x.dps)}${pc('eff. HP',x.ehp)}${pc('mana',x.mana)}${pc('spirit',x.spirit)}</span>
+      <span class="what">${[].concat(x.stats||[]).map(t=>`<span>${esc(t)}</span>`).join('')}</span>${back}</button></li>`).join('')}</ul>`
+      :`<p class="sub">No better option: ${r.now?'no anointment beats the one you have':'no anointment adds damage or effective HP'}.</p>`)};
+  }catch(err){ADV={xml,list:[],html:esc("Couldn't check anointments: "+err.message)}}
+  showAdvice();
+}
+function render(d){
+  window.LAST=d; const SD=loadSD();
+  const B=d.querySelector('Build');
+  $('title').textContent='Equipment'; $('who').textContent=`${[B.getAttribute('ascendClassName'),B.getAttribute('className')].find(n=>n&&n!=='None')||''} · Level ${B.getAttribute('level')}`;
+
+  const items={};
+  d.querySelectorAll('Items > Item').forEach(i=>items[i.getAttribute('id')]=i.textContent.split('\n').map(s=>s.trim()).filter(Boolean));
+  const set=d.querySelector('ItemSet'), eq={};
+  if(set)set.querySelectorAll('Slot').forEach(s=>{const id=s.getAttribute('itemId'); if(id!=='0'&&items[id])eq[s.getAttribute('name')]=items[id]});
+
+  EQ=eq; drawInv();
+  const ps={}; d.querySelectorAll('PlayerStat').forEach(p=>ps[p.getAttribute('stat')]=+p.getAttribute('value'));
+  const C={str:'#ff5a4a',dex:'#4cd04c',int:'#4a9aff',phys:'#b8b8b8',fire:'#ff6a5c',cold:'#4a8ad6',light:'#ffd23f',chaos:'#e46ab4'};
+  const has=k=>ps[k]!=null, n0=v=>Math.round(v).toLocaleString(), kk=v=>(v/1000).toFixed(1)+'k';
+  const sp=(c,t)=>`<span style="color:${c}">${t}</span>`, join=a=>a.join('<span class="sl"> / </span>');
+  const row=(l,v)=>`<div class="stat"><span>${l}</span><span>${v}</span></div>`;
+  const sec=(t,rows)=>rows.length?`<div class="ss"><div class="sh">${t}</div>${rows.join('')}</div>`:'';
+  const R=[];
+  R.push(sec('Character',[
+    has('Str')&&has('Dex')&&has('Int')&&row('Attributes',join([sp(C.str,n0(ps.Str)),sp(C.dex,n0(ps.Dex)),sp(C.int,n0(ps.Int))])),
+    has('EffectiveMovementSpeedMod')&&row('Movement Speed',Math.round(ps.EffectiveMovementSpeedMod*100)+'%'),
+    has('EnduranceChargesMax')&&row('Charges',join([sp(C.str,ps.EnduranceChargesMax),sp(C.dex,ps.FrenzyChargesMax),sp(C.int,ps.PowerChargesMax)]))
+  ].filter(Boolean)));
+  R.push(sec('Defensive',[
+    has('Life')&&row('Life',n0(ps.Life)), has('EnergyShield')&&row('Energy shield',n0(ps.EnergyShield)), has('Mana')&&row('Mana',n0(ps.Mana)),
+    has('Spirit')&&row('Spirit',n0(ps.Spirit)), has('Armour')&&row('Armour',ps.Armour?n0(ps.Armour):'-'),
+    has('Evasion')&&row('Evasion rating',n0(ps.Evasion)), has('EvadeChance')&&row('Evade chance',Math.round(ps.EvadeChance)+'%'),
+    has('DeflectionRating')&&row('Deflection rating',n0(ps.DeflectionRating)), has('DeflectChance')&&row('Deflect chance',Math.round(ps.DeflectChance)+'%'),
+    has('FireResist')&&row('Resistances',join([sp(C.fire,Math.round(ps.FireResist)+'%'),sp(C.cold,Math.round(ps.ColdResist)+'%'),sp(C.light,Math.round(ps.LightningResist)+'%'),sp(C.chaos,Math.round(ps.ChaosResist)+'%')])),
+    has('TotalEHP')&&row('Effective Health Pool',kk(ps.TotalEHP)),
+    has('PhysicalMaximumHitTaken')&&row('Max Hit',join([sp(C.phys,kk(ps.PhysicalMaximumHitTaken)),sp(C.fire,kk(ps.FireMaximumHitTaken)),sp(C.cold,kk(ps.ColdMaximumHitTaken)),sp(C.light,kk(ps.LightningMaximumHitTaken)),sp(C.chaos,kk(ps.ChaosMaximumHitTaken))]))
+  ].filter(Boolean)));
+  R.push(sec('Recovery',[
+    has('ManaRegenRecovery')&&row('Mana regen',n0(ps.ManaRegenRecovery)+'/s'),
+    has('LifeLeechGainRate')&&row('Life leech + on hit',n0(ps.LifeLeechGainRate)+'/s'),
+    has('EnergyShieldRechargeRate')&&row('Energy shield recharge',n0(ps.EnergyShieldRechargeRate)+'/s'),
+    has('EnergyShieldRechargeDelay')&&row('Recharge delay',ps.EnergyShieldRechargeDelay.toFixed(2)+'s')
+  ].filter(Boolean)));
+  R.push(sec('Offence',[
+    has('TotalDPS')&&row('Total DPS',kk(ps.TotalDPS)), has('CritChance')&&row('Crit chance',ps.CritChance.toFixed(1)+'%'),
+    has('CritMultiplier')&&row('Crit multiplier',Math.round(ps.CritMultiplier*100)+'%'), has('Speed')&&row('Attack rate',ps.Speed.toFixed(2)+'/s')
+  ].filter(Boolean)));
+  const html=R.join('');
+  $('stats').innerHTML=html||'<span class="sub">No stats saved in this build.</span>';
+  renderTree(d);
+
+  const mainIdx=(+B.getAttribute('mainSocketGroup')||0)-1;
+  const k=v=>v>=10000?Math.round(v/1000)+'k':v>=1000?(v/1000).toFixed(1)+'k':Math.round(v)+'';
+  const hitAvg=ps.AverageDamage??ps.AverageHit;
+  const mk=lv=>[['Gem level',lv],['Attack rate',ps.Speed!=null&&ps.Speed.toFixed(2)+'/s'],['Crit chance',ps.CritChance!=null&&ps.CritChance.toFixed(1)+'%'],['Crit multiplier',ps.CritMultiplier!=null&&Math.round(ps.CritMultiplier*100)+'%'],['Hit chance',ps.HitChance!=null&&Math.round(ps.HitChance)+'%'],['Average hit',hitAvg!=null&&k(hitAvg)],['Life leech',ps.LifeLeechGainRate>0&&Math.round(ps.LifeLeechGainRate)+'/s'],['Total DPS',ps.TotalDPS!=null&&k(ps.TotalDPS)]]
+    .filter(r=>r[1]).map(([l,v])=>`<div class="dr"><span>${l}</span><span>${esc(v)}</span></div>`).join('');
+  const sum=ps.Speed!=null?`${ps.Speed.toFixed(1)}/s · ${Math.round(ps.CritChance)}% / ${Math.round(ps.CritMultiplier*100)}% crit · ${Math.round(ps.HitChance)}% hit`:'';
+  const num=t=>{const m=String(t||'').match(/^([\d.]+)([km]?)$/);return m?+m[1]*(m[2]==='k'?1e3:m[2]==='m'?1e6:1):-1};
+  const GM=typeof GEMS!=='undefined'?GEMS:{};
+  const gemName=g=>g.getAttribute('nameSpec')||g.getAttribute('skillId')||'?';
+  const isSup=g=>/Support/i.test(g.getAttribute('gemId')||g.getAttribute('skillId')||'');
+  const cards=[]; // one entry per distinct skill; gem copies win over item/ascendancy-granted copies
+  [...d.querySelectorAll('Skills Skill')].forEach((el,n)=>{
+    const src=el.getAttribute('source')||''; if(/^Default Attack/.test(src))return;
+    const gems=[...el.querySelectorAll('Gem')].filter(g=>g.getAttribute('enabled')!=='false'), act=gems.filter(g=>!isSup(g)), sup=gems.filter(isSup);
+    const main=act[0]||gems[0]; if(!main)return;
+    const id=main.getAttribute('skillId')||gemName(main), prev=cards.find(c=>c.id===id);
+    const from=/^Item:/.test(src)?src.split(':').slice(2).join(':').split(',')[0]:/^Tree:/.test(src)?'ascendancy':'';
+    if(prev){if(from&&!prev.also.includes(from))prev.also.push(from);if(!src&&prev.src){Object.assign(prev,{src:'',main,act,sup,isMain:n===mainIdx});prev.also.push(prev.fromOld)}return}
+    cards.push({id,src,fromOld:from,main,act,sup,isMain:n===mainIdx,also:[]});
+  });
+  const groups={'Active skills':[],'Spirit skills':[],'Granted by ascendancy':[],'Granted by items':[]};
+  for(const c of cards){
+    const name=gemName(c.main), en=(window.ENG||{})[name], sd=SD[name], info=GM[c.id]||[0,1], spirit=info[0], isMain=c.isMain;
+    const eng=en&&en.TotalDPS>0;
+    const dps=eng?en.TotalDPS:sd&&sd.dps?num(sd.dps):isMain&&ps.TotalDPS!=null?ps.TotalDPS:-1;
+    const hasData=dps>=0||isMain, canOpen=hasData||(info[1]&&!spirit);
+    const lvl=esc(c.main.getAttribute('level')||'');
+    const from=c.src?(/^Tree:/.test(c.src)?'ascendancy':c.fromOld):'';
+    const sub=eng?`${en.Speed.toFixed(1)}/s · ${Math.round(en.CritChance)}% / ${Math.round(en.CritMultiplier*100)}% crit · ${Math.round(en.HitChance)}% hit`:sd?esc(sd.sum):isMain&&sum?esc(sum):spirit?`Level ${lvl} · ${spirit} Spirit`:`Level ${lvl}`+(from?' · '+esc(from):'');
+    const big=eng?k(en.TotalDPS):sd&&sd.dps?esc(sd.dps):isMain&&ps.TotalDPS!=null?k(ps.TotalDPS):'';
+    const supGems=[...c.act.slice(1),...c.sup], sups=supGems.map(gemName);
+    // gems are split by attribute: red Strength, green Dexterity, blue Intelligence
+    const attr=gid=>['','str','dex','int'][(GM[gid]||[])[2]]||'', ATTR={str:'Strength',dex:'Dexterity',int:'Intelligence'};
+    const tint=g=>{const a=attr(g.getAttribute('skillId'));return a?` class="a-${a}" title="${ATTR[a]}"`:''};
+    const weapon=(GM[c.id]||[])[3]||'', wpn=weapon?`<b class="wpn w-${weapon.split(' ')[0].toLowerCase()}">${esc(weapon)}</b>`:'';
+    const chips=sups.length?`<span class="chips">${supGems.map(g=>`<i${tint(g)}>${esc(gemName(g))}</i>`).join('')}</span>`:'';
+    const head=`<span class="sn"><span class="main"><span${tint(c.main)}>${esc(name)}</span>${wpn}</span><span class="lv">${sub}</span>${chips}</span>${big?`<span class="big"${typeBar(eng?en:null)}>${big}</span>`:''}`;
+    const dmg=eng?engTable(en):sd&&sd.rows.length?sdTable(sd):isMain?mk(c.main.getAttribute('level')||''):`<div class="dr"><span>Gem level</span><span>${lvl}</span></div><p class="sub">No damage numbers. Paste poe.ninja&rsquo;s Main skills text above.</p>`;
+    // the chips already list the supports, so opening a skill goes straight to the numbers
+    const body=`<div class="dmg">${dmg}</div>${eng&&!spirit?`<div class="gems"><button type="button" class="btn gembtn" data-group="${en.group}">Find better supports</button><div role="status"></div></div>`:''}`;
+    const g=spirit?'Spirit skills':c.src&&/^Tree:/.test(c.src)?'Granted by ascendancy':c.src?'Granted by items':'Active skills';
+    groups[g].push({dps,html:canOpen?`<details class="sk"><summary>${head}</summary>${body}</details>`:`<div class="sk plain"><div class="sum">${head}</div></div>`});
+  }
+  const top=Math.max(1,...Object.values(groups).flat().map(x=>x.dps));
+  const sk=Object.entries(groups).filter(([,l])=>l.length).map(([g,l])=>`<div class="grp"><h3 class="gh">${g}</h3>`+l.sort((x,y)=>y.dps-x.dps).map(x=>x.html).join('')+'</div>').join('');
+  $('skills').innerHTML=sk||'<span class="sub">No skills in this build.</span>';
+}
+
+$('inv').innerHTML='<div class="empty">Paste an import code above to see your gear.<br>In Path of Building: Import/Export Build, then Generate.</div>';
+
+// ---- tabs: Build / Skills / Passive tree (kept in the URL hash so refresh and back keep your place) ----
+function setView(v){if(!['build','skills','tree','check'].includes(v))v='build';document.querySelector('main').dataset.view=document.body.dataset.view=v;
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));if(location.hash!=='#'+v)history.replaceState(null,'','#'+v)}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+setView(location.hash.slice(1));
+// keep an item tooltip on screen: slide it up when it would run off the bottom
+['mouseover','focusin'].forEach(ev=>document.addEventListener(ev,e=>{const sl=e.target.closest?.('.slot'),t=sl&&sl.querySelector('.tip');if(!t)return;t.style.top='0px';const r=t.getBoundingClientRect();if(r.bottom>innerHeight-8)t.style.top=-Math.min(r.top-70,r.bottom-innerHeight+8)+'px'}));
+
+{let last;try{last=localStorage.getItem('build')}catch(e){} if(last)load(last)}
+</script><script>
+{const size=new ResizeObserver(es=>es.forEach(({target:t})=>{if(t.offsetHeight)t.style.gridRowEnd='span '+(t.offsetHeight+12)}));
+new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1&&n.parentElement?.matches('.res'))size.observe(n)}))).observe(document.body,{childList:true,subtree:true});}
+</script>
+<script>
+// Unread lines, added up where the game adds them ("15% increased X" twelve times is one "180% increased X")
+function notes(assumed,skipped){
+  const sums=new Map();
+  for(const l of Array.isArray(skipped)?skipped:[]){
+    const t=l.slice(l.indexOf(': ')+2), m=t.match(/^(\+?)(\d+)(%? (?:increased|to) .*)$/), k=m?m[1]+'#'+m[3]:t;
+    const v=sums.get(k)||{n:0,count:0}; v.n+=m?+m[2]:0; v.count++; sums.set(k,v);
+  }
+  const all=[...sums].map(([k,v])=>({t:k.replace('#',v.n),n:v.n,count:v.count}));
+  const dmg=all.filter(x=>/damage/i.test(x.t)).sort((a,b)=>b.n-a.n), rest=all.filter(x=>!dmg.includes(x));
+  const ul=(h,l)=>l.length?`<h5>${h}</h5><ul class="unread">${l.map(x=>`<li>${esc(x.t)}${x.count>1&&!x.n?` ×${x.count}`:''}</li>`).join('')}</ul>`:'';
+  const on=Array.isArray(assumed)?assumed:[];
+  if(!all.length&&!on.length)return '';
+  return `<details class="notes"><summary>${dmg.length?`Not counted: ${esc(dmg[0].t)}${dmg.length>1?` and ${dmg.length-1} more damage line${dmg.length>2?'s':''}`:''}`:'What these numbers assume'}</summary>
+    ${ul('Damage not counted',dmg)}${ul('Other lines not counted',rest)}${on.length?`<h5>Assumed true</h5><p>${on.map(esc).join(', ')}</p>`:''}</details>`;
+}
+// Path of Building tries every support that fits the skill, with your gear and tree, and reports the best swaps
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('.gembtn'); if(!b)return;
+  const out=b.nextElementSibling; b.disabled=true; out.textContent='Trying every support gem, up to a minute.';
+  try{
+    const r=await (await fetch('/api/gems',{method:'POST',body:JSON.stringify({xml:window.XML,group:b.dataset.group})})).json();
+    if(!r.ok)throw new Error(r.error||'no result');
+    const opt=(o,best)=>`<span class="opt${best?' best':''}"><span>${esc(o.name)}</span><i>+${o.gain}%</i>${o.lineage?'<em>Lineage</em>':''}${o.used?'<em>In use elsewhere</em>':''}</span>`;
+    const list=(Array.isArray(r.sockets)?r.sockets:[]).map(s=>`<li><b>${s.current?esc(s.current):'Free socket'}</b>${opt(s.options[0],true)}<span class="alts">${s.options.slice(1).map(o=>opt(o)).join('')}</span></li>`).join('');
+    out.innerHTML=list?`<div class="ghead" aria-hidden="true"><span>Replace</span><span>Best swap</span><span>Also good</span></div><ul>${list}</ul><p>One swap at a time. Damage only.${r.limited?` ${r.limited} supports that add a use condition or cooldown are left out.`:''}</p>`:r.dps?'No better support: none adds 1% damage or more.':'Path of Building shows no damage for this skill, so supports cannot be compared.';
+    b.textContent='Check again';
+    out.innerHTML+=notes(r.assumed,r.skipped);
+  }catch(err){out.textContent="Couldn't check supports: "+err.message}
+  b.disabled=false;
+});
+</script>
+<script>
+// the name leads home; the loaded build stays and one button returns to it
+$('gohome').onclick=()=>{$('backbuild').hidden=!window.XML;document.body.classList.remove('has-build')};
+$('backbuild').onclick=()=>document.body.classList.add('has-build');
+</script>
+</body></html>

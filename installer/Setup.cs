@@ -1,0 +1,187 @@
+// Exilesmith's installer window, after the layout of TYPR's (github.com/ITMERowe/TYPR, MIT).
+// One source, two programs: Setup.exe carries the app as app.zip; the same code without it is Uninstall.exe.
+// Built by build.ps1 with the C# compiler that ships with Windows.
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+public class SetupForm : Form
+{
+    const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Exilesmith";
+    static readonly Color Bg = Color.FromArgb(17, 17, 16), Panel1 = Color.FromArgb(25, 25, 24), Line = Color.FromArgb(49, 48, 46),
+        Ink = Color.FromArgb(231, 229, 224), Muted = Color.FromArgb(165, 162, 154), Bone = Color.FromArgb(233, 226, 208);
+
+    readonly bool uninstalling = Assembly.GetExecutingAssembly().GetManifestResourceInfo("app.zip") == null;
+    readonly Label heading = Text_(14f, Ink, true), message = Text_(9.5f, Muted, false);
+    readonly Panel card = new Panel { BackColor = Panel1, Bounds = new Rectangle(24, 140, 512, 140) };
+    readonly TextBox folder = new TextBox { BorderStyle = BorderStyle.FixedSingle, AccessibleName = "Install folder", Font = new Font("Segoe UI", 10.5f) };
+    readonly CheckBox shortcut = new CheckBox { Text = "Create a desktop shortcut", ForeColor = Ink, AutoSize = true, Checked = true };
+    readonly ProgressBar progress = new ProgressBar { Style = ProgressBarStyle.Marquee, Bounds = new Rectangle(24, 160, 512, 6), Visible = false };
+    readonly Button primary = Btn(true), secondary = Btn(false);
+    bool busy, done;
+    static string leftover;
+
+    static Label Text_(float size, Color color, bool bold)
+    { return new Label { ForeColor = color, Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular) }; }
+
+    static Button Btn(bool main)
+    {
+        var b = new Button { FlatStyle = FlatStyle.Flat, BackColor = main ? Bone : Panel1, ForeColor = main ? Bg : Ink, Cursor = Cursors.Hand };
+        b.FlatAppearance.BorderColor = main ? Bone : Line;
+        return b;
+    }
+
+    [DllImport("user32.dll")] static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+    void Drag(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); } }
+
+    static string DefaultFolder()
+    {
+        using (var k = Registry.CurrentUser.OpenSubKey(Key))
+        {
+            var old = k == null ? null : k.GetValue("InstallLocation") as string;
+            return old ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Exilesmith");
+        }
+    }
+
+    public SetupForm()
+    {
+        AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
+        Text = uninstalling ? "Uninstall Exilesmith" : "Exilesmith Setup";
+        FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(560, 380); BackColor = Bg; Font = new Font("Segoe UI", 9.5f);
+
+        var title = Text_(9.5f, Muted, false); title.Text = Text; title.Bounds = new Rectangle(12, 8, 400, 22);
+        var close = Btn(false); close.Text = "\u2715"; close.AccessibleName = "Close"; close.BackColor = Bg; close.FlatAppearance.BorderSize = 0;
+        close.Bounds = new Rectangle(514, 1, 45, 32); close.Click += (s, e) => Close();
+        heading.Bounds = new Rectangle(22, 52, 516, 32); message.Bounds = new Rectangle(24, 88, 512, 46);
+
+        var to = Text_(9f, Muted, false); to.Text = "Install to"; to.Bounds = new Rectangle(16, 14, 300, 20);
+        folder.Bounds = new Rectangle(16, 42, 374, 28); folder.BackColor = Bg; folder.ForeColor = Ink;
+        var browse = Btn(false); browse.Text = "Browse"; browse.Bounds = new Rectangle(400, 38, 96, 34);
+        browse.Click += (s, e) =>
+        {
+            using (var d = new FolderBrowserDialog { Description = "Choose where to install Exilesmith" })
+                if (d.ShowDialog(this) == DialogResult.OK)
+                    folder.Text = Path.GetFileName(d.SelectedPath.TrimEnd('\\')).Equals("Exilesmith", StringComparison.OrdinalIgnoreCase) ? d.SelectedPath : Path.Combine(d.SelectedPath, "Exilesmith");
+        };
+        shortcut.Location = new Point(14, 98);
+        card.Controls.AddRange(new Control[] { to, folder, browse, shortcut });
+
+        secondary.Bounds = new Rectangle(308, 320, 100, 36); primary.Bounds = new Rectangle(416, 320, 120, 36);
+        secondary.Click += (s, e) => Close(); primary.Click += async (s, e) => await Go();
+        AcceptButton = primary; CancelButton = secondary;
+        Controls.AddRange(new Control[] { title, close, heading, message, card, progress, secondary, primary });
+        MouseDown += Drag; title.MouseDown += Drag;
+        Paint += (s, e) => e.Graphics.DrawRectangle(new Pen(Line), 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+        FormClosing += (s, e) => { if (busy) e.Cancel = true; };
+
+        folder.Text = DefaultFolder();
+        card.Visible = !uninstalling; secondary.Text = "Cancel"; primary.Text = uninstalling ? "Uninstall" : "Install";
+        heading.Text = uninstalling ? "Uninstall Exilesmith" : "Install Exilesmith";
+        message.Text = uninstalling ? "Removes the app and its shortcuts. Path of Building is not touched."
+            : "Path of Exile 2 build viewer and upgrade finder. Needs Path of Building (PoE2). No admin rights needed.";
+    }
+
+    async Task Go()
+    {
+        if (done) { if (!uninstalling) Process.Start(Path.Combine(folder.Text, "Exilesmith.exe")); Close(); return; }
+        busy = true; card.Visible = primary.Visible = secondary.Visible = false; progress.Visible = true;
+        heading.Text = uninstalling ? "Uninstalling\u2026" : "Installing Exilesmith\u2026"; message.Text = "This takes a minute.";
+        string target = folder.Text.Trim(), problem = null; bool link = shortcut.Checked, ready = true;
+        try
+        {
+            if (uninstalling) await Task.Run(() => Uninstall());
+            else await Task.Run(() => ready = Install(target, link));
+        }
+        catch (Exception ex) { problem = ex.Message; }
+        busy = false; progress.Visible = false; done = problem == null; primary.Visible = secondary.Visible = true;
+        if (problem != null)
+        {
+            heading.Text = uninstalling ? "Exilesmith was not removed" : "Exilesmith was not installed";
+            message.Text = problem; card.Visible = !uninstalling; primary.Text = "Try again"; return;
+        }
+        secondary.Text = "Close"; primary.Text = uninstalling ? "Done" : "Launch";
+        heading.Text = uninstalling ? "Exilesmith is removed" : "Exilesmith is installed";
+        message.Text = uninstalling ? "" : ready ? "Find it in the Start menu."
+            : "Path of Building (PoE2) was not found. Install it, then open Exilesmith and it finishes setting up.";
+    }
+
+    static string StartMenu() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Exilesmith.lnk"); }
+    static string Desktop() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Exilesmith.lnk"); }
+
+    static void Link(string path, string exe)
+    {
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        var l = shell.CreateShortcut(path); l.TargetPath = exe; l.WorkingDirectory = Path.GetDirectoryName(exe); l.Save();
+    }
+
+    // false: installed, but Path of Building's files could not be copied yet
+    public static bool Install(string target, bool desktop)
+    {
+        if (!Path.IsPathRooted(target) || Path.GetPathRoot(target).TrimEnd('\\') == target.TrimEnd('\\'))
+            throw new Exception("Enter a full folder path, like C:\\Apps\\Exilesmith.");
+        target = Path.GetFullPath(target);
+        string exe = Path.Combine(target, "Exilesmith.exe");
+        // uninstalling deletes this folder, so it must never be one that holds other things
+        if (Directory.Exists(target) && !File.Exists(exe) && Directory.GetFileSystemEntries(target).Length > 0)
+            throw new Exception("That folder already has other files in it. Choose an empty one.");
+        if (File.Exists(exe))
+        {
+            try { File.Delete(exe); } catch { throw new Exception("Close Exilesmith, then try again."); }
+        }
+        using (var zip = new ZipArchive(Assembly.GetExecutingAssembly().GetManifestResourceStream("app.zip")))
+            foreach (var e in zip.Entries)
+            {
+                string file = Path.GetFullPath(Path.Combine(target, e.FullName));
+                if (!file.StartsWith(target.TrimEnd('\\') + "\\") || e.Name.Length == 0) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                e.ExtractToFile(file, true);
+            }
+        // the setup step: copy Path of Building's files into the app
+        var setup = Process.Start(new ProcessStartInfo("powershell.exe",
+            "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(target, @"resources\app\setup.ps1") + "\"")
+            { UseShellExecute = false, CreateNoWindow = true });
+        setup.WaitForExit();
+
+        Link(StartMenu(), exe);
+        if (desktop) Link(Desktop(), exe);
+        using (var k = Registry.CurrentUser.CreateSubKey(Key))
+        {
+            k.SetValue("DisplayName", "Exilesmith"); k.SetValue("DisplayVersion", "0.1.0");
+            k.SetValue("InstallLocation", target); k.SetValue("DisplayIcon", exe);
+            k.SetValue("UninstallString", "\"" + Path.Combine(target, "Uninstall.exe") + "\"");
+            k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1);
+        }
+        return setup.ExitCode == 0;
+    }
+
+    static void Uninstall()
+    {
+        string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), exe = Path.Combine(dir, "Exilesmith.exe");
+        if (!File.Exists(exe) || !File.Exists(Path.Combine(dir, @"resources\app\main.js"))) throw new Exception("This is not an Exilesmith folder.");
+        try { File.Delete(exe); } catch { throw new Exception("Close Exilesmith, then try again."); }
+        File.Delete(StartMenu()); File.Delete(Desktop());
+        Registry.CurrentUser.DeleteSubKey(Key, false);
+        leftover = dir;
+    }
+
+    // this program is inside the folder, so it is removed only after the window has closed
+    static void RemoveLeftover()
+    {
+        if (leftover != null)
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 4 127.0.0.1 >nul & rmdir /s /q \"" + leftover + "\"")
+                { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() });
+    }
+
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [STAThread]
+    static void Main() { SetProcessDPIAware(); Application.EnableVisualStyles(); Application.Run(new SetupForm()); RemoveLeftover(); }
+}

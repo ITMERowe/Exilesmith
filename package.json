@@ -1,0 +1,16 @@
+{
+  "name": "exilesmith",
+  "productName": "Exilesmith",
+  "version": "0.1.0",
+  "description": "Path of Exile 2 build viewer and upgrade finder",
+  "license": "GPL-3.0-only",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "predist": "powershell -ExecutionPolicy Bypass -File setup.ps1",
+    "dist": "powershell -ExecutionPolicy Bypass -File build.ps1"
+  },
+  "devDependencies": {
+    "electron": "33.4.11"
+  }
+}

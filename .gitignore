@@ -1,0 +1,17 @@
+# personal files, old drafts, screenshots
+_local/
+
+# rebuilt by setup.ps1: a clone of another project, and files copied from your Path of Building install
+upgrade-checker/
+engine/pob/
+engine/host/*.dll
+engine/host/*.exe
+
+*.log
+*.out
+*.err
+node_modules/
+__pycache__/
+# build files hold your character
+*.xml
+dist/

@@ -1,0 +1,17 @@
+# Exilesmith roadmap
+
+## Later
+
+### Generate a build (not in the repo yet)
+- Fill out the gear with mid-tier gear at level 70. Generate the items; no calls to the trade site.
+- Fill out the other skills, spirit skills and other skills that enhance the playstyle. This needs more knowledge of proper builds first.
+- Character and ascendancy choices: none of character, ascendancy and main skill is required, but at least one must be chosen. Only main skill works so far.
+
+The work so far is kept locally in `_local/make-a-build/`.
+
+### Electron app
+After the current web version is all good.
+
+- The installer must do what `setup.ps1` does today, so the user runs no script: get the upgrade checker and copy the Path of Building files (`engine/pob`, `upgrade-checker/vendor/pob`) as part of installation.
+- It needs Path of Building (PoE2) installed. If it is missing, the installer says so.
+- Users should not need git or Node: ship the upgrade checker and the built `pobhost.exe` inside the app.
