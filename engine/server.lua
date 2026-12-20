@@ -162,8 +162,18 @@ end
 
 -- Passive tree advice for the main skill: damage counts 60%, effective HP 40% (as the gear finder does),
 -- divided by the points spent. "next" adds the cheapest path to a notable; "respec" also takes points back.
-local function treeAdvice(respec)
+local function treeAdvice(respec, ws)
   local spec = build.spec
+  -- nodes and weapons of the other set do not count here
+  local function mine(n) local m = n.allocMode or 0 return m == 0 or m == ws end
+  local function joins(path, gone)
+    for _, l in ipairs(path[#path].linked) do if l.alloc and mine(l) and not (gone and gone[l]) then return true end end
+    return false
+  end
+  local used = { 0, 0, 0 }
+  for _, n in pairs(spec.allocNodes) do if used[n.allocMode] then used[n.allocMode] = used[n.allocMode] + 1 end end
+  -- weapon set points come in pairs: what the other set uses beyond this one is free to spend here
+  local free = math.max(used[1], used[2], used[3]) - used[ws]
   local calcFunc, base = build.calcsTab:GetMiscCalculator(build)
   local function dps(o) return (o.Minion and o.Minion.CombinedDPS) or o.CombinedDPS or 0 end
   local d0, e0 = dps(base), base.TotalEHP or 0
@@ -201,7 +211,7 @@ local function treeAdvice(respec)
     local e = e0 > 0 and ((o.TotalEHP or 0) - e0) / e0 * 100 or 0
     return { dps = d, ehp = e, score = 0.6 * d + 0.4 * e, unmet = short(o) > short0, starves = starves(o), out = o }
   end
-  local function plain(n) return not n.ascendancyName and (n.type == "Normal" or n.type == "Notable") and (n.allocMode or 0) == 0 end
+  local function plain(n) return not n.ascendancyName and (n.type == "Normal" or n.type == "Notable") and mine(n) end
   local function set(list) local t = {} for _, n in ipairs(list) do t[n] = true end return t end
   local function ids(list) local t = {} for _, n in ipairs(list) do t[#t + 1] = n.id end return t end
   local function unread(n) for i in ipairs(n.sd or {}) do if n.mods and n.mods[i] and n.mods[i].extra then return true end end return false end
@@ -211,7 +221,7 @@ local function treeAdvice(respec)
   for _, node in pairs(spec.nodes) do
     if not node.alloc and not node.ascendancyName and node.type == "Notable" -- not keystones: they rewrite a build
      
-      and node.path and #node.path > 0 and #node.path <= 7 then
+      and node.path and #node.path > 0 and #node.path <= 7 and joins(node.path) then
       local m = measure(set(node.path))
       if m and (m.score >= 0.5 or (respec and (m.dps >= 0.5 or m.ehp >= 0.5))) then
         adds[#adds + 1] = { node = node, m = m, per = m.score / #node.path }
@@ -247,7 +257,7 @@ local function treeAdvice(respec)
   if not respec then
     local out = {}
     for i = 1, math.min(5, #adds) do out[i] = describe(adds[i]) end
-    return { ok = true, list = out }
+    return { ok = true, list = out, set = ws, free = free, nodmg = d0 <= 0 }
   end
 
   -- branches that can be handed back: a node and everything that hangs off it
@@ -284,7 +294,7 @@ local function treeAdvice(respec)
   local minors = {}
   for _, node in pairs(spec.nodes) do
     if not node.alloc and not node.ascendancyName and node.type == "Normal" and not node.isAttribute
-      and node.path and #node.path > 0 and #node.path <= 3 then
+      and node.path and #node.path > 0 and #node.path <= 3 and joins(node.path) then
       local m = measure(set(node.path))
       if m and (m.dps >= 0.5 or m.ehp >= 0.5) then minors[#minors + 1] = { node = node, m = m, per = m.score / #node.path } end
     end
@@ -333,8 +343,7 @@ local function treeAdvice(respec)
         if tried >= 10 then break end
         local gone = set(c.nodes)
         -- the new path has to start from a point that is still allocated afterwards
-        local root, joined = a.node.path[#a.node.path], false
-        for _, l in ipairs(root.linked) do if l.alloc and not gone[l] then joined = true break end end
+        local joined = joins(a.node.path, gone)
         if joined and #c.nodes >= #a.node.path and not done[c] then
           tried, done[c] = tried + 1, true
           local m = measure(set(a.node.path), gone)
@@ -357,7 +366,7 @@ local function treeAdvice(respec)
         used[s.a.node.dn], cut[id], n = true, true, n + 1
         local names, lost = {}, {}
         for _, node in ipairs(s.c.nodes) do
-          names[#names + 1] = node.dn
+          names[#names + 1] = node.dn .. ((node.allocMode or 0) > 0 and " (set " .. string.rep("I", ws) .. " only)" or "")
           for _, line in ipairs(node.sd or {}) do lost[#lost + 1] = line end
         end
         out[#out + 1] = describe(s.a, { dps = round(s.m.dps), ehp = round(s.m.ehp), unmet = false, remove = ids(s.c.nodes), removed = names, lost = lost,
@@ -368,7 +377,7 @@ local function treeAdvice(respec)
   pick(2, "score", function(m) return m.score >= 0.5 and m.dps >= -1 and m.ehp >= -1 end) -- nothing lost
   pick(2, "dps", function(m) return m.dps >= 1 and m.ehp >= -15 end) -- more damage
   pick(1, "ehp", function(m) return m.ehp >= 2 and m.dps >= -10 end) -- more defense
-  return { ok = true, list = out }
+  return { ok = true, list = out, set = ws, free = free, nodmg = d0 <= 0 }
 end
 
 -- Why is a node good here? Take one thing away (an item, a support, another notable, an assumption), measure
@@ -482,8 +491,29 @@ local function handle(req)
   end
   if req.cmd == "tree" then
     loadBuildFromXML(req.xml, "build")
-    build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
-    return treeAdvice(req.respec)
+    local ws = (req.set == 2 or req.set == 3) and req.set or 1
+    build.itemsTab.activeItemSet.weaponSet = ws
+    -- the main skill may be locked to other sets: then judge this set by its own hardest hitting skill
+    local groups, key = build.skillsTab.socketGroupList, "set" .. ws
+    local function calc(i) build.mainSocketGroup = i; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame") end
+    local main = build.mainSocketGroup
+    if groups[main] and groups[main][key] == false then
+      local best = -1
+      for i, g in ipairs(groups) do
+        if g.enabled and g[key] ~= false then
+          calc(i)
+          local out = build.calcsTab.mainOutput
+          local d = (out.Minion and out.Minion.CombinedDPS) or out.CombinedDPS or 0
+          if d > best then best, main = d, i end
+        end
+      end
+    end
+    calc(main)
+    ws = build.skillsTab:GetSocketGroupWeaponSet(groups[main])
+    local advice = treeAdvice(req.respec, ws)
+    local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
+    advice.skill = skill and skill.activeEffect.grantedEffect.name
+    return advice
   end
   if req.cmd == "anoint" then
     loadBuildFromXML(req.xml, "build")

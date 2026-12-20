@@ -1,6 +1,26 @@
-// Is there a newer release on GitHub? Only asks and offers the download page; nothing is downloaded here.
+// Is there a newer release on GitHub? An installed copy can download the installer and run it; a portable one gets the page.
 'use strict';
+const fs = require('fs'), { createHash } = require('crypto');
 const LATEST = 'https://api.github.com/repos/ITMERowe/Exilesmith/releases/latest';
+const FILES = 'https://github.com/ITMERowe/Exilesmith/releases/download/';
+
+// the release's installer, only if it comes from this repository and GitHub gave its checksum
+function installer(release) {
+  const a = (release.assets || []).find((x) => x.name === 'Exilesmith-Setup.exe');
+  return a && String(a.browser_download_url).startsWith(FILES) && /^sha256:[0-9a-f]{64}$/.test(a.digest) ? { url: a.browser_download_url, digest: a.digest, size: a.size } : null;
+}
+
+// writes the file to `dest`, reporting 0..1; a file that does not match its checksum is deleted
+async function download(file, dest, progress = () => {}) {
+  const r = await fetch(file.url, { headers: { 'User-Agent': 'Exilesmith' }, signal: AbortSignal.timeout(20 * 60000) });
+  if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+  const hash = createHash('sha256'), out = fs.openSync(dest, 'w');
+  let got = 0;
+  try {
+    for await (const chunk of r.body) { hash.update(chunk); fs.writeSync(out, chunk); got += chunk.length; progress(file.size ? got / file.size : 0); }
+  } finally { fs.closeSync(out); }
+  if (`sha256:${hash.digest('hex')}` !== file.digest) { fs.unlinkSync(dest); throw new Error('The download did not match its checksum.'); }
+}
 
 // "v0.10.0" is newer than "0.9.1": compared number by number, not as text
 function newer(tag, current) {
@@ -24,11 +44,11 @@ async function findUpdate(current, hotfix) {
     if (!r.ok) return null;
     const j = await r.json();
     const version = isUpdate(j, current, hotfix);
-    return version && /^https:\/\/github\.com\//.test(j.html_url) ? { version, url: j.html_url } : null;
+    return version && /^https:\/\/github\.com\//.test(j.html_url) ? { version, url: j.html_url, setup: installer(j) } : null;
   } catch (_) { return null; }
 }
 
-module.exports = { findUpdate, newer };
+module.exports = { findUpdate, newer, download };
 
 if (require.main === module) {
   const assert = require('assert');

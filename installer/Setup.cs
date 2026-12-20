@@ -26,7 +26,7 @@ public class SetupForm : Form
     readonly ProgressBar progress = new ProgressBar { Style = ProgressBarStyle.Marquee, Bounds = new Rectangle(24, 160, 512, 6), Visible = false };
     readonly Button primary = Btn(true), secondary = Btn(false);
     bool busy, done;
-    static string leftover;
+    static string leftover, updating; // the folder to update, when the app started us with /update
 
     static Label Text_(float size, Color color, bool bold)
     { return new Label { ForeColor = color, Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular) }; }
@@ -89,6 +89,11 @@ public class SetupForm : Form
         heading.Text = uninstalling ? "Uninstall Exilesmith" : "Install Exilesmith";
         message.Text = uninstalling ? "Removes the app and its shortcuts. Path of Building is not touched."
             : "Path of Exile 2 build viewer and upgrade finder. Needs Path of Building (PoE2). No admin rights needed.";
+        if (updating != null && !uninstalling)
+        {
+            folder.Text = updating; shortcut.Checked = File.Exists(Desktop()); // keep the user's choice
+            Shown += async (s, e) => await Go();
+        }
     }
 
     async Task Go()
@@ -100,7 +105,7 @@ public class SetupForm : Form
         try
         {
             if (uninstalling) await Task.Run(() => Uninstall());
-            else await Task.Run(() => ready = Install(target, link));
+            else await Task.Run(() => { if (updating != null) WaitForExit(target); ready = Install(target, link); });
         }
         catch (Exception ex) { problem = ex.Message; }
         busy = false; progress.Visible = false; done = problem == null; primary.Visible = secondary.Visible = true;
@@ -109,10 +114,24 @@ public class SetupForm : Form
             heading.Text = uninstalling ? "Exilesmith was not removed" : "Exilesmith was not installed";
             message.Text = problem; card.Visible = !uninstalling; primary.Text = "Try again"; return;
         }
+        if (updating != null && ready) { Process.Start(Path.Combine(target, "Exilesmith.exe")); Close(); return; }
         secondary.Text = "Close"; primary.Text = uninstalling ? "Done" : "Launch";
         heading.Text = uninstalling ? "Exilesmith is removed" : "Exilesmith is installed";
         message.Text = uninstalling ? "" : ready ? "Find it in the Start menu."
             : "Path of Building (PoE2) was not found. Install it, then open Exilesmith and it finishes setting up.";
+    }
+
+    // the app that started us is still closing; its programs stay locked until it has
+    static void WaitForExit(string target)
+    {
+        for (int i = 0; i < 30; i++)
+            try
+            {
+                foreach (var f in new[] { "Exilesmith.exe", @"resources\app\engine\host\pobhost.exe" })
+                    if (File.Exists(Path.Combine(target, f))) File.Open(Path.Combine(target, f), FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose();
+                return;
+            }
+            catch (IOException) { System.Threading.Thread.Sleep(1000); }
     }
 
     static string StartMenu() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Exilesmith.lnk"); }
@@ -185,5 +204,5 @@ public class SetupForm : Form
 
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [STAThread]
-    static void Main() { SetProcessDPIAware(); Application.EnableVisualStyles(); Application.Run(new SetupForm()); RemoveLeftover(); }
+    static void Main(string[] args) { if (args.Length == 2 && args[0] == "/update") updating = args[1]; SetProcessDPIAware(); Application.EnableVisualStyles(); Application.Run(new SetupForm()); RemoveLeftover(); }
 }

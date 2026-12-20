@@ -53,8 +53,8 @@ module.exports = http.createServer(async (req, res) => {
       return send(res, 200, await ask({ cmd: 'gems', xml, group: Number(group) }));
     }
     if (req.method === 'POST' && req.url === '/api/tree') {
-      const { xml, respec } = JSON.parse(await readBody(req));
-      return send(res, 200, await ask({ cmd: 'tree', xml, respec: !!respec }));
+      const { xml, respec, set } = JSON.parse(await readBody(req));
+      return send(res, 200, await ask({ cmd: 'tree', xml, respec: !!respec, set: Number(set) }));
     }
     if (req.method === 'POST' && req.url === '/api/why') {
       const { xml, add } = JSON.parse(await readBody(req));
