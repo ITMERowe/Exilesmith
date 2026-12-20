@@ -767,11 +767,11 @@ function defaultFilters(slot){
   const lines=[].concat(EQ[slot]||[]).join('\n').split('\n'), text=lines.join('\n');
   const prop=k=>+((text.match(new RegExp('^\\s*'+k+': (\\d+)','m'))||[])[1]||0);
   const sum=re=>lines.reduce((t,l)=>t+(+(l.match(re)||[])[1]||0),0);
-  const stat=k=>Math.floor(+(window.LAST?.querySelector(`PlayerStat[stat="${k}"]`)?.getAttribute('value')||0));
   const it=EQ[slot]?tip(EQ[slot]):null, weapon=/^Weapon/.test(slot)&&it&&it.ws;
-  return {price:'',// only what you must have to use it; Path of Building picks the stats. Weapons keep a DPS floor, or the cheapest are all junk
+  return {price:'',// Path of Building picks the stats. Weapons keep a DPS floor, or the cheapest are all junk
+    // no Str/Dex/Int limit: the trade site then drops every item without that requirement, such as all rings
     dps:weapon?Math.round(it.ws.total):'',ev:'',es:'',ar:'',life:'',eleRes:'',chaosRes:'',move:'',
-    lvl:+(window.LAST?.querySelector('Build')?.getAttribute('level')||'')||'',str:stat('Str')||'',dex:stat('Dex')||'',int:stat('Int')||''};
+    lvl:+(window.LAST?.querySelector('Build')?.getAttribute('level')||'')||'',str:'',dex:'',int:''};
 }
 // your item's own mods, split like the in-game tooltip, each tied to its trade stat id
 function itemMods(slot){
