@@ -14,6 +14,8 @@ $app = 'dist\Exilesmith'
 [IO.Compression.ZipFile]::ExtractToDirectory($electron, "$root\$app")
 Rename-Item "$app\electron.exe" 'Exilesmith.exe'
 Remove-Item "$app\resources\default_app.asar"
+Add-Type -Path installer\SetIcon.cs
+[SetIcon]::Apply("$root\$app\Exilesmith.exe", "$root\web\icon.ico")
 
 # our files only: nothing of Path of Building, no builds, no local drafts
 $res = "$app\resources\app"
@@ -25,10 +27,10 @@ Copy-Item engine\host\pobhost.exe, engine\host\pobhost.cs $res\engine\host
 # only what the app loads from it, not its docs, tests or tooling
 foreach ($p in 'src', 'pob', 'LICENSE', 'package.json') { Copy-Item "upgrade-checker\$p" "$res\upgrade-checker" -Recurse }
 
-& $csc /nologo /target:winexe /platform:x64 /out:$app\Uninstall.exe $refs installer\Setup.cs
+& $csc /nologo /target:winexe /win32icon:web\icon.ico /platform:x64 /out:$app\Uninstall.exe $refs installer\Setup.cs
 if ($LASTEXITCODE) { throw 'Could not build the uninstaller.' }
 [IO.Compression.ZipFile]::CreateFromDirectory("$root\$app", "$root\dist\app.zip")
-& $csc /nologo /target:winexe /platform:x64 /out:dist\Exilesmith-Setup.exe /resource:dist\app.zip,app.zip $refs installer\Setup.cs
+& $csc /nologo /target:winexe /win32icon:web\icon.ico /platform:x64 /out:dist\Exilesmith-Setup.exe /resource:dist\app.zip,app.zip $refs installer\Setup.cs
 if ($LASTEXITCODE) { throw 'Could not build the installer.' }
 
 # portable: no uninstaller, and the marker keeps its data beside it

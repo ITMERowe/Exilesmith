@@ -16,7 +16,7 @@ public class SetupForm : Form
 {
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Exilesmith";
     static readonly Color Bg = Color.FromArgb(17, 17, 16), Panel1 = Color.FromArgb(25, 25, 24), Line = Color.FromArgb(49, 48, 46),
-        Ink = Color.FromArgb(231, 229, 224), Muted = Color.FromArgb(165, 162, 154), Bone = Color.FromArgb(233, 226, 208);
+        Ink = Color.FromArgb(231, 229, 224), Muted = Color.FromArgb(165, 162, 154), Accent = Color.FromArgb(163, 39, 43);
 
     readonly bool uninstalling = Assembly.GetExecutingAssembly().GetManifestResourceInfo("app.zip") == null;
     readonly Label heading = Text_(14f, Ink, true), message = Text_(9.5f, Muted, false);
@@ -33,8 +33,8 @@ public class SetupForm : Form
 
     static Button Btn(bool main)
     {
-        var b = new Button { FlatStyle = FlatStyle.Flat, BackColor = main ? Bone : Panel1, ForeColor = main ? Bg : Ink, Cursor = Cursors.Hand };
-        b.FlatAppearance.BorderColor = main ? Bone : Line;
+        var b = new Button { FlatStyle = FlatStyle.Flat, BackColor = main ? Accent : Panel1, ForeColor = main ? Color.White : Ink, Cursor = Cursors.Hand };
+        b.FlatAppearance.BorderColor = main ? Accent : Line;
         return b;
     }
 
@@ -54,6 +54,7 @@ public class SetupForm : Form
     public SetupForm()
     {
         AutoScaleDimensions = new SizeF(96, 96); AutoScaleMode = AutoScaleMode.Dpi;
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Text = uninstalling ? "Uninstall Exilesmith" : "Exilesmith Setup";
         FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(560, 380); BackColor = Bg; Font = new Font("Segoe UI", 9.5f);
@@ -155,7 +156,8 @@ public class SetupForm : Form
         if (desktop) Link(Desktop(), exe);
         using (var k = Registry.CurrentUser.CreateSubKey(Key))
         {
-            k.SetValue("DisplayName", "Exilesmith"); k.SetValue("DisplayVersion", "0.1.0");
+            k.SetValue("DisplayName", "Exilesmith"); var version = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(target, @"resources\app\package.json")), "\"version\":\\s*\"([^\"]+)\"");
+            k.SetValue("DisplayVersion", version.Groups[1].Value);
             k.SetValue("InstallLocation", target); k.SetValue("DisplayIcon", exe);
             k.SetValue("UninstallString", "\"" + Path.Combine(target, "Uninstall.exe") + "\"");
             k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1);

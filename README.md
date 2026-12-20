@@ -56,4 +56,4 @@ See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Credits and licence
 
-GPL-3.0, see [LICENSE](LICENSE). The upgrade search is adapted from [poe2-upgrade-checker](https://github.com/ets-public/poe2-upgrade-checker) (GPL-3.0). Calculations come from [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT). Item data and icons are from [poe2db](https://poe2db.tw). Game content belongs to Grinding Gear Games.
+GPL-3.0, see [LICENSE](LICENSE). The upgrade search is adapted from [poe2-upgrade-checker](https://github.com/ets-public/poe2-upgrade-checker) (GPL-3.0). Calculations come from [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT). Item data and icons are from [poe2db](https://poe2db.tw). Game content belongs to Grinding Gear Games. Exilesmith is a fan project, not affiliated with or endorsed by Grinding Gear Games.
