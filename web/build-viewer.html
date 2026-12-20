@@ -755,9 +755,8 @@ $('cgo').onclick=async()=>{
   try{
     const r=await (await fetch('/api/verdict',{method:'POST',body:JSON.stringify({xml:window.XML,item})})).json();
     if(!r.ok)throw new Error(r.error);
-    const v=r.result, [lab,cls]=VERD[v.verdict]||[v.verdict,''];
-    const sg=x=>(x>0?'+':'')+f(x,1)+'%', row=(a,b)=>`<div class="dr"><span>${a}</span><span>${b}</span></div>`;
-    out.innerHTML=`<div class="verdict ${cls}"><b>${lab}</b><span>in ${esc(v.slot)}</span></div>`+glHtml(v);
+    out.innerHTML=r.results.map(v=>{const [lab,cls]=VERD[v.verdict]||[v.verdict,''], now=[].concat(EQ[v.slot]||[]).length?tip(EQ[v.slot]).name:'';
+      return `<div class="verdict ${cls}"><b>${lab}</b><span>in ${esc(v.slot.replace(' Swap',', set II').replace(' Set 3',', set III'))}${v.skill?' ('+esc(v.skill)+')':''}${now?', replacing '+esc(now):''}</span></div>`+glHtml(v)}).join('');
   }catch(e){out.innerHTML=`<p class="sub">${esc(e.message)}</p>`}
 };
 // Find upgrades: the server searches the trade site, then Path of Building judges every listing in your build
@@ -1105,7 +1104,10 @@ const hasSet=k=>!!(EQ['Weapon 1'+SETS[k]]||EQ['Weapon 2'+SETS[k]]);
 function swBtns(){
   const sets=[0,1,2].filter(hasSet);
   if(!sets.includes(swap['Weapon 1']))swap['Weapon 1']=swap['Weapon 2']=sets[0]||0;
-  return sets.length<2?'':`<div class="sw" style="grid-row:1;grid-column:4/span 2;justify-self:center">${sets.map(k=>`<button aria-label="Weapon set ${'I'.repeat(k+1)}" aria-pressed="${swap['Weapon 1']==k}" onclick="swap['Weapon 1']=swap['Weapon 2']=${k};drawInv();document.querySelectorAll('.sw button')[${sets.indexOf(k)}].focus()">${'I'.repeat(k+1)}</button>`).join('')}</div>`}
+  return sets.length<2?'':`<div class="sw" style="grid-row:1;grid-column:4/span 2;justify-self:center">${sets.map(k=>`<button aria-label="Weapon set ${'I'.repeat(k+1)}" aria-pressed="${swap['Weapon 1']==k}" onclick="pickSet(${k});document.querySelectorAll('.sw button')[${sets.indexOf(k)}].focus()">${'I'.repeat(k+1)}</button>`).join('')}</div>`}
+
+// advice was measured for the set you are leaving, so it goes
+function pickSet(k){TV.all=false;swap['Weapon 1']=swap['Weapon 2']=k;ADV=null;drawInv();if(window.LAST)renderTree(window.LAST)}
 
 function slotHtml(n,pos,it,side,i){
   if(!it)return `<div class="slot${side}" data-slot="${esc(n)}" style="${pos}"><span class="lbl">${n}</span></div>`;
@@ -1136,7 +1138,7 @@ function treeInfo(d){
   const ids=t=>new Set((t||'').split(',').filter(Boolean).map(Number));
   const attr={}; const ov=sp.querySelector('AttributeOverride');
   if(ov)[['strNodes','S'],['dexNodes','D'],['intNodes','I']].forEach(([a,c])=>ids(ov.getAttribute(a)).forEach(i=>attr[i]=c));
-  return {alloc:ids(sp.getAttribute('nodes')),ws1:ids(sp.querySelector('WeaponSet1')?.getAttribute('nodes')),ws2:ids(sp.querySelector('WeaponSet2')?.getAttribute('nodes')),attr,
+  return {alloc:ids(sp.getAttribute('nodes')),ws:[1,2,3].map(n=>ids(sp.querySelector('WeaponSet'+n)?.getAttribute('nodes'))),attr,
     asc:d.querySelector('Build')?.getAttribute('ascendClassName')||''};
 }
 // the notable the amulet grants: not a spent point, so it is drawn apart from the allocated ones
@@ -1149,6 +1151,10 @@ function anointed(){
 }
 function renderTree(d){
   const el=$('tree'), ti=treeInfo(d); window.TI=ti;
+  // each weapon set is its own tree: the common points plus that set's; the other sets' nodes are not shown as taken
+  const k=swap['Weapon 1']||0, sets=ti&&ti.ws.some(w=>w.size)?[0,1,2].filter(n=>ti.ws[n].size||hasSet(n)):[];
+  const all=!!TV.all&&sets.length>1, TONES=['#4ad0c0','#b080ff','#ff7ab8'], shown=all?sets:[k], setOf=i=>shown.find(n=>ti.ws[n].has(i));
+  if(ti&&!all)ti.ws.forEach((w,n)=>{if(n!==k)w.forEach(i=>ti.alloc.delete(i))});
   if(!ti||!ti.alloc.size||!Object.keys(TN).length){el.innerHTML='';return}
   const mode=TV.mode, inMode=n=>mode==='asc'?n[4]===ti.asc&&ti.asc:!n[4];
   const an=anointed(), A=id=>ti.alloc.has(id), ids=Object.keys(TN).map(Number).filter(i=>inMode(TN[i]));
@@ -1156,11 +1162,11 @@ function renderTree(d){
   if(!sel.length)sel=ids;
   const xs=sel.map(i=>TN[i][0]),ys=sel.map(i=>TN[i][1]), pad=mode==='asc'?300:500;
   const b=[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)-Math.min(...xs)+2*pad,Math.max(...ys)-Math.min(...ys)+2*pad]; TV.home=b; TV.vb=b.slice();
-  const dim=[],lit=[],dots=[];
+  const dim=[],lit=[],own=[[],[],[]],dots=[];
   for(const a of ids){const na=TN[a];
     for(const c of na[6]){if(c<a||!TN[c]||!inMode(TN[c]))continue; const nc=TN[c], on=A(a)&&A(c);
-      (on?lit:dim).push(`M${na[0]} ${na[1]}L${nc[0]} ${nc[1]}`)}}
-  for(const i of ids){const n=TN[i], on=A(i), r=KR[n[2]], w=ti.ws1.has(i)?'#4ad0c0':ti.ws2.has(i)?'#b080ff':'';
+      const m=on?setOf(a)??setOf(c):undefined; (on?(m===undefined?lit:own[m]):dim).push(`M${na[0]} ${na[1]}L${nc[0]} ${nc[1]}`)}}
+  for(const i of ids){const n=TN[i], on=A(i), r=KR[n[2]], w=setOf(i)===undefined?'':TONES[setOf(i)];
     const col=on?(w||(n[2]===4&&ti.attr[i]?ATTR[ti.attr[i]]:n[2]===2?'#ff9a4a':n[2]===1?'#f0c050':'#d8c8a0')):'#1a1f27';
     dots.push(`<circle data-i="${i}" cx="${n[0]}" cy="${n[1]}" r="${r}" fill="${col}" fill-opacity="${on?.95:1}" stroke="${on?'#ffffff40':'#343c4a'}" stroke-width="${on?6:5}"/>`)}
   if(mode==='tree'&&an){const n=TN[an];dots.push(`<circle data-i="${an}" cx="${n[0]}" cy="${n[1]}" r="100" fill="#b080ff" stroke="#b080ff66" stroke-width="70"/>`)}
@@ -1169,12 +1175,15 @@ function renderTree(d){
   if(mode==='tree'&&an&&!ti.alloc.has(an))list.unshift(TN[an]);
   el.innerHTML=`<div class="panel"><h2>${mode==='asc'?esc(ti.asc)+' ascendancy':'Passive tree'}</h2>
     <div class="trow"><div class="seg" role="group" aria-label="Tree view"><button type="button" class="${mode==='tree'?'on':''}" data-m="tree">Passive tree</button><button type="button" class="${mode==='asc'?'on':''}" data-m="asc"${ti.asc?'':' disabled'}>Ascendancy</button></div>
+    ${sets.length>1?`<div class="seg" role="group" aria-label="Weapon set"><button type="button" class="${all?'on':''}" aria-pressed="${all}" data-ws="all">All</button>${sets.map(n=>`<button type="button" class="${!all&&n===k?'on':''}" aria-pressed="${!all&&n===k}" data-ws="${n}">Set ${'I'.repeat(n+1)}</button>`).join('')}</div>`:''}
     <button type="button" class="btn sm" id="treereset">Reset view</button>${mode==='tree'?'<span class="advbtns"><button type="button" class="btn sm" data-adv="">Suggest</button><button type="button" class="btn sm" data-adv="1">Respec upgrade</button><button type="button" class="btn sm" data-adv="2">Suggest anointment</button></span>':''}</div>
     <div id="adv" role="status"></div>
     <p class="sub">${got.filter(n=>!n[4]).length} passive points · ${mode==='tree'&&an?`anointed ${esc(TN[an][3])} (purple) · `:''}${cnt(1)} notables · ${cnt(2)} keystones · ${got.filter(n=>n[4]===ti.asc).length} ascendancy nodes.</p>
-    <svg id="tsvg" viewBox="${b.join(' ')}" role="img" aria-label="Allocated passive tree"><path d="${dim.join('')}" stroke="#2d3441" stroke-width="10" fill="none"/><path d="${lit.join('')}" stroke="#c9a24a" stroke-width="16" fill="none"/>${dots.join('')}</svg>
+    ${mode==='tree'&&sets.length?`<p class="sub"><span style="color:#c9a24a">━━</span> common to every set &nbsp; ${shown.map(n=>`<span style="color:${TONES[n]}">━━</span> weapon set ${'I'.repeat(n+1)} only`).join(' &nbsp; ')}${all?` &nbsp; · suggestions are for set ${'I'.repeat(k+1)}`:''}</p>`:''}
+    <svg id="tsvg" viewBox="${b.join(' ')}" role="img" aria-label="Allocated passive tree"><path d="${dim.join('')}" stroke="#2d3441" stroke-width="10" fill="none"/><path d="${lit.join('')}" stroke="#c9a24a" stroke-width="16" fill="none"/>${shown.map(n=>`<path d="${own[n].join('')}" stroke="${TONES[n]}" stroke-width="30" fill="none"/>`).join('')}${dots.join('')}</svg>
     <h3 class="gh">${mode==='asc'?'Ascendancy nodes':'Notables &amp; keystones'}<span>${list.length}</span></h3>
     <ul class="nl">${list.map(n=>`<li><b class="${n[2]===2?'ks':n[2]===1?'nt':''}">${esc(n[3])}</b><span>${n[5].map(esc).join(' · ')}</span></li>`).join('')}</ul></div>`;
+  el.querySelectorAll('[data-ws]').forEach(x=>x.onclick=()=>{if(x.dataset.ws==='all'){TV.all=true;renderTree(d)}else pickSet(+x.dataset.ws)});
   el.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{TV.mode=x.dataset.m;renderTree(d)});
   el.querySelectorAll('[data-adv]').forEach(b=>b.onclick=()=>b.dataset.adv==='2'?anoint():advise(b.dataset.adv==='1'));
   const svg=$('tsvg'); $('treereset').onclick=()=>{TV.vb=TV.home.slice();svg.setAttribute('viewBox',TV.vb.join(' '))};
@@ -1185,7 +1194,7 @@ function renderTree(d){
   svg.onpointermove=e=>{const t=$('ntip');
     if(drag){const r=svg.getBoundingClientRect(),v=drag.v;TV.vb=[v[0]-(e.clientX-drag.x)/r.width*v[2],v[1]-(e.clientY-drag.y)/r.height*v[3],v[2],v[3]];set();t.hidden=true;return}
     const i=e.target.dataset?.i, n=i&&TN[i]; if(!n){t.hidden=true;return}
-    t.innerHTML=`<b>${esc(n[3])}</b>${n[5].map(x=>`<div>${esc(x)}</div>`).join('')}<small>${+i===an?'Anointed on your amulet':A(+i)?'Allocated':'Not allocated'}${ti.ws1.has(+i)?' · weapon set 1':ti.ws2.has(+i)?' · weapon set 2':''}</small>`;
+    t.innerHTML=`<b>${esc(n[3])}</b>${n[5].map(x=>`<div>${esc(x)}</div>`).join('')}<small>${+i===an?'Anointed on your amulet':A(+i)?'Allocated':'Not allocated'}${setOf(+i)===undefined?'':' · weapon set '+'I'.repeat(setOf(+i)+1)+' only'}</small>`;
     t.hidden=false;t.style.left=Math.min(e.clientX+14,innerWidth-t.offsetWidth-8)+'px';t.style.top=Math.min(e.clientY+14,innerHeight-t.offsetHeight-8)+'px'};
   svg.onpointerup=svg.onpointerleave=()=>{drag=null;$('ntip').hidden=true};
   if(mode==='tree')showAdvice();
@@ -1249,7 +1258,7 @@ async function advise(respec){
       if(cost>0)lines.push(`Mana: ${num(Math.round(back))}/s comes back against ${num(Math.round(cost))}/s spent attacking nonstop${back>=cost?', so you keep up.':x.mana?', and this makes it worse.':', no worse than now.'}`);
       return `<span class="why"><strong>Why it works for you</strong><span class="syn">Checking what it works with…</span><strong>What changes</strong>${lines.map(l=>`<span>${l}</span>`).join('')}${ch}${lost.length?`<strong>You give up</strong><span>${tally(lost)}</span>`:''}</span>`};
     const roman='I'.repeat(r.set||1), head=`<div class="advh"><h3>${respec?'Respec upgrades':'Next to take'}</h3><button type="button" class="btn sm" data-close>Close</button></div>`
-      +(hasSet(1)||hasSet(2)||r.free?`<p class="sub">Measured with weapon set ${roman}${r.skill?` and ${esc(r.skill)}`:''}.${r.nodmg?' Your main skill does no damage with these weapons, so only effective HP is judged.':''} Switch sets under Equipment and press again for the other.${r.free?` You have ${r.free} unused weapon set point${r.free===1?'':'s'} in set ${roman}: spend them on these first.`:''}</p>`:'');
+      +(hasSet(1)||hasSet(2)||r.free?`<p class="sub">Measured with weapon set ${roman}${r.skill?` and ${esc(r.skill)}`:''}.${r.nodmg?' Your main skill does no damage with these weapons, so only effective HP is judged.':''} Press again after switching set. Handing back a common point changes every set.${r.free?` You have ${r.free} unused weapon set point${r.free===1?'':'s'} in set ${roman}: spend them on these first.`:''}</p>`:'');
     ADV={xml,list,title:respec,html:head+(list.length?`<p class="sub">${respec?'Each is one swap on its own. Green is gained, red is lost.':'Best gain per point first.'} Main skill damage and effective HP only; keystones left out.${respec?' Swaps that would leave you short of mana are not shown.':''}</p>
       <ul class="advl">${list.map((x,i)=>`<li><button type="button" data-i="${i}" aria-pressed="false"><span class="top"><b>${esc(x.name)}</b><span class="pts">${x.points} pt${x.points===1?'':'s'}</span></span>
       <span class="chips">${pc('damage',x.dps)}${pc('eff. HP',x.ehp)}${respec?'':[[x.dps,'damage'],[x.ehp,'eff. HP']].filter(v=>v[0]>0).map(v=>`<span class="perpt">${Math.round(v[0]/x.points*10)/10}% ${v[1]} per point</span>`).join('')}${x.unmet?'<em>Attribute requirement not met</em>':''}${x.mana?'<em>Harder on your mana</em>':''}</span>

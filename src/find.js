@@ -84,6 +84,16 @@ function bare(xml) {
 // "Upgrade" means nothing that matters goes down; a gain bought with a loss is a trade-off
 const tradeoff = (x) => (/^(upgrade|small)$/.test(x.verdict) && (x.dps.pct < 0 || x.ehp.pct < 0 || x.resLoss.length) ? { ...x, verdict: 'tradeoff' } : x);
 
+// n of the list, evenly from first to last
+const spread = (a, n) => (a.length <= n ? a : Array.from({ length: n }, (_, i) => a[Math.round((i * (a.length - 1)) / (n - 1))]));
+// n results, taking the best left in each price band by turns, then back in their ranked order
+function mix(ranked, n) {
+  const bands = [...new Set(ranked.map((x) => x.band))].map((b) => ranked.filter((x) => x.band === b));
+  const out = new Set();
+  for (let i = 0; out.size < Math.min(n, ranked.length); i++) for (const b of bands) if (b[i] && out.size < n) out.add(b[i]);
+  return ranked.filter((x) => out.has(x));
+}
+
 async function find(engine, xml, slot, want = {}) {
   // how far under the form's minimums a roll may be, in percent (the form's slider)
   const slack = Number.isFinite(Number(want.slack ?? 20)) ? Math.min(50, Math.max(0, Number(want.slack ?? 20))) : 20;
@@ -110,9 +120,23 @@ async function find(engine, xml, slot, want = {}) {
   if (!r) throw new Error('The trade site says these filters are too complex while signed out. Untick a stat or clear a minimum.');
   // the link opens the same search on the trade site
   const url = { query: { status: { option: 'securable' }, filters: extra.filters, stats }, sort: { price: 'asc' } };
-  const raw = [];
-  for (let i = 0; i < Math.min(20, r.result.length); i += 10) raw.push(...(await listings(r, r.result.slice(i, i + 10))));
-  const items = raw.filter(Boolean).map((x) => ({ item: listingToItem(x, slot.replace(/ \d$/, '')), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
+  // The site lists cheapest first and hands out 100 at most. With a budget and more than that,
+  // ask again above a third and two thirds of it, so dearer items are looked at too.
+  const bands = [r];
+  const price = extra.filters.trade_filters?.filters?.price;
+  if (price && r.total > 100) for (const part of [1 / 3, 2 / 3]) {
+    const filters = JSON.parse(JSON.stringify(extra.filters));
+    filters.trade_filters.filters.price.min = Math.max(1, Math.round(price.max * part));
+    const got = await search({ query: { status: { option: 'securable' }, filters, stats }, sort: { price: part > 0.5 ? 'desc' : 'asc' } }).catch(() => null); // the top band from the budget down
+    if (got && got.result && got.result.length) bands.push(got);
+  }
+  const raw = [], seen = new Set();
+  for (const [band, s] of bands.entries()) {
+    const ids = spread(s.result.filter((id) => !seen.has(id)), Math.ceil(20 / bands.length));
+    for (const id of ids) seen.add(id);
+    for (let i = 0; i < ids.length; i += 10) raw.push(...(await listings(s, ids.slice(i, i + 10))).map((x) => x && { ...x, band }));
+  }
+  const items = raw.filter(Boolean).map((x) => ({ band: x.band, item: listingToItem(x, slot.replace(/ \d$/, '')), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
   // only the slot asked about: a ring for one finger says nothing about replacing the other
   const slots = [slot];
   const out = items.length ? await engine.evalItems(items.flatMap((x) => slots.map((s) => ({ slot: s, text: x.item.listingText })))) : [];
@@ -120,10 +144,10 @@ async function find(engine, xml, slot, want = {}) {
   const results = items.map((it, i) => {
     const judged = out.slice(i * slots.length, (i + 1) * slots.length).map((o, j) => o && o.ok ? { slot: slots[j], ...verdict.judge(o.before, o.after, { ignoreChaos: ci }) } : null).filter(Boolean);
     const best = verdict.best(judged);
-    return best ? { ...tradeoff(best), price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText } : null;
+    return best ? { ...tradeoff(best), band: it.band, price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText } : null;
   })
     .filter(Boolean)
     .sort((a, b) => a.breaks.length - b.breaks.length || b.score - a.score);
-  return { ok: true, auto, url, total: r.total, read: results.length, fetched: items.length, results: results.slice(0, 10) };
+  return { ok: true, auto, url, total: r.total, read: results.length, fetched: items.length, results: mix(results, 10).map(({ band, ...x }) => x) };
 }
-module.exports = { find, tradeoff, rolls, bare };
+module.exports = { find, tradeoff, rolls, bare, spread, mix };

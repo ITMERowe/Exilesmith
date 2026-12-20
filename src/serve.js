@@ -39,6 +39,14 @@ function calcProc() {
   calc.on('exit', () => { if (calcWait) { calcWait({ ok: false, error: 'engine stopped' }); calcWait = null; } });
   return calc;
 }
+// the build as it is with one weapon set in hand and that set's skill as the main one
+function inSet(xml, s) {
+  let n = 0;
+  return xml.replace(/(<ItemSet\b[^>]*?)(\s+(?:weaponSet|useSecondWeaponSet)="[^"]*")?(\s*\/?>)/g, `$1 weaponSet="${s.set}"$3`)
+    .replace(/(<Build\b[^>]*?\bmainSocketGroup=")\d+/, `$1${s.group}`)
+    .replace(/<Skill [^>]*>/g, (tag) => (++n === s.group ? tag.replace(/\bmainActiveSkill="[^"]*"/, `mainActiveSkill="${s.active}"`) : tag));
+}
+
 const ask = (req) => (chain = chain.then(() => new Promise((res) => { const p = calcProc(); calcWait = res; p.stdin.write(JSON.stringify(req) + '\n'); })));
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.css': 'text/css' };
@@ -71,11 +79,21 @@ module.exports = http.createServer(async (req, res) => {
       const cls = (String(item).match(/^Item Class:\s*(.+)$/im) || [])[1] || '';
       const slots = ITEM_SLOTS.find(([re]) => re.test(cls));
       if (!slots) return send(res, 200, { ok: false, error: cls ? `Can't compare "${cls}" yet.` : 'Paste the item as copied in game (Ctrl+C over it), including the Item Class line.' });
-      const [info, out] = await inTurn(async () => [await finder.loadBuild(xml), await finder.evalItems(slots[1].map((slot) => ({ slot, text: item })))]);
-      const ci = verdict.hasCI(info.stats);
-      const judged = out.map((r, i) => r && r.ok ? { slot: slots[1][i], ...verdict.judge(r.before, r.after, { ignoreChaos: ci }) } : null).filter(Boolean);
-      const best = judged.map(tradeoff).sort((a, b) => b.score - a.score)[0];
-      return send(res, 200, best ? { ok: true, result: best } : { ok: false, error: (out.find((r) => r && r.error) || {}).error || 'Path of Building could not read this item.' });
+      // a weapon is tried in every set that already uses its type, each with that set's skill and passives
+      const found = slots[1][0].startsWith('Weapon') ? (await ask({ cmd: 'sets', xml, item })).sets : null;
+      const sets = Array.isArray(found) && found.length ? found : [null];
+      const all = [];
+      let out = [];
+      for (const s of sets) {
+        const names = slots[1].map((slot) => slot + (s ? s.suffix : ''));
+        const [info, res] = await inTurn(async () => [await finder.loadBuild(s ? inSet(xml, s) : xml), await finder.evalItems(names.map((slot) => ({ slot, text: item })))]);
+        const ci = verdict.hasCI(info.stats);
+        out = res;
+        // every slot it fits, best first: the player decides which one to give up
+        all.push(...res.map((r, i) => r && r.ok ? { slot: names[i], skill: s && s.skill, ...verdict.judge(r.before, r.after, { ignoreChaos: ci }) } : null)
+          .filter(Boolean).map(tradeoff).sort((a, b) => b.score - a.score));
+      }
+      return send(res, 200, all.length ? { ok: true, results: all } : { ok: false, error: (out.find((r) => r && r.error) || {}).error || 'Path of Building could not read this item.' });
     }
     if (req.method === 'POST' && req.url === '/api/find') {
       const { xml, slot, filters } = JSON.parse(await readBody(req));

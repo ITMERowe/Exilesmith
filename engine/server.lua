@@ -160,6 +160,36 @@ local function bestSupports(i)
   return { ok = true, dps = now, tried = #can, limited = limited, sockets = sockets, skipped = skipped, assumed = assumed }
 end
 
+-- the skill a weapon set is judged by. The main skill may be locked to other sets: then the set's own hardest hitter
+local function pickSkill(ws)
+    local groups, key = build.skillsTab.socketGroupList, "set" .. ws
+    local function calc(i) build.mainSocketGroup = i; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame") end
+    local main = build.mainSocketGroup
+    if groups[main] and groups[main][key] == false then
+      -- skills the player put in this set only, then any non-basic one, then the basic attack
+      local best, rank = -1, 0
+      for i, g in ipairs(groups) do
+        if g.enabled and g[key] ~= false then
+          local basic = tostring(g.source or ""):find("^Default Attack") ~= nil
+          local own = not basic and (g.set1 == false or g.set2 == false or g.set3 == false)
+          local r = own and 3 or basic and 1 or 2
+          calc(i)
+          -- a crossbow or bow group holds more than one skill (load, fire): try each
+          local keep = g.mainActiveSkill
+          for k = 1, #(g.displaySkillList or {}) do
+            g.mainActiveSkill = k; calc(i)
+            local out = build.calcsTab.mainOutput
+            local d = (out.Minion and out.Minion.CombinedDPS) or out.CombinedDPS or 0
+            if d > 0 and (r > rank or r == rank and d > best) then rank, best, main, keep = r, d, i, k end
+          end
+          g.mainActiveSkill = keep
+        end
+      end
+    end
+    calc(main)
+  return main
+end
+
 -- Passive tree advice for the main skill: damage counts 60%, effective HP 40% (as the gear finder does),
 -- divided by the points spent. "next" adds the cheapest path to a notable; "respec" also takes points back.
 local function treeAdvice(respec, ws)
@@ -260,6 +290,36 @@ local function treeAdvice(respec, ws)
     return { ok = true, list = out, set = ws, free = free, nodmg = d0 <= 0 }
   end
 
+  -- which allocated nodes still reach the class start, for the common tree and for each weapon set.
+  -- node.depends leaves out the set nodes that hang from a common node, so it is not enough on its own.
+  local function reached(gone)
+    local got = {}
+    for mode = 0, 3 do
+      local queue, seen = {}, {}
+      for _, n in pairs(spec.allocNodes) do
+        if n.type == "ClassStart" then queue[#queue + 1] = n; seen[n] = true end
+      end
+      local i = 1
+      while queue[i] do
+        for _, l in ipairs(queue[i].linked) do
+          local m = l.allocMode or 0
+          if l.alloc and not seen[l] and not gone[l] and not l.ascendancyName and (m == 0 or m == mode) then
+            seen[l] = true; queue[#queue + 1] = l
+            if m == mode then got[l] = true end
+          end
+        end
+        i = i + 1
+      end
+    end
+    return got
+  end
+  local before = reached({})
+  local function keeps(gone)
+    local after = reached(gone)
+    for n in pairs(before) do if not after[n] and not gone[n] then return false end end
+    return true
+  end
+
   -- branches that can be handed back: a node and everything that hangs off it
   local cuts = {}
   for _, node in pairs(spec.allocNodes) do
@@ -268,7 +328,7 @@ local function treeAdvice(respec, ws)
       local fine = true
       -- never hand back a line Path of Building cannot read: it would look worthless
       for _, n in ipairs(dep) do if not plain(n) or unread(n) then fine = false break end end
-      if fine then
+      if fine and keeps(set(dep)) then
         local m = measure(nil, set(dep))
         if m and not m.unmet then cuts[#cuts + 1] = { nodes = dep, m = m, per = -m.score / #dep } end
       end
@@ -284,7 +344,7 @@ local function treeAdvice(respec, ws)
   for size = 2, math.min(3, #loose) do
     local nodes = {}
     for i = 1, size do nodes[i] = loose[i].nodes[1] end
-    local m = measure(nil, set(nodes))
+    local m = keeps(set(nodes)) and measure(nil, set(nodes))
     if m and not m.unmet then cuts[#cuts + 1] = { nodes = nodes, m = m, per = -m.score / size, loose = true } end
   end
   local function first(a, b, x, y) if a.loose ~= b.loose then return a.loose == true end return x < y end
@@ -489,26 +549,38 @@ local function handle(req)
     build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
     return bestSupports(req.group)
   end
+  -- which weapon sets hold a weapon of the pasted item's type, and the skill each is judged by
+  if req.cmd == "sets" then
+    loadBuildFromXML(req.xml, "build")
+    local ok, item = pcall(new, "Item", req.item)
+    if not (ok and item and item.base) then ok, item = pcall(function() return new("Item"):Item(req.item) end) end
+    local kind = ok and item and item.type
+    local out, orig = {}, build.mainSocketGroup
+    for ws, suffix in ipairs({ "", " Swap", " Set 3" }) do
+      local fits = false
+      for _, hand in ipairs({ "Weapon 1", "Weapon 2" }) do
+        local slot = build.itemsTab.slots[hand .. suffix]
+        local held = slot and build.itemsTab.items[slot.selItemId or 0]
+        if kind and held and held.type == kind then fits = true end
+      end
+      if fits then
+        build.mainSocketGroup = orig
+        build.itemsTab.activeItemSet.weaponSet = ws
+        local main = pickSkill(ws)
+        local g = build.skillsTab.socketGroupList[main]
+        local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
+        out[#out + 1] = { set = ws, suffix = suffix, group = main, active = g and g.mainActiveSkill or 1, skill = skill and skill.activeEffect.grantedEffect.name }
+      end
+    end
+    return { ok = true, sets = out }
+  end
   if req.cmd == "tree" then
     loadBuildFromXML(req.xml, "build")
     local ws = (req.set == 2 or req.set == 3) and req.set or 1
     build.itemsTab.activeItemSet.weaponSet = ws
     -- the main skill may be locked to other sets: then judge this set by its own hardest hitting skill
-    local groups, key = build.skillsTab.socketGroupList, "set" .. ws
-    local function calc(i) build.mainSocketGroup = i; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame") end
-    local main = build.mainSocketGroup
-    if groups[main] and groups[main][key] == false then
-      local best = -1
-      for i, g in ipairs(groups) do
-        if g.enabled and g[key] ~= false then
-          calc(i)
-          local out = build.calcsTab.mainOutput
-          local d = (out.Minion and out.Minion.CombinedDPS) or out.CombinedDPS or 0
-          if d > best then best, main = d, i end
-        end
-      end
-    end
-    calc(main)
+    local groups = build.skillsTab.socketGroupList
+    local main = pickSkill(ws)
     ws = build.skillsTab:GetSocketGroupWeaponSet(groups[main])
     local advice = treeAdvice(req.respec, ws)
     local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
