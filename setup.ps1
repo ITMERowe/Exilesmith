@@ -34,4 +34,4 @@ $rt = 'upgrade-checker\vendor\pob\runtime'
 New-Item -ItemType Directory -Force "$rt\lua" | Out-Null
 Copy-Item engine\host\pobhost.exe, engine\host\lua51.dll, engine\host\lua-utf8.dll $rt -Force
 Copy-Item -Path "engine\pob\lua\*" "$rt\lua" -Recurse -Force
-Write-Host 'Ready. Start with: node serve.js'
+Write-Host 'Ready. Start with: node src/serve.js'

@@ -2,9 +2,9 @@
 // (resistances you're short of first), then every listing read from the trade site is judged in your build.
 // shortcut: cheapest 20 matches only, because weighted search needs a signed-in session.
 'use strict';
-const { listingToItem } = require('./upgrade-checker/src/core/listing.js');
-const { buildStatIndex } = require('./upgrade-checker/src/core/trade/stats.js');
-const verdict = require('./upgrade-checker/src/core/pobverdict.js');
+const { listingToItem } = require('../upgrade-checker/src/core/listing.js');
+const { buildStatIndex } = require('../upgrade-checker/src/core/trade/stats.js');
+const verdict = require('../upgrade-checker/src/core/pobverdict.js');
 const API = 'https://www.pathofexile.com/api/trade2', LEAGUE = 'Conquerors of Wraeclast';
 
 let last = 0, statIndex = null;
@@ -37,7 +37,7 @@ function addFilters(filters, f) {
 
 // Only ask for stats that normally roll on that item. PoB also weighs one-off special mods (attack damage
 // while on low life, energy shield from body armour), which almost no listing has. Normal affixes have 3+ tiers.
-const TIERS = new Function(require('fs').readFileSync(require('path').join(__dirname, 'tiers.js'), 'utf8') + ';return TIERS_MAP')();
+const TIERS = new Function(require('fs').readFileSync(require('path').join(__dirname, '../web/tiers.js'), 'utf8') + ';return TIERS_MAP')();
 const norm = (t) => t.replace(/[+-]?\d+(\.\d+)?/g, '#').toLowerCase().replace(/[^a-z#%]+/g, ' ').trim();
 function rolls(slot, text) {
   const cls = slot.replace(/ \d$/, '');

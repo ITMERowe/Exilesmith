@@ -1,13 +1,13 @@
-// Local server for the build viewer. Serves this folder and answers:
+// Local server for the build viewer. Serves web/ and answers:
 //   POST /api/calc   {xml}        -> Path of Building's numbers for every skill (engine/server.lua)
 //   POST /api/query  {xml, slot}  -> PoB's own weighted trade search for a slot (the upgrade finder, from upgrade-checker/)
-// Run: node serve.js   then open http://127.0.0.1:8765/build-viewer.html   (127.0.0.1 only)
+// Run: node src/serve.js   then open http://127.0.0.1:8765/build-viewer.html   (127.0.0.1 only)
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
-const ROOT = __dirname, ENGINE = path.join(ROOT, 'engine'), PORT = +process.env.PORT || 8765;
-const { createEngine } = require('./upgrade-checker/src/pobengine.js');
+const ROOT = path.join(__dirname, '..'), WEB = path.join(ROOT, 'web'), ENGINE = path.join(ROOT, 'engine'), PORT = +process.env.PORT || 8765;
+const { createEngine } = require('../upgrade-checker/src/pobengine.js');
 const finder = createEngine({ log: () => {}, appPath: path.join(ROOT, 'upgrade-checker'), packaged: false });
-const verdict = require('./upgrade-checker/src/core/pobverdict.js');
+const verdict = require('../upgrade-checker/src/core/pobverdict.js');
 const { find, tradeoff, bare } = require('./find.js');
 const { rank, anointNames } = require('./anoint.js');
 // the finder engine holds one build at a time: one request uses it from load to verdict before the next
@@ -90,10 +90,10 @@ module.exports = http.createServer(async (req, res) => {
       return send(res, 200, { ...rank(r, anointNames(xml)), noAmulet: !/<Slot [^>]*name="Amulet"[^>]*itemId="[1-9]|<Slot [^>]*itemId="[1-9]\d*"[^>]*name="Amulet"/.test(xml) });
     }
     if (req.url === '/api/ping') return send(res, 200, { ok: true });
-    // static files, kept inside this folder
+    // static files, kept inside web/
     const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'build-viewer.html';
-    const file = path.resolve(ROOT, rel);
-    if (!file.startsWith(ROOT + path.sep) || file.startsWith(path.join(ROOT, 'upgrade-checker')) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'Not found', 'text/plain');
+    const file = path.resolve(WEB, rel);
+    if (!file.startsWith(WEB + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'Not found', 'text/plain');
     send(res, 200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
   } catch (e) { send(res, 200, { ok: false, error: String(e.message || e) }); }
 }).listen(PORT, '127.0.0.1', () => console.log(`Build viewer: http://127.0.0.1:${PORT}/build-viewer.html  (Ctrl+C to stop)`));

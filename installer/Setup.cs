@@ -1,6 +1,6 @@
 // Exilesmith's installer window, after the layout of TYPR's (github.com/ITMERowe/TYPR, MIT).
 // One source, two programs: Setup.exe carries the app as app.zip; the same code without it is Uninstall.exe.
-// Built by build.ps1 with the C# compiler that ships with Windows.
+// Built by installer\build.ps1 with the C# compiler that ships with Windows.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -166,7 +166,7 @@ public class SetupForm : Form
     static void Uninstall()
     {
         string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), exe = Path.Combine(dir, "Exilesmith.exe");
-        if (!File.Exists(exe) || !File.Exists(Path.Combine(dir, @"resources\app\main.js"))) throw new Exception("This is not an Exilesmith folder.");
+        if (!File.Exists(exe) || !File.Exists(Path.Combine(dir, @"resources\app\src\main.js"))) throw new Exception("This is not an Exilesmith folder.");
         try { File.Delete(exe); } catch { throw new Exception("Close Exilesmith, then try again."); }
         File.Delete(StartMenu()); File.Delete(Desktop());
         Registry.CurrentUser.DeleteSubKey(Key, false);
