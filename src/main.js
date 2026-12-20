@@ -26,7 +26,7 @@ function card(title, detail, yes, no) {
   d.setAttribute('aria-labelledby', 'updh');
   d.innerHTML = `<style>#upd{box-sizing:border-box;width:min(400px,calc(100vw - 32px));margin:auto;padding:22px 24px;background:var(--panel);color:var(--text);border:1px solid var(--line-hi);border-radius:var(--r);border-top:3px solid var(--accent)}
     #upd::backdrop{background:#000a}#upd h2{margin:0 0 6px;font-size:18px}#upd p{margin:0;color:var(--muted)}#upd progress{width:100%;height:6px;margin-top:14px;accent-color:var(--accent)}
-    #upd .go{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}</style>
+    #upd .go{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}#upd .go[hidden]{display:none}</style>
     <h2 id="updh"></h2><p></p><progress max="1" value="0" hidden aria-label="Downloading"></progress><div class="go"><button type="button" class="btn"></button><button type="button" class="btn primary" autofocus></button></div>`;
   d.querySelector('h2').textContent = title;
   d.querySelector('p').textContent = detail;
@@ -53,7 +53,7 @@ async function offerUpdate(win) {
   if (!self) { shell.openExternal(u.url); return page("document.getElementById('upd')?.close()"); }
   const setup = path.join(app.getPath('temp'), 'Exilesmith-Setup.exe');
   try {
-    await page("{const d=document.getElementById('upd');d.querySelector('p').textContent='Downloading. The app restarts when it is done.';d.querySelector('.go').hidden=true;d.querySelector('progress').hidden=false;d.oncancel=(e)=>e.preventDefault()}");
+    await page("{const d=document.getElementById('upd');d.querySelector('p').textContent='Downloading. The app restarts when it is done.';d.querySelector('.go').hidden=true;d.querySelector('progress').hidden=false;d.oncancel=(e)=>e.preventDefault()};0"); // ends in 0: a function handed back cannot be copied
     let shown = 0;
     await download(u.setup, setup, (p) => {
       if (win.isDestroyed() || p - shown < 0.01) return;
