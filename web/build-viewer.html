@@ -40,7 +40,7 @@ main{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr) auto;g
 .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{background:none;border:0;color:var(--muted);padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;min-height:32px}.seg button.on{background:#2a2218;color:var(--gold-dim)}.seg button:disabled{opacity:.4;cursor:default}
 .nl{list-style:none;margin:0;padding:0;font-size:13px}.nl li{padding:6px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}.nl span{color:var(--muted);font-size:12px}.nl .nt{color:#f0c050}.nl .ks{color:#ff9a4a}
 .ntip{position:fixed;z-index:100;max-width:320px;background:#0b0907;border:1px solid var(--gold-dim);border-radius:8px;padding:8px 10px;font-size:13px;pointer-events:none;color:#9a9aff}.ntip b{display:block;color:#f0c050;margin-bottom:2px}.ntip small{display:block;color:var(--muted);margin-top:4px}
-@media(max-width:1100px){main{grid-template-columns:1fr;padding:16px}#tree{display:none}}
+@media(max-width:1100px){main{grid-template-columns:1fr;padding:16px}}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:20px}
 .sub{color:var(--muted);font-size:13px;margin:-6px 0 12px}
 
@@ -1299,7 +1299,7 @@ function renderTree(d){
     <button type="button" class="btn sm" id="treereset">Reset view</button><span class="advbtns"><button type="button" class="btn sm" data-adv="">Suggest</button><button type="button" class="btn sm" data-adv="1">Respec upgrade</button><button type="button" class="btn sm" data-adv="2">Suggest anointment</button></span></div>
     <div id="adv" role="status"></div>
     <p class="sub">${got.filter(n=>!n[4]).length} passive points · ${cnt(1)} notables · ${cnt(2)} keystones · ${got.filter(n=>n[4]===ti.asc).length} ${esc(ti.asc||'ascendancy')} nodes.</p>
-    ${sets.length?`<p class="sub"><span style="color:#86703c">━━</span> common to every set &nbsp; ${shown.map(n=>`<span style="color:${TONES[n]}">━━</span> weapon set ${'I'.repeat(n+1)} only`).join(' &nbsp; ')}${all?` &nbsp; · suggestions are for set ${'I'.repeat(k+1)}`:''}</p>`:''}
+    ${sets.length&&all?`<p class="sub">Suggestions are for set ${'I'.repeat(k+1)}.</p>`:''}
     <svg id="tsvg" viewBox="${b.join(' ')}" role="img" aria-label="Allocated passive tree">${mine.length?'<circle cx="7" cy="-10" r="1300" fill="#86703c" fill-opacity=".04" stroke="#5a4d36" stroke-width="14"/>':''}<path d="${dim.join('')}" stroke="#272d37" stroke-width="10" fill="none"/><path d="${lit.join('')}" stroke="#86703c" stroke-width="14" fill="none"/>${shown.map(n=>`<path d="${own[n].join('')}" stroke="${TONES[n]}" stroke-width="22" stroke-opacity=".6" fill="none"/>`).join('')}${dots.join('')}</svg>
     <h3 class="gh">Notables &amp; keystones<span>${list.length}</span></h3>
     <ul class="nl">${list.map(n=>`<li><b class="${n[2]===2?'ks':n[2]===1?'nt':''}">${esc(n[3])}</b><span>${n[5].map(esc).join(' · ')}</span></li>`).join('')}</ul></div>`;

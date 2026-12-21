@@ -17,3 +17,4 @@ Update this file whenever a design rule or decision changes.
 - The settings sheet opens from the right, below the top bar; no close button, click outside closes.
 - No game art, textures or logos in the repo. Everything is drawn here (CSS and inline SVG).
 - Item popups can be hovered and tabbed into so their links work. Under 821px they are a sheet at the bottom, or at the top for items low on the screen.
+- The passive tree has no colour legend; a node's tooltip names its weapon set.
