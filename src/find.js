@@ -5,6 +5,7 @@
 const { listingToItem } = require('../upgrade-checker/src/core/listing.js');
 const { buildStatIndex } = require('../upgrade-checker/src/core/trade/stats.js');
 const verdict = require('../upgrade-checker/src/core/pobverdict.js');
+const stone = require('./stonefist.js');
 const API = 'https://www.pathofexile.com/api/trade2', LEAGUE = 'Conquerors of Wraeclast';
 
 let last = 0, statIndex = null;
@@ -122,10 +123,31 @@ async function prepare(engine, xml, slot) {
   statIndex = statIndex || buildStatIndex(await call('/data/stats'));
   const names = new Map(statIndex.all.map((e) => [e.id, e.text]));
   const isShort = (m) => +short.some((e) => names.get(m.id) === `#% to ${e} Resistance`);
-  const key = (pq.modWeights || []).filter((m) => m.id.startsWith('explicit.') && m.weight > 0 && names.has(m.id) && rolls(slot, names.get(m.id)) && !/ and .*(Resistances|Strength|Dexterity|Intelligence)/.test(names.get(m.id))).sort((a, b) => b.mean - a.mean)
+  const key = slot === 'Gloves' && stone.has(xml) ? await stoneKey(engine, xml) : (pq.modWeights || []).filter((m) => m.id.startsWith('explicit.') && m.weight > 0 && names.has(m.id) && rolls(slot, names.get(m.id)) && !/ and .*(Resistances|Strength|Dexterity|Intelligence)/.test(names.get(m.id))).sort((a, b) => b.mean - a.mean)
     .sort((a, b) => isShort(b) - isShort(a)).slice(0, 10)
     .map((m) => ({ id: m.id, text: names.get(m.id), min: Math.max(1, Math.floor(0.5 * m.mean / m.weight)) }));
   return (cache = { xml, slot, st, all, key });
+}
+
+// With Way of the Stonefist a listing's modifiers are not what you get, so Path of Building's picks would ask for the
+// wrong ones. Each modifier the site can search for is tried as what it turns into, and the best ones are asked for.
+async function stoneKey(engine, xml) {
+  const worn = slotText(xml, 'Gloves').replace(/^<Item[^\n]*\n/, '').trim() || stone.convertItem('Rarity: RARE\nNew Item\nDesert Cap\nImplicits: 0');
+  const families = new Map();
+  for (const m of stone.DATA.mods) if (m[0].length === 1) (families.get(stone.shape(m[0][0])) || families.set(stone.shape(m[0][0]), []).get(stone.shape(m[0][0]))).push(m);
+  const tried = [];
+  for (const [shape, rows] of families) {
+    const id = statIndex.all.find((e) => e.id.startsWith('explicit.') && norm(e.text) === norm(shape))?.id;
+    if (!id) continue;
+    const [from, to] = rows[Math.floor(rows.length / 2)]; // a middling tier: what listings usually have
+    const lows = (stone.at(from[0], 0).match(/\d+(\.\d+)?/g) || [1]).map(Number);
+    tried.push({ id, text: from[0], min: Math.max(1, Math.floor(lows.reduce((a, b) => a + b) / lows.length)), add: to.map((l) => stone.at(l, 0.5)) });
+  }
+  const out = await engine.evalItems(tried.map((t) => ({ slot: 'Gloves', text: [worn, ...t.add].join('\n') })));
+  const now = await engine.evalItems([{ slot: 'Gloves', text: worn }]);
+  const gain = (o) => (o && o.ok ? judge(o.before, o.after, {}).score : -Infinity);
+  const base = gain(now[0]);
+  return tried.map((t, i) => ({ ...t, gain: gain(out[i]) - base })).filter((t) => t.gain > 0).sort((a, b) => b.gain - a.gain).slice(0, 10).map(({ id, text, min }) => ({ id, text, min }));
 }
 
 // Anointments are re-applied to whatever amulet you buy, so amulets are compared bare: yours loses its own too.
@@ -233,7 +255,9 @@ async function find(engine, xml, slot, want = {}) {
   const bands = [r];
   // quick (the sweep over every item) takes a sample; a single item's search reads every match
   const full = !want.quick;
-  const keep = auto && keeps(xml, slot, st, want.own);
+  const fists = slot === 'Gloves' && stone.has(xml);
+  // what your gloves give now is not what a listing shows once it is converted, so no "keeps" search for Stonefists
+  const keep = auto && !fists && keeps(xml, slot, st, want.own);
   const price = extra.filters.trade_filters?.filters?.price;
   if (price && r.total > 100 && !(full && !keep)) for (const part of [1 / 3, 2 / 3]) {
     const filters = JSON.parse(JSON.stringify(extra.filters));
@@ -250,7 +274,6 @@ async function find(engine, xml, slot, want = {}) {
       for (let i = 0; i < ids.length; i += 10) raw.push(...(await listings(s, ids.slice(i, i + 10))));
     }
   };
-  if (keep || !full) await sample();
   // The cheapest matches rarely beat a good item, so also ask for ones that keep what it gives
   const must = keep ? keep.stats.map(([text, min]) => ({ id: statIndex.all.find((e) => e.text === text && e.id.startsWith('explicit.'))?.id, value: { min } })).filter((f) => f.id) : [];
   const all2 = [...main, ...must];
@@ -264,6 +287,7 @@ async function find(engine, xml, slot, want = {}) {
     return { status: { option: 'securable' }, filters, stats: all2.length ? [{ type: 'and', filters: all2 }] : [] };
   };
   try {
+    if (keep || !full) await sample();
     if (full) {
       const sampled = raw.length;
       matched = await everyMatch(keep ? better(keep.floors[keep.floors.length - 1]) : { status: { option: 'securable' }, filters: extra.filters, stats }, seen, raw);
@@ -287,15 +311,15 @@ async function find(engine, xml, slot, want = {}) {
   if (slot === 'Amulet') for (const x of items) x.item.listingText = unanoint(x.item.listingText);
   // only the slot asked about: a ring for one finger says nothing about replacing the other
   const slots = [slot];
-  const out = items.length ? await engine.evalItems(items.flatMap((x) => slots.map((s) => ({ slot: s, text: x.item.listingText })))) : [];
+  const out = items.length ? await engine.evalItems(items.flatMap((x) => slots.map((s) => ({ slot: s, text: fists ? stone.convertItem(x.item.listingText) : x.item.listingText })))) : [];
   const ci = verdict.hasCI(st);
   const results = items.map((it, i) => {
     const judged = out.slice(i * slots.length, (i + 1) * slots.length).map((o, j) => o && o.ok ? { slot: slots[j], ...judge(o.before, o.after, { ignoreChaos: ci }) } : null).filter(Boolean);
     const best = verdict.best(judged);
-    return best ? { ...tradeoff(best), price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText } : null;
+    return best ? { ...tradeoff(best), price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText, ...(fists && { fists: stone.convertItem(it.item.listingText) }) } : null;
   })
     .filter(Boolean)
     .sort((a, b) => a.breaks.length - b.breaks.length || b.score - a.score);
   return { ok: true, auto, url, total: Math.max(matched, raw.length), stopped, read: results.length, fetched: items.length, results }; // all of them: the page shows the upgrades, so none may be cut before that
 }
-module.exports = { find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId };
+module.exports = { find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent };

@@ -8,6 +8,8 @@ Exilesmith is a fan project. It is not affiliated with or endorsed by Grinding G
 
 - Shows your gear, skills and passive tree.
 - Searches the official trade site for gear upgrades (signed out, no login cookie).
+- With Way of the Stonefist, converts gloves into the Fists of Stone they become (table from poe2db) and searches and compares on that.
+- Two themes: dark and light.
 - Suggests better support gems, leaving out retired gems and ones that add a cooldown or condition.
 - Suggests the next major passive, and respec swaps that show what you gain and lose.
 - Checks a single item you paste.
@@ -30,7 +32,7 @@ Run `setup.ps1` again after updating Path of Building.
 
 ## Desktop app
 
-`npm install`, then `npm start` to run it, or `npm run dist` to build the installer into `dist/`. That gives `Exilesmith-Setup.exe` and `Exilesmith-Portable.zip` (unzip and run `Exilesmith.exe`). Both need Path of Building (PoE2) on the machine; its files are copied at installation or first start.
+`npm install`, then `npm start` to run it, or `npm run dist` to build the installer into `dist/`. That gives `Exilesmith-Setup.exe` and `Exilesmith-Portable.zip` (unzip and run `Exilesmith.exe`). Both carry their own copy of the Path of Building files they use. If Path of Building (PoE2) is installed and is the same version or newer, its files are used instead.
 
 ## Layout
 

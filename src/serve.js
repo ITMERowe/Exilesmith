@@ -1,6 +1,5 @@
 // Local server for the build viewer. Serves web/ and answers:
 //   POST /api/calc   {xml}        -> Path of Building's numbers for every skill (engine/server.lua)
-//   POST /api/query  {xml, slot}  -> PoB's own weighted trade search for a slot (the upgrade finder, from upgrade-checker/)
 // Run: node src/serve.js   then open http://127.0.0.1:8765/build-viewer.html   (127.0.0.1 only)
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
@@ -19,15 +18,20 @@ const SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots
 const ITEM_SLOTS = [[/^Helmets?$/i, ['Helmet']], [/^Body Armours?$/i, ['Body Armour']], [/^Gloves$/i, ['Gloves']], [/^Boots$/i, ['Boots']], [/^Belts?$/i, ['Belt']], [/^Amulets?$/i, ['Amulet']],
   [/^Rings?$/i, ['Ring 1', 'Ring 2']], [/^(Shields?|Foci|Focus|Quivers?|Bucklers?)$/i, ['Weapon 2']], [/(Wands?|Sceptres?|Daggers?|Claws?|One Hand|Spears?|Flails?)/i, ['Weapon 1', 'Weapon 2']], [/(Bows?|Staves|Staff|Two Hand|Crossbows?|Talismans?)/i, ['Weapon 1']]];
 
+// Way of the Stonefist rewrites the gloves before Path of Building sees the build
+const stone = require('./stonefist.js'), worn = (xml) => stone.convertBuild(xml);
+
 // calc engine: one persistent PoB process speaking JSON lines (engine/server.lua)
 let calc = null, calcBuf = '', calcWait = null, calcErr = '', chain = Promise.resolve();
 const settle = (r) => { const w = calcWait; calcWait = null; if (w) w(r); };
 function calcProc() {
   if (calc && calc.exitCode === null && !calc.killed) return calc;
   calcBuf = calcErr = '';
-  const p = calc = spawn(path.join(ENGINE, 'host', 'pobhost.exe'), [path.join(ENGINE, 'server.lua')], {
-    cwd: path.join(ENGINE, 'pob'), windowsHide: true,
-    env: { ...process.env, ENGINE_DIR: ENGINE.replace(/\\/g, '/'), HOST_DIR: path.join(ENGINE, 'host') },
+  // paths relative to the working directory: Lua opens files with ANSI paths, which breaks on Windows user names outside the system code page
+  const cwd = path.join(ENGINE, 'pob'), rel = (...p) => path.relative(cwd, path.join(ENGINE, ...p));
+  const p = calc = spawn(path.join(ENGINE, 'host', 'pobhost.exe'), [rel('server.lua')], {
+    cwd, windowsHide: true,
+    env: { ...process.env, ENGINE_DIR: rel().replace(/\\/g, '/'), HOST_DIR: rel('host') },
   });
   calc.stderr.on('data', (c) => { calcErr = (calcErr + c).slice(-300); });
   calc.stdout.setEncoding('utf8');
@@ -54,11 +58,15 @@ function inSet(xml, s) {
 }
 
 // one request to the engine at a time; one that takes three minutes is stuck, so the engine is restarted
-const ask = (req) => (chain = chain.then(() => new Promise((res) => {
-  const p = calcProc(), timer = setTimeout(() => p.kill(), 180000);
-  calcWait = (r) => { clearTimeout(timer); res(r); };
-  p.stdin.write(JSON.stringify(req) + '\n');
-})));
+const ask = (req) => {
+  const r = chain.then(() => new Promise((res) => {
+    const p = calcProc(), timer = setTimeout(() => p.kill(), 180000);
+    calcWait = (r) => { clearTimeout(timer); res(r); };
+    p.stdin.write(JSON.stringify(req) + '\n');
+  }));
+  chain = r.catch(() => {});
+  return r;
+};
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.css': 'text/css' };
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
@@ -70,30 +78,26 @@ const ours = (req) => [`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.he
 module.exports = http.createServer(async (req, res) => {
   try {
     if (!ours(req)) return send(res, 403, 'Forbidden', 'text/plain');
-    if (req.method === 'POST' && req.url === '/api/calc') return send(res, 200, await ask({ cmd: 'load', xml: JSON.parse(await readBody(req)).xml }));
+    if (req.method === 'POST' && req.url === '/api/calc') return send(res, 200, await ask({ cmd: 'load', xml: worn(JSON.parse(await readBody(req)).xml) }));
     if (req.method === 'POST' && req.url === '/api/gems') {
       const { xml, group } = JSON.parse(await readBody(req));
-      return send(res, 200, await ask({ cmd: 'gems', xml, group: Number(group) }));
+      return send(res, 200, await ask({ cmd: 'gems', xml: worn(xml), group: Number(group) }));
     }
     if (req.method === 'POST' && req.url === '/api/tree') {
       const { xml, respec, set } = JSON.parse(await readBody(req));
-      return send(res, 200, await ask({ cmd: 'tree', xml, respec: !!respec, set: Number(set) }));
+      return send(res, 200, await ask({ cmd: 'tree', xml: worn(xml), respec: !!respec, set: Number(set) }));
     }
     if (req.method === 'POST' && req.url === '/api/why') {
       const { xml, add, set } = JSON.parse(await readBody(req));
-      return send(res, 200, await ask({ cmd: 'why', xml, add: [].concat(add).map(Number), set: Number(set) || undefined }));
-    }
-    if (req.method === 'POST' && req.url === '/api/query') {
-      const { xml, slot } = JSON.parse(await readBody(req));
-      if (!SLOTS.includes(slot)) return send(res, 200, { ok: false, error: 'No search for that slot.' });
-      const q = await inTurn(async () => { await finder.loadBuild(xml); return finder.makeQuery({ slot, weights: [{ stat: 'TotalDPS', weightMult: 0.6 }, { stat: 'TotalEHP', weightMult: 0.4 }] }); });
-      return send(res, 200, { ok: true, query: typeof q.query === 'string' ? JSON.parse(q.query) : q.query });
+      return send(res, 200, await ask({ cmd: 'why', xml: worn(xml), add: [].concat(add).map(Number), set: Number(set) || undefined }));
     }
     if (req.method === 'POST' && req.url === '/api/verdict') {
       let { xml, item } = JSON.parse(await readBody(req));
       const cls = (String(item).match(/^Item Class:\s*(.+)$/im) || [])[1] || '';
       const slots = ITEM_SLOTS.find(([re]) => re.test(cls));
       if (!slots) return send(res, 200, { ok: false, error: cls ? `Can't compare "${cls}" yet.` : 'Paste the item as copied in game (Ctrl+C over it), including the Item Class line.' });
+      xml = worn(xml);
+      if (slots[1][0] === 'Gloves' && stone.has(xml)) item = stone.convertItem(String(item));
       // anointments move to whatever amulet you buy, so both are compared without
       const amulet = slots[1][0] === 'Amulet';
       if (amulet) { xml = bare(xml); item = unanoint(String(item)); }
@@ -118,18 +122,18 @@ module.exports = http.createServer(async (req, res) => {
       const m = String(slot).match(/^(Weapon [12])( Swap| Set 3)$/);
       if (!SLOTS.includes(m ? m[1] : slot)) return send(res, 200, { ok: false, error: 'No search for that slot.' });
       // a weapon is judged in its own set, with that set's skill and passives
-      let build = xml;
+      let build = worn(xml);
       if (/^Weapon/.test(slot)) {
-        const s = await ask({ cmd: 'pick', xml, set: m ? (m[2] === ' Swap' ? 2 : 3) : 1 });
+        const s = await ask({ cmd: 'pick', xml: build, set: m ? (m[2] === ' Swap' ? 2 : 3) : 1 });
         if (!s.ok) return send(res, 200, s);
-        build = inSet(xml, s);
+        build = inSet(build, s);
       }
       return send(res, 200, await inTurn(() => find(finder, build, slot, filters || {})));
     }
     // every notable tried as the amulet's anointment, against the one it has now
     if (req.method === 'POST' && req.url === '/api/anoint') {
       const { xml, set } = JSON.parse(await readBody(req));
-      const r = await ask({ cmd: 'anoint', xml: bare(xml), set: Number(set) || undefined });
+      const r = await ask({ cmd: 'anoint', xml: bare(worn(xml)), set: Number(set) || undefined });
       if (!r.ok) return send(res, 200, r);
       return send(res, 200, { ...rank(r, anointNames(xml)), noAmulet: !amuletId(xml) });
     }

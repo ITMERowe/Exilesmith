@@ -91,7 +91,7 @@ public class SetupForm : Form
         card.Visible = !uninstalling; secondary.Text = "Cancel"; primary.Text = uninstalling ? "Uninstall" : "Install";
         heading.Text = uninstalling ? "Uninstall Exilesmith" : "Install Exilesmith";
         message.Text = uninstalling ? "Removes the app and its shortcuts. Path of Building is not touched."
-            : "Path of Exile 2 build viewer and upgrade finder. Needs Path of Building (PoE2). No admin rights needed.";
+            : "Path of Exile 2 build viewer and upgrade finder. No admin rights needed.";
         if (updating != null && !uninstalling)
         {
             folder.Text = updating; shortcut.Checked = File.Exists(Desktop()); // keep the user's choice
@@ -123,7 +123,7 @@ public class SetupForm : Form
         secondary.Text = "Close"; primary.Text = uninstalling ? "Done" : "Launch";
         heading.Text = uninstalling ? "Exilesmith is removed" : "Exilesmith is installed";
         message.Text = uninstalling ? "" : ready ? "Find it in the Start menu."
-            : "Path of Building (PoE2) was not found. Install it, then open Exilesmith and it finishes setting up.";
+            : "Setup could not finish here. Open Exilesmith and it tries again.";
     }
 
     // the app that started us is still closing; its programs stay locked until it has
@@ -148,7 +148,7 @@ public class SetupForm : Form
         var l = shell.CreateShortcut(path); l.TargetPath = exe; l.WorkingDirectory = Path.GetDirectoryName(exe); l.Save();
     }
 
-    // false: installed, but Path of Building's files could not be copied yet
+    // false: installed, but the setup step has not finished
     static bool Ours(string dir) { return File.Exists(Path.Combine(dir, "Exilesmith.exe")) || File.Exists(Path.Combine(dir, @"resources\app\src\main.js")); }
 
     // a new install always gets a folder of its own: what the user typed may collect other things later
@@ -207,9 +207,10 @@ public class SetupForm : Form
     static void Uninstall(bool clean)
     {
         string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), exe = Path.Combine(dir, "Exilesmith.exe");
-        if (!File.Exists(exe) || !File.Exists(Path.Combine(dir, @"resources\app\src\main.js"))) throw new Exception("This is not an Exilesmith folder.");
-        try { File.Delete(exe); } catch { throw new Exception("Close Exilesmith, then try again."); }
         string list = Path.Combine(dir, "installed.txt");
+        // not the exe: a try that stopped at a locked folder has already deleted it
+        if (!File.Exists(list) && !File.Exists(Path.Combine(dir, @"resources\app\src\main.js"))) throw new Exception("This is not an Exilesmith folder.");
+        try { File.Delete(exe); } catch { throw new Exception("Close Exilesmith, then try again."); }
         foreach (var name in File.Exists(list) ? File.ReadAllLines(list) : new[] { "resources", "locales" })
         {
             string item = Path.GetFullPath(Path.Combine(dir, name));

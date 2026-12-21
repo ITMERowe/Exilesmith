@@ -19,7 +19,7 @@ Remove-Item "$app\resources\default_app.asar"
 Add-Type -Path installer\SetIcon.cs
 [SetIcon]::Apply("$root\$app\Exilesmith.exe", "$root\web\icon.ico")
 
-# our files only: nothing of Path of Building, no builds, no local drafts
+# our files, and the parts of Path of Building that setup.ps1 copies: no builds, no local drafts
 $res = "$app\resources\app"
 New-Item -ItemType Directory -Force "$res\engine\host", "$res\upgrade-checker" | Out-Null
 Copy-Item src, web $res -Recurse
@@ -28,6 +28,16 @@ Copy-Item engine\*.lua $res\engine
 Copy-Item engine\host\pobhost.exe, engine\host\pobhost.cs $res\engine\host
 # only what the app loads from it, not its docs, tests or tooling
 foreach ($p in 'src', 'pob', 'LICENSE', 'package.json') { Copy-Item "upgrade-checker\$p" "$res\upgrade-checker" -Recurse }
+
+# so nobody has to install Path of Building; same list of parts as setup.ps1
+$pob = "$res\pob-bundle"
+New-Item -ItemType Directory -Force $pob | Out-Null
+foreach ($p in 'Classes','Data','Modules','TreeData','lua','GameVersions.lua','Launch.lua','LaunchServer.lua','UpdateApply.lua','UpdateCheck.lua','manifest.xml','changelog.txt','help.txt','LICENSE.md') {
+  if (Test-Path "engine\pob\$p") { Copy-Item "engine\pob\$p" $pob -Recurse }
+}
+foreach ($d in 'lua51.dll', 'lua-utf8.dll', 'vcruntime140.dll', 'msvcr100.dll') { Copy-Item "engine\host\$d" $pob }
+Copy-Item installer\lua-utf8-LICENSE.txt $pob
+if (-not (Test-Path "$pob\manifest.xml") -or -not (Test-Path "$pob\LICENSE.md")) { throw 'Path of Building files are missing. Run setup.ps1 again.' }
 
 & $csc /nologo /target:winexe /win32icon:web\icon.ico /platform:x64 /out:$app\Uninstall.exe $refs installer\Setup.cs
 if ($LASTEXITCODE) { throw 'Could not build the uninstaller.' }

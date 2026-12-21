@@ -12,6 +12,7 @@ function dofile(p)
   return rawDofile(p)
 end
 dofile("HeadlessWrapper.lua")
+if not build then error(__mainObject__.promptMsg) end
 local json = require "dkjson"
 
 local function nums(t)

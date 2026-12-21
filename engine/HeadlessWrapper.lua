@@ -44,8 +44,7 @@ runCallback("OnFrame") -- Need at least one frame for everything to initialise
 
 if __mainObject__.promptMsg then
 	-- Something went wrong during startup
-	print(__mainObject__.promptMsg)
-	io.read("*l")
+	-- reading stdin here would swallow the caller's first request; stop and let the caller report promptMsg
 	return
 end
 

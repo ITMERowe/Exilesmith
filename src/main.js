@@ -6,13 +6,19 @@ const { findUpdate, download } = require('./update.js');
 const ROOT = path.join(__dirname, '..');
 const PORT = 8766; // fixed, so the saved build survives restarts; not the web version's 8765
 
-const missing = () => ['engine/host/pobhost.exe', 'engine/host/lua51.dll', 'engine/pob/Launch.lua', 'upgrade-checker/src/pobengine.js', 'upgrade-checker/vendor/pob/src/Launch.lua']
+const missing = () => ['engine/host/pobhost.exe', 'engine/host/lua51.dll', 'engine/host/vcruntime140.dll', 'engine/pob/Launch.lua', 'upgrade-checker/src/pobengine.js', 'upgrade-checker/vendor/pob/src/Launch.lua']
   .filter((f) => !fs.existsSync(path.join(ROOT, f)));
+// Path of Building was updated since its files were copied, or this app brought a newer copy
+const pobVersion = (dir) => { try { return fs.readFileSync(path.join(dir, 'manifest.xml'), 'utf8').match(/<Version [^>]*number="([\d.]+)"/)[1]; } catch { return '0'; } };
+const stale = () => [path.join(app.getPath('appData'), 'Path of Building Community (PoE2)'), path.join(ROOT, 'pob-bundle')]
+  .some((d) => pobVersion(d).localeCompare(pobVersion(path.join(ROOT, 'engine', 'pob')), undefined, { numeric: true }) > 0);
 // the app's header is the title bar: it drags the window and leaves room for the window buttons
 const BAR = `html body header.top .tabs{align-self:center;margin:0;padding:0}html body header.top .tabs button{display:inline-flex;align-items:center;margin:0;padding-top:0;padding-bottom:0}
 html body header.top :is(button,label.btn,input[type=text]){height:32px!important}
 header.top{-webkit-app-region:drag;box-sizing:border-box;min-height:45px;padding-top:4px!important;padding-bottom:4px!important;padding-right:calc(100vw - env(titlebar-area-width, 100vw) + 12px)!important}
 header.top :is(button,input,label,a,select){-webkit-app-region:no-drag!important}`;
+// title bar colours per theme (the header's background and text in web/build-viewer.html)
+const BARS = { dark: ['#191918', '#e7e5e0'], light: ['#fbf9f5', '#23201a'] };
 const fail = (text) => { dialog.showErrorBox('Exilesmith', text); app.quit(); };
 
 // portable copy: keep the saved build beside the program
@@ -71,9 +77,9 @@ async function offerUpdate(win) {
 }
 
 function open() {
-  // first run of a portable copy, or Path of Building was installed after the app
-  if (missing().length) try { execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'setup.ps1')], { windowsHide: true }); } catch (_) {}
-  if (missing().length) return fail('Setup is not complete. Install Path of Building (PoE2), then start Exilesmith again.\n\nMissing: ' + missing().join(', '));
+  // first run of a portable copy, or there are newer Path of Building files to take
+  if (missing().length || stale()) try { execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'setup.ps1')], { windowsHide: true }); } catch (_) {}
+  if (missing().length) return fail('Setup did not finish. Install Exilesmith again.\n\nMissing: ' + missing().join(', '));
   process.env.PORT = PORT;
   const server = require('./serve.js');
   server.on('error', (e) => fail(`Could not start: ${e.message}`));
@@ -87,7 +93,7 @@ function open() {
     // the Settings page asks for the update card by "opening" this address
     let offering = false;
     const offer = () => { if (!offering) { offering = true; offerUpdate(win).finally(() => { offering = false; }); } };
-    win.webContents.setWindowOpenHandler(({ url }) => { if (url === 'exilesmith:update') offer(); else outside(url); return { action: 'deny' }; });
+    win.webContents.setWindowOpenHandler(({ url }) => { const bar = BARS[url.replace('exilesmith:theme/', '')]; if (bar) win.setTitleBarOverlay({ color: bar[0], symbolColor: bar[1], height: 44 }); else if (url === 'exilesmith:update') offer(); else outside(url); return { action: 'deny' }; });
     win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(home)) { e.preventDefault(); outside(url); } });
     win.loadURL(home + 'build-viewer.html').then(offer);
   });

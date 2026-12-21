@@ -18,7 +18,7 @@ Related notes: [upgrade-checker-how-it-works.md](upgrade-checker-how-it-works.md
 
 - A unique belt on the owner's character keeps Execute III always active.
 - A coin gives 50% increased damage to ancestrally boosted attacks.
-- Martial Artist's Way of the Stonefist (ascendancy node) changes the equipped gloves' stats. PoB does not calculate this, so glove and support results need a warning. Hollow Palm is a similar special case.
+- Martial Artist's Way of the Stonefist (ascendancy node) changes the equipped gloves' stats. PoB does not calculate this, so the app converts the gloves first (`src/stonefist.js`, table from poe2db in `web/stonefist.js`). A converted roll is placed at the same point of its new range; that is our assumption, not a documented rule. Support gems are not checked for it. Hollow Palm is a similar special case.
 
 ## Mana
 
