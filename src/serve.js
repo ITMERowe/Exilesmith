@@ -133,7 +133,11 @@ module.exports = http.createServer(async (req, res) => {
       if (!r.ok) return send(res, 200, r);
       return send(res, 200, { ...rank(r, anointNames(xml)), noAmulet: !amuletId(xml) });
     }
-    if (req.url === '/api/ping') return send(res, 200, { ok: true });
+    if (req.url === '/api/update') {
+      const pkg = require('../package.json'), u = await require('./update.js').findUpdate(pkg.version, pkg.hotfix);
+      return send(res, 200, { ok: u !== undefined, update: u ? { version: u.version, url: u.url } : null });
+    }
+    if (req.url === '/api/ping') return send(res, 200, { ok: true, version: require('../package.json').version });
     // static files, kept inside web/
     const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'build-viewer.html';
     const file = path.resolve(WEB, rel);

@@ -37,15 +37,15 @@ function isUpdate(release, current, hotfix = 0) {
   return !newer(current, release.tag_name) && n > hotfix ? `${current} hotfix ${n}` : null;
 }
 
-// { version, url } when there is one; null when up to date, offline or GitHub says no
+// { version, url } when there is one; null when up to date; undefined when offline or GitHub says no
 async function findUpdate(current, hotfix) {
   try {
     const r = await fetch(LATEST, { headers: { 'User-Agent': 'Exilesmith', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
-    if (!r.ok) return null;
+    if (!r.ok) return undefined;
     const j = await r.json();
     const version = isUpdate(j, current, hotfix);
     return version && /^https:\/\/github\.com\//.test(j.html_url) ? { version, url: j.html_url, setup: installer(j) } : null;
-  } catch (_) { return null; }
+  } catch (_) { return undefined; }
 }
 
 module.exports = { findUpdate, newer, download };

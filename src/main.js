@@ -84,9 +84,12 @@ function open() {
     const home = `http://127.0.0.1:${PORT}/`;
     // trade and wiki links belong in the real browser
     const outside = (url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); };
-    win.webContents.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; });
+    // the Settings page asks for the update card by "opening" this address
+    let offering = false;
+    const offer = () => { if (!offering) { offering = true; offerUpdate(win).finally(() => { offering = false; }); } };
+    win.webContents.setWindowOpenHandler(({ url }) => { if (url === 'exilesmith:update') offer(); else outside(url); return { action: 'deny' }; });
     win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(home)) { e.preventDefault(); outside(url); } });
-    win.loadURL(home + 'build-viewer.html').then(() => offerUpdate(win));
+    win.loadURL(home + 'build-viewer.html').then(offer);
   });
 }
 

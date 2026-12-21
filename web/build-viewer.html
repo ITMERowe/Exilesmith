@@ -331,7 +331,7 @@ body[data-view=build] .hero{display:none}
 .pane>*{overflow:auto;min-height:0;padding:2px}
 .pane .flt{grid-template-columns:1fr 1fr;align-content:start;margin:0}
 .pane .flt>.btn{grid-column:1/-1;justify-content:center;order:-1}
-.res:empty::before{content:"Press Search to compare listings with what you wear.";color:var(--muted);font-size:14px}
+.res:empty::before{content:"Press Filters to search for upgrades.";color:var(--muted);font-size:14px}
 .res>.sub{margin-top:0}
 .hint{color:var(--muted);margin:0}
 .flt label,.hit small,.st1 span,.hit details summary,.score,.calc thead td,.mods h5,.smod em{color:var(--muted)}
@@ -413,35 +413,10 @@ html body .top label.btn{height:36px;min-height:0;display:inline-flex;align-item
 html body .v-skills .gh{font-size:17px;margin:0 0 12px}
 /* wide enough: results on the left, two cards across; filters in their own column on the right */
 .bench{container-type:inline-size}
-@container (min-width:640px){
-  .bench .pane{display:grid;grid-template-columns:290px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px;overflow:hidden}
-  .bench .pane[hidden]{display:none}
-  .bench .pane>*{overflow:auto;min-height:0}
-  .bench .pane .res{grid-column:2;grid-row:1;align-content:start;grid-template-columns:repeat(auto-fill,minmax(max(230px,40%),1fr))}
-  .bench .pane .flt{grid-column:1;grid-row:1;margin:0;align-self:stretch;padding:0 12px 0 2px;border-right:1px solid var(--line)}
-  .bench .pane .go{grid-template-columns:1fr 1fr}.bench .pane .go .btn{grid-column:1/-1}
-  .bench .res:empty::before{content:"Press Search to compare listings with what you wear.";color:var(--muted);font-size:14px}
-}
-/* filter sidebar */
-@container (min-width:640px){
-  .bench .pane .go{position:sticky;top:0;z-index:2;background:var(--panel);padding:2px 0 12px;margin:0;border-bottom:1px solid var(--line)}
-  .bench .pane .flt details{border-bottom:1px solid var(--line);padding:4px 0}
-  .bench .pane .flt details.mods{border-bottom:0;border-top:0}
-  .bench .pane .flt .grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 8px;padding:4px 0 8px}
-  .bench .pane .flt .grid>label{grid-column:span 2}
-  .bench .pane .flt .grid>label:has([name=str],[name=dex],[name=int]){grid-column:span 2}
-  .bench .res:empty{align-content:center;justify-content:center;text-align:center;padding:24px}
-}
 .flt input[type=checkbox],.flt input[type=range]{accent-color:var(--gold);cursor:pointer}
 .flt details.mods h5{margin:16px 0 4px}
 .flt .smod{grid-template-columns:auto minmax(0,1fr) 64px;padding:2px 4px;margin:0 -4px;border-radius:6px}
 .flt .smod:hover{background:var(--panel-2)}
-/* filters in their own box, clear of the results */
-@container (min-width:640px){
-  .bench .pane{gap:24px}
-  .bench .pane .flt{background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:0 12px 12px}
-  .bench .pane .go{background:var(--panel-2);padding:12px 0}
-}
 /* thin scrollbars, no track, everywhere */
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
@@ -485,9 +460,6 @@ html body .eq:not(.game) .inv>.slot>button.bestup::before{content:"";flex:none;w
 html body #msg:is(#msg,#_){position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:300;width:max-content;max-width:min(640px,90vw);margin:0;padding:10px 16px;background:var(--panel-2);border:1px solid var(--line-hi);border-radius:10px;box-shadow:0 8px 24px #000a;font-size:13px;pointer-events:none}
 html body #msg.err:is(#msg,#_){border-color:#ff8a7a80}
 html body #msg:empty:is(#msg,#_){display:none}
-/* each card starts right under the one above it: 1px grid rows, span set by script; reading order stays left to right */
-.bench .pane .res{grid-auto-rows:1px;row-gap:0;align-content:start}
-.bench .pane .res>*{margin-bottom:12px}
 .res .hit .pay{white-space:normal;text-align:right}.res .hit .pay>b{white-space:nowrap}
 .res .hit .pay .tag{max-width:130px;border-radius:8px}
 /* warnings are pills, close under the gains and losses */
@@ -627,6 +599,76 @@ html body .btn.primary:hover{background:#b93135;border-color:#b93135;color:#fff}
 html body .tabs button[aria-selected=true]{box-shadow:inset 0 -2px 0 var(--accent)}
 html body .seg button.on{box-shadow:inset 0 -2px 0 var(--accent)}
 ::selection{background:var(--accent);color:#fff}
+/* filters in a popup; cards as many columns as fit, best upgrade top left */
+html body .bench .pane:not([hidden]):not(.all){display:flex;flex-direction:column;gap:12px;overflow:hidden;min-height:0;margin-right:0}
+/* the Search button shares the title's row, far right */
+/* the pane starts 48px under the top of the title, which is where the button goes */
+html body .bench .pane:not(.all):is(.pane,#_){position:relative;overflow:visible}
+html body .bench .pane .bar{position:absolute;z-index:30;top:-48px;right:0;overflow:visible;padding:0}
+#sheettitle{min-height:36px;display:flex;align-items:center}
+html body .bench .pane .res:is(.res,#_){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));grid-auto-rows:auto;gap:12px;align-content:start;flex:1;min-height:0;overflow:auto;padding:0 8px 2px 0}
+html body .bench .pane .res>:is(.sub,.warnline){grid-column:1/-1;margin:0;order:0}
+html body .bench .pane .res:empty::before{content:"Press Filters to search for upgrades.";color:var(--muted);font-size:14px}
+html body .res .hit:is(.hit,#_){grid-template-columns:72px minmax(0,1fr);grid-template-rows:auto auto auto auto;margin:0}
+html body .res .hit .art:is(.art,#_){grid-row:1;width:72px;height:96px}
+html body .res .hit .hh2{grid-column:2;grid-row:1}
+html body .res .hit .gl:is(.gl,#_){grid-column:1/-1;grid-row:2;margin:10px 0 6px}
+.fbox{position:absolute;inset:calc(100% + 8px) 0 auto auto;width:min(400px,calc(100vw - 32px));max-height:70vh;overflow:auto;margin:0;padding:16px;background:var(--panel);color:var(--text);border:1px solid var(--line-hi);border-radius:var(--r);text-align:left;z-index:30}
+.fhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}.fhead h3{margin:0;font-size:16px}
+.fbox .fhead .btn{min-width:0;min-height:0;width:28px;height:28px;padding:0;justify-content:center;border:0;background:none;font-size:20px;color:var(--muted)}
+html body .fbox .flt:is(.flt,#_){display:flex;flex-direction:column;align-items:stretch;gap:12px;margin:0}
+html body .fbox .flt .go:is(.go,#_){display:grid;grid-template-columns:2fr 1fr;gap:8px;margin:0}
+html body .fbox .flt .grid.key:is(.key,#_){grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;border:0}
+html body .fbox .flt details.mods{border:0;padding:0}
+.fbox .note{margin:0;font-size:12px;color:var(--muted)}
+html body .fbox .flt .find:is(.find,#_){order:0;flex:none;height:40px;justify-content:center}
+/* one size for controls, and corners that step up with the size of the box: 8 control, 10 card, 12 panel */
+:root{--h:36px;--rc:8px;--rk:10px;--r:12px}
+html body :is(.btn,a.one,#upall,.sw button,.seg button,.tabs button,.homecard .btn,.homecard input[type=text],.import input,.flt input:not([type=checkbox]):not([type=range]),.flt select,.smod input[type=number]):is(:not(#_),#_){box-sizing:border-box;height:var(--h);min-height:var(--h);border-radius:var(--rc)}
+html body :is(.btn,a.one,.tabs button):is(:not(#_),#_){display:inline-flex;align-items:center;justify-content:center;padding-top:0;padding-bottom:0}
+html body .seg:is(.seg,#_){box-sizing:border-box;height:var(--h);border-radius:var(--rc)}
+html body .seg button:is(button,#_){height:calc(var(--h) - 2px);min-height:0;border-radius:calc(var(--rc) - 1px)}
+html body .sw button:is(button,#_){width:var(--h)}
+html body .fbox .fhead .btn:is(.btn,#_){width:var(--h);padding:0}
+html body .slot:is(.slot,#_),html body .brk li{border-radius:var(--rc)}
+html body .slot>button.bestup:is(button,#_){border-radius:calc(var(--rc) - 2px)}
+html body .brk li{border-radius:999px}
+html body :is(.hit,textarea,#tsvg,.homecard):is(:not(#_),#_){border-radius:var(--rk)}
+html body :is(.panel,.fbox):is(:not(#_),#_){border-radius:var(--r)}
+/* the selected tab is a filled, outlined pill: an underline bent round the corners */
+html body .tabs button[aria-selected=true]:is(button,#_),html body .seg button.on:is(button,#_){box-shadow:inset 0 0 0 1px var(--line-hi);background:var(--panel-2);color:var(--gold)}
+/* panel titles sit on one line across the columns */
+html body :not(.v-tree)>.panel :is(h2,.sheettitle):is(:not(#_),#_){min-height:var(--h);display:flex;align-items:center;margin-top:0}
+/* header: tabs in the middle of the window, loading a build behind one button */
+html body header.top:is(header,#_){position:relative;display:flex;align-items:center;justify-content:space-between}
+html body .v-build>.panel:is(.panel,#_){padding-top:16px}
+html body .eq .inv{justify-items:stretch}
+/* equipment rows: the same height as the buttons, the two flasks filling one row */
+html body .eq:not(.game) .inv>.slot:is(.slot,#_){height:var(--h)}
+html body .eq:not(.game) .inv>.slot[data-slot^="Flask"]:is(.slot,#_){flex:1 1 0;width:auto;min-width:0}
+html body .top .import:is(.import,#_){position:relative;flex:none;min-width:0;max-width:none;margin:0 0 0 auto;-webkit-app-region:no-drag}
+.import .fbox{width:min(420px,calc(100vw - 32px));inset:calc(100% + 8px) 0 auto auto;-webkit-app-region:no-drag}
+.import form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.import .note{grid-column:1/-1}
+.import input{min-width:0;padding:0 10px;background:var(--bg);color:var(--text);border:1px solid var(--line-hi);font:inherit;font-size:13px}
+@media(min-width:1001px){html body header.top .tabs:is(.tabs,#_){position:absolute;left:50%;top:50%;translate:-50% -50%;margin:0;-webkit-app-region:no-drag}}
+/* name, base, then price and tag under it, as in the mock-up, so names do not wrap beside the price */
+html body .res .hit .hh2:is(.hh2,#_){flex-direction:column;justify-content:flex-start;gap:6px}
+html body .res .hit .pay:is(.pay,#_){flex-direction:row;align-items:center;gap:8px;text-align:left}
+html body .fbox:is(.fbox,#_){padding-top:10px}
+main:not([data-view=about]) .v-about{display:none}main[data-view=about]>section:not(.v-about){display:none}
+.v-about{grid-column:1/-1;min-height:0}.v-about .panel{max-width:440px;margin:0 auto}.v-about p{margin:0 0 12px;line-height:1.6}.v-about a.btn{text-decoration:none}
+html body #gear:is(.btn,#_){width:var(--h);padding:0}
+html body #gear[aria-pressed=true]:is(.btn,#_){background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line-hi);color:var(--gold)}
+.v-about h2+.prefs{margin:0}.prefs{display:grid;grid-template-columns:2fr 1fr;gap:8px}.prefs label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.prefs input,.prefs select{box-sizing:border-box;width:100%;height:var(--h);border-radius:var(--rc);background:var(--bg);color:var(--text);border:1px solid var(--line-hi);padding:0 10px;font:inherit;font-size:13px}
+.v-about{display:flex;flex-direction:column;gap:16px;overflow:auto}.v-about .panel{flex:none;width:100%;height:auto;box-sizing:border-box}
+.v-about .prefs{margin:0}.v-about .acts{display:flex;flex-wrap:wrap;gap:8px}html body .v-about .acts .btn:is(.btn,#_){font-size:14px;font-weight:600}#updstate:empty{display:none}
+main:not([data-view=about]) .v-about{display:none}
+.who{display:flex;align-items:center;gap:14px;margin-bottom:14px}.who img{border-radius:var(--r)}
+html body .v-about .who h2:is(h2,#_){margin:0;min-height:0;font-size:20px}.who span{font-size:13px;color:var(--muted)}
+.v-about p{font-size:14px}.v-about .acts{margin:16px 0 0}#updstate{margin:10px 0 0;font-size:13px}
+.v-about .fine{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 </style></head><body>
 <header class="top">
   <div class="brand"><div><h1><button type="button" id="gohome" title="Home">Exilesmith</button></h1></div></div>
@@ -636,23 +678,28 @@ html body .seg button.on{box-shadow:inset 0 -2px 0 var(--accent)}
     <button type="button" role="tab" data-v="tree">Passive tree</button>
     <button type="button" role="tab" data-v="check">Check an item</button>
   </nav>
-  <form class="import" onsubmit="event.preventDefault();load(code.value)">
-    <input type="text" id="code" aria-label="Path of Building import code" placeholder="Paste a Path of Building import code, or poe.ninja skills text" autocomplete="off">
-    <button class="btn primary" type="submit">Load</button>
-    <label class="btn">Open .xml<input type="file" accept=".xml" hidden onchange="this.files[0]&&this.files[0].text().then(load)"></label>
-  </form>
+  <div class="import bar">
+    <button type="button" class="btn primary" data-filters>Load build</button>
+    <dialog class="fbox" aria-label="Load a build">
+      <form onsubmit="event.preventDefault();this.closest('dialog').close();load(code.value)">
+        <input type="text" id="code" aria-label="Path of Building import code" placeholder="Paste your import code" autocomplete="off">
+        <button class="btn primary" type="submit">Load</button>
+        <p class="note">From Path of Building or poe.ninja. poe.ninja skills text works too.</p>
+      </form>
+    </dialog>
+    <button type="button" class="btn" id="gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+  </div>
 </header>
 <div id="msg" role="status"></div>
 <section class="home" aria-labelledby="hometitle">
   <div class="homecard">
     <h2 id="hometitle">Load your build</h2>
-    <button type="button" class="btn" id="backbuild" hidden>Back to your build</button>
     <p>See your gear and skills, then search the trade site for upgrades.</p>
     <form onsubmit="event.preventDefault();load(homecode.value)">
       <input type="text" id="homecode" aria-label="Path of Building import code" placeholder="Paste your import code" autocomplete="off">
       <button class="btn primary" type="submit">Load build</button>
     </form>
-    <label class="btn">Open a .xml file<input type="file" accept=".xml" hidden onchange="this.files[0]&&this.files[0].text().then(load)"></label>
+    <button type="button" class="btn" id="backbuild" hidden>Back to your build</button>
     <h3>Where to get the code</h3>
     <ul>
       <li><b>Path of Building:</b> open your build, go to Import/Export Build, press Generate, then copy.</li>
@@ -675,6 +722,22 @@ html body .seg button.on{box-shadow:inset 0 -2px 0 var(--accent)}
     <div class="crow"><button class="btn primary" id="cgo" type="button">Compare with my gear</button><span id="cnote" class="sub"></span></div>
     <div id="cres"></div></div></section>
   <section class="v-tree" id="tree" aria-label="Passive tree"></section>
+  <section class="v-about"><div class="panel">
+    <h2>Settings</h2>
+    <div class="prefs">
+      <label>Default max price<input type="number" id="defprice" min="0" step="any" placeholder="No limit"></label>
+      <label>Currency<select id="defcur"><option>exalted</option><option>chaos</option><option>divine</option></select></label>
+    </div>
+  </div><div class="panel">
+    <div class="who">
+      <img src="icon.ico" alt="" width="56" height="56">
+      <div><h2>Exilesmith</h2><span>Version <span id="appver"></span></span></div>
+    </div>
+    <p>A build viewer and upgrade finder for Path of Exile 2. It calculates with Path of Building's own engine, on your computer, and searches the official trade site signed out.</p>
+    <p class="acts"><button type="button" class="btn primary" id="checkupd">Check for updates</button><a class="btn" href="https://github.com/ITMERowe/Exilesmith" target="_blank" rel="noopener noreferrer">Project on GitHub</a></p>
+    <p id="updstate" role="status"></p>
+    <p class="fine">A fan project, not affiliated with or endorsed by Grinding Gear Games. Free software under GPL-3.0.</p>
+  </div></section>
   <div id="ntip" class="ntip" hidden></div>
 </main>
 <script src="icons.js"></script>
@@ -803,11 +866,11 @@ function filterForm(slot){
     // a shield or focus sits in a weapon slot but is judged on its defences
     weapon=/^Weapon/.test(slot)&&!/^\s*(Armour|Evasion|Evasion Rating|Energy Shield): \d/m.test([].concat(EQ[slot]||[]).join('\n')),
     dmg=['dps','pdps','edps','aps','crit'], hide=weapon?['ev','es','ar','move','life','eleRes','chaosRes']:slot==='Boots'?dmg:[...dmg,'move'];
-  const field=([k,l])=>`<label>${k==='life'?`<span class="opt"><input type="checkbox" name="lifeOn" aria-label="Require minimum life">${l}</span>`:l}<input name="${k}" type="number" min="0" step="any" value="${d[k]??''}" aria-label="${l}"></label>`;
+  const field=([k,l])=>`<label>${k==='life'?`<span class="opt"><input type="checkbox" name="lifeOn" aria-label="Require minimum life">${l}</span>`:l}<input name="${k}" type="number" min="0" step="any" value="${k==='price'?d[k]||50:d[k]??''}" aria-label="${l}"></label>`;
   // the three always in view: damage for a weapon, defences for armour, life and resistances for jewellery
   const key=weapon?['dps','pdps','edps']:/^(Belt|Amulet|Ring)/.test(slot)?['life','eleRes','chaosRes']:['ev','es','ar'];
-  return `<form class="flt" data-slot="${esc(slot)}"><div class="go">${field(FIELDS[0])}<label>Currency<select name="currency"><option>exalted</option><option>chaos</option><option>divine</option></select></label><button class="btn primary" type="submit">Search</button></div>
-    <div class="grid key">${key.map(k=>field(FIELDS.find(f=>f[0]===k))).join('')}</div><details class="mods"><summary>Require specific stats</summary><div class="grid">${FIELDS.slice(1).filter(f=>!hide.includes(f[0])&&!key.includes(f[0])).map(field).join('')}</div><div class="modbody"></div></details></form><div class="res"></div>`;
+  return `<div class="bar"><button type="button" class="btn primary" data-filters>Filters</button><dialog class="fbox" aria-label="Search filters"><div class="fhead"><h3>${esc(slot)} filters</h3><button type="button" class="btn" data-close aria-label="Close filters">&times;</button></div><form class="flt" data-slot="${esc(slot)}"><div class="go">${field(FIELDS[0])}<label>Currency<select name="currency"><option>exalted</option><option>chaos</option><option selected>divine</option></select></label></div>
+    <div class="grid key">${key.map(k=>field(FIELDS.find(f=>f[0]===k))).join('')}</div><details class="mods"><summary>Required stats</summary><div class="grid">${FIELDS.slice(1).filter(f=>!hide.includes(f[0])&&!key.includes(f[0])).map(field).join('')}</div><div class="modbody"></div></details><p class="note">An empty max price means no limit.</p><button class="btn primary find" type="submit">Search</button></form></dialog></div><div class="res"></div>`;
 }
 $('upall').onclick=openAll;
 document.addEventListener('click',e=>{
@@ -815,9 +878,14 @@ document.addEventListener('click',e=>{
   openBench(a.dataset.slot,e.detail===0);
 });
 // one pane per slot, so switching slots keeps filters and results without searching again
+// the price a new search starts with; an empty one means no limit
+const pref=(k,d)=>{try{return localStorage.getItem(k)??d}catch(e){return d}};
+function applyDefaults(f){f.price.value=pref('defPrice','50'); f.currency.value=pref('defCur','divine')}
+for(const [id,key,d] of [['defprice','defPrice','50'],['defcur','defCur','divine']]){$(id).value=pref(key,d);
+  $(id).onchange=()=>{try{localStorage.setItem(key,$(id).value)}catch(e){} document.querySelectorAll('.flt').forEach(applyDefaults)}}
 function getPane(slot){
   const body=$('sheetbody'); let pane=[...body.children].find(p=>p.dataset.pane===slot);
-  if(!pane){pane=document.createElement('div');pane.className='pane';pane.dataset.pane=slot;pane.hidden=true;pane.innerHTML=filterForm(slot);body.append(pane);fillStats(pane.querySelector('form'))}
+  if(!pane){pane=document.createElement('div');pane.className='pane';pane.dataset.pane=slot;pane.hidden=true;pane.innerHTML=filterForm(slot);body.append(pane);applyDefaults(pane.querySelector('form'));fillStats(pane.querySelector('form'))}
   return pane;
 }
 function openBench(slot,byKey){
@@ -825,8 +893,16 @@ function openBench(slot,byKey){
   const pane=getPane(slot);
   [...body.children].forEach(p=>p.hidden=p!==pane);
   $('sheettitle').textContent=slot.replace(' Swap',' (set II)').replace(' Set 3',' (set III)')+' upgrades'; window.PICK=slot; drawInv();
-  if(byKey)pane.querySelector('input').focus();
+  if(!sweeping&&!finding&&!pane.querySelector('.res').childElementCount)pane.querySelector('.fbox').show();
 }
+document.addEventListener('click',e=>{
+  const open=e.target.closest('[data-filters]'), shut=e.target.closest('[data-close]');
+  if(open){const box=open.nextElementSibling; box.open?box.close():box.show()}
+  if(shut)shut.closest('dialog').close();
+});
+// pointerdown, not click: the click that opens an item's search must not close its filters again
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.bar'))document.querySelectorAll('.fbox[open]').forEach(d=>d.close())});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.fbox[open]').forEach(d=>d.close())});
 // Enter or Space on an item opens its search; Esc goes back to the item
 document.addEventListener('keydown',e=>{
   const t=e.target;
@@ -844,7 +920,8 @@ function fillStats(form){
 }
 document.addEventListener('submit',e=>{
   const form=e.target.closest('.flt'); if(!form)return; e.preventDefault();
-  if(sweeping){form.nextElementSibling.innerHTML='<p class="sub">Upgrade is searching every item. Press Search when it has finished.</p>';return}
+  form.closest('dialog').close(); const res=form.closest('.pane').querySelector('.res');
+  if(sweeping){res.innerHTML='<p class="sub">Upgrade is searching every item. Press Search when it has finished.</p>';return}
   runSearch(form);
 });
 // one slot's search; true when it finished, otherwise the reason it did not
@@ -853,7 +930,7 @@ document.addEventListener('submit',e=>{
 const stonefist=()=>/<Spec [^>]*\bnodes="(?:[^"]*,)?39595[,"]/.test(window.XML||'');
 const STONE='Way of the Stonefist changes your gloves, and Path of Building does not do that';
 async function runSearch(form){
-  const slot=form.dataset.slot, out=form.nextElementSibling;
+  const slot=form.dataset.slot, out=form.closest('.pane').querySelector('.res');
   if(finding){out.innerHTML='<p class="sub">A search is still running. Press Search when it has finished.</p>';return 'a search is already running'} finding=true;
   let failed='';
   out.innerHTML=`<p class="sub busy" role="status">${sweeping?'Searching, about 30 seconds.':'Reading every match. This can take a few minutes.'}</p>`;
@@ -867,7 +944,7 @@ async function runSearch(form){
     const grants=t=>[...String(t||'').matchAll(/Grants Skill: (?:Level \d+ )?([^\n,]+)/g)].map(m=>m[1].trim());
     const now=grants([].concat(EQ[slot]||[]).join('\n'));
     out.innerHTML=cut+(slot==='Gloves'&&stonefist()?`<p class="warnline" role="note">${STONE}, so these glove results are unreliable.</p>`:'')+`<p class="sub">${good.length||trades.length?`${good.length} upgrade${good.length===1?"":"s"}${trades.length?` and ${trades.length} trade-off${trades.length===1?'':'s'}`:''} in ${r.read} of ${r.total.toLocaleString()} listings checked.`:r.total?`No better option in the ${r.read} listings checked of ${r.total.toLocaleString()} that match your filters.`:'No listings match your filters.'} <a href="${link}" target="_blank" rel="noopener noreferrer">Open on trade site</a></p>`+(r.results.length?'':'<p class="sub">No listings to compare. Loosen a filter and search again.</p>')+
-      [...good,...trades].map(x=>{const [lab,cls]=VERD[x.verdict]||[x.verdict,''], has=grants(x.text), L=x.text.split('\n');
+      [...good,...trades].sort((a,b)=>a.breaks.length-b.breaks.length||b.score-a.score).map(x=>{const [lab,cls]=VERD[x.verdict]||[x.verdict,''], has=grants(x.text), L=x.text.split('\n');
         const f=v=>Number(v).toLocaleString('en',{maximumFractionDigits:Math.abs(v)<100?1:0});
         const lost=now.filter(n=>!has.includes(n)), warn=x.breaks.filter(t=>!/damage drops/i.test(t));
         if(slot==='Gloves'&&stonefist())warn.push('Stonefist not counted');
@@ -1125,14 +1202,19 @@ function drawInv(){
 }
 
 // ---- passive tree + ascendancy (data: tree.js, generated from Path of Building's tree) ----
-const TN=typeof TREE!=='undefined'?TREE.nodes:{}, TV={mode:'tree',vb:null};
+const ARCS=typeof TREE!=='undefined'&&TREE.arcs||{}, TN=typeof TREE!=='undefined'?TREE.nodes:{}, TV={vb:null};
 const KR=[28,48,70,40,34,60], ATTR={S:'#ff5a4a',D:'#4cd04c',I:'#4a9aff'};
 function treeInfo(d){
   const specs=[...d.querySelectorAll('Tree > Spec')], sp=specs[(+d.querySelector('Tree')?.getAttribute('activeSpec')||1)-1]||specs[0]; if(!sp)return null;
   const ids=t=>new Set((t||'').split(',').filter(Boolean).map(Number));
   const attr={}; const ov=sp.querySelector('AttributeOverride');
   if(ov)[['strNodes','S'],['dexNodes','D'],['intNodes','I']].forEach(([a,c])=>ids(ov.getAttribute(a)).forEach(i=>attr[i]=c));
-  return {alloc:ids(sp.getAttribute('nodes')),ws:[1,2,3].map(n=>ids(sp.querySelector('WeaponSet'+n)?.getAttribute('nodes'))),attr,
+  // colour of the jewel in each socket, from its base type
+  const jewel={}, JC={Ruby:'#e0485a',Sapphire:'#4f8fe8',Emerald:'#3fbf74',Diamond:'#e8f2ff'};
+  sp.querySelectorAll('Sockets > Socket').forEach(k=>{const item=d.querySelector(`Items > Item[id="${k.getAttribute('itemId')}"]`); if(!item)return;
+    const l=item.textContent.trim().split('\n').map(x=>x.trim()), base=/RARE|UNIQUE/.test(l[0])?l[2]:l[1];
+    jewel[k.getAttribute('nodeId')]=JC[base?.match(/Ruby|Sapphire|Emerald|Diamond/)?.[0]]||'#b080ff'});
+  return {jewel,alloc:ids(sp.getAttribute('nodes')),ws:[1,2,3].map(n=>ids(sp.querySelector('WeaponSet'+n)?.getAttribute('nodes'))),attr,
     asc:d.querySelector('Build')?.getAttribute('ascendClassName')||''};
 }
 // the notable the amulet grants: not a spent point, so it is drawn apart from the allocated ones
@@ -1150,35 +1232,43 @@ function renderTree(d){
   const all=!!TV.all&&sets.length>1, TONES=['#4ad0c0','#b080ff','#ff7ab8'], shown=all?sets:[k], setOf=i=>shown.find(n=>ti.ws[n].has(i));
   if(ti&&!all)ti.ws.forEach((w,n)=>{if(n!==k)w.forEach(i=>ti.alloc.delete(i))});
   if(!ti||!ti.alloc.size||!Object.keys(TN).length){el.innerHTML='';return}
-  const mode=TV.mode, inMode=n=>mode==='asc'?n[4]===ti.asc&&ti.asc:!n[4];
-  const an=anointed(), A=id=>ti.alloc.has(id), ids=Object.keys(TN).map(Number).filter(i=>inMode(TN[i]));
-  let sel=ids.filter(i=>A(i)||i===an); if(mode==='tree')sel=sel.concat(ids.filter(i=>TN[i][2]===5&&TN[i][4]===''&&ti.alloc.size&&TN[i][6].some(A)));
+  // the game shows your ascendancy in the middle of the tree; the data parks it out at the rim, so move it in
+  const inMode=n=>!n[4]||n[4]===ti.asc, mine=ti.asc?Object.values(TN).filter(n=>n[4]===ti.asc):[];
+  const mid=k=>mine.length?(Math.min(...mine.map(n=>n[k]))+Math.max(...mine.map(n=>n[k])))/2:0, cx=mid(0), cy=mid(1);
+  // shrunk so the farthest node stays clear of the circle's edge (radius 1300)
+  const k0=Math.min(1,1050/Math.max(1,...mine.map(n=>Math.hypot(n[0]-cx,n[1]-cy))));
+  const N=i=>{const n=TN[i]; if(!n||!n[4])return n; const c=n.slice(); c[0]=Math.round((n[0]-cx)*k0)+7; c[1]=Math.round((n[1]-cy)*k0)-10; return c};
+  const an=anointed(), A=id=>ti.alloc.has(id), ids=Object.keys(TN).map(Number).filter(i=>inMode(TN[i])&&!(TN[i][2]===3&&!TN[i][6].length&&!ti.alloc.has(i)&&!ti.jewel[i]));
+  let sel=ids.filter(i=>A(i)||i===an); sel=sel.concat(ids.filter(i=>TN[i][2]===5&&TN[i][4]===''&&TN[i][6].some(A)));
   if(!sel.length)sel=ids;
-  const xs=sel.map(i=>TN[i][0]),ys=sel.map(i=>TN[i][1]), pad=mode==='asc'?300:500;
+  const xs=sel.map(i=>N(i)[0]),ys=sel.map(i=>N(i)[1]), pad=500;
   const b=[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)-Math.min(...xs)+2*pad,Math.max(...ys)-Math.min(...ys)+2*pad]; TV.home=b; TV.vb=b.slice();
   const dim=[],lit=[],own=[[],[],[]],dots=[];
-  for(const a of ids){const na=TN[a];
-    for(const c of na[6]){if(c<a||!TN[c]||!inMode(TN[c]))continue; const nc=TN[c], on=A(a)&&A(c);
-      const m=on?setOf(a)??setOf(c):undefined; (on?(m===undefined?lit:own[m]):dim).push(`M${na[0]} ${na[1]}L${nc[0]} ${nc[1]}`)}}
-  for(const i of ids){const n=TN[i], on=A(i), r=KR[n[2]], w=setOf(i)===undefined?'':TONES[setOf(i)];
+  for(const a of ids){const na=N(a);
+    for(const c of na[6]){if(c<a||!TN[c]||!inMode(TN[c])||TN[c][4]!==na[4])continue; const nc=N(c), on=A(a)&&A(c);
+      const m=on?setOf(a)??setOf(c):undefined; const arc=ARCS[a+'-'+c]; (on?(m===undefined?lit:own[m]):dim).push(`M${na[0]} ${na[1]}${arc?`A${arc[0]*(na[4]?k0:1)} ${arc[0]*(na[4]?k0:1)} 0 0 ${arc[1]} `:'L'}${nc[0]} ${nc[1]}`)}}
+  for(const i of ids){const n=N(i), on=A(i), r=KR[n[2]], w=setOf(i)===undefined?'':TONES[setOf(i)];
     const col=on?(w||(n[2]===4&&ti.attr[i]?ATTR[ti.attr[i]]:n[2]===2?'#ff9a4a':n[2]===1?'#f0c050':'#d8c8a0')):'#1a1f27';
-    dots.push(`<circle data-i="${i}" cx="${n[0]}" cy="${n[1]}" r="${r}" fill="${col}" fill-opacity="${on?.95:1}" stroke="${on?'#ffffff40':'#343c4a'}" stroke-width="${on?6:5}"/>`)}
-  if(mode==='tree'&&an){const n=TN[an];dots.push(`<circle data-i="${an}" cx="${n[0]}" cy="${n[1]}" r="100" fill="#b080ff" stroke="#b080ff66" stroke-width="70"/>`)}
+    dots.push(`<circle data-i="${i}" cx="${n[0]}" cy="${n[1]}" r="${r}" fill="${on?col:'#14171d'}" stroke="${on?'#8a6a2c':'#5a4d36'}" stroke-width="${n[2]===1||n[2]===2?14:8}"/>`)
+    // a jewel socket is an octagon whose four teeth grip the stone; the circle stays for hover
+    if(n[2]===3){const q=r*1.4, [x,y]=n, P=(d,a)=>`${Math.round(x+d*Math.cos(a*Math.PI/180))} ${Math.round(y+d*Math.sin(a*Math.PI/180))}`;
+      const oct=[0,1,2,3,4,5,6,7].map(k=>P(q,22.5+45*k)).join('L'), teeth=[45,135,225,315].map(a=>`M${P(q*.92,a-17)}L${P(q*.34,a)}L${P(q*.92,a+17)}z`).join('');
+      dots.push(`<g pointer-events="none"><path d="M${oct}z" fill="${(on||!TN[i][6].length)&&ti.jewel[i]||'#2f3a4f'}" stroke="${on?'#d9b45a':'#7a6844'}" stroke-width="12"/><path d="${teeth}" fill="${on?'#d9b45a':'#7a6844'}"/></g>`)}}
+  if(an){const n=TN[an];dots.push(`<circle data-i="${an}" cx="${n[0]}" cy="${n[1]}" r="100" fill="#b080ff" stroke="#b080ff66" stroke-width="70"/>`)}
   const got=[...ti.alloc].map(i=>TN[i]).filter(Boolean), cnt=k=>got.filter(n=>n[2]===k&&!n[4]).length;
-  const list=(mode==='asc'?got.filter(n=>n[4]===ti.asc):got.filter(n=>n[2]>=1&&n[2]<=2&&!n[4])).sort((x,y)=>y[2]-x[2]);
-  if(mode==='tree'&&an&&!ti.alloc.has(an))list.unshift(TN[an]);
-  el.innerHTML=`<div class="panel"><h2>${mode==='asc'?esc(ti.asc)+' ascendancy':'Passive tree'}</h2>
-    <div class="trow"><div class="seg" role="group" aria-label="Tree view"><button type="button" class="${mode==='tree'?'on':''}" data-m="tree">Passive tree</button><button type="button" class="${mode==='asc'?'on':''}" data-m="asc"${ti.asc?'':' disabled'}>Ascendancy</button></div>
+  const list=got.filter(n=>n[4]===ti.asc&&n[2]!==5).concat(got.filter(n=>n[2]>=1&&n[2]<=2&&!n[4]).sort((x,y)=>y[2]-x[2]));
+  if(an&&!ti.alloc.has(an))list.unshift(TN[an]);
+  el.innerHTML=`<div class="panel"><h2>Passive tree</h2>
+    <div class="trow">
     ${sets.length>1?`<div class="seg" role="group" aria-label="Weapon set"><button type="button" class="${all?'on':''}" aria-pressed="${all}" data-ws="all">All</button>${sets.map(n=>`<button type="button" class="${!all&&n===k?'on':''}" aria-pressed="${!all&&n===k}" data-ws="${n}">Set ${'I'.repeat(n+1)}</button>`).join('')}</div>`:''}
-    <button type="button" class="btn sm" id="treereset">Reset view</button>${mode==='tree'?'<span class="advbtns"><button type="button" class="btn sm" data-adv="">Suggest</button><button type="button" class="btn sm" data-adv="1">Respec upgrade</button><button type="button" class="btn sm" data-adv="2">Suggest anointment</button></span>':''}</div>
+    <button type="button" class="btn sm" id="treereset">Reset view</button><span class="advbtns"><button type="button" class="btn sm" data-adv="">Suggest</button><button type="button" class="btn sm" data-adv="1">Respec upgrade</button><button type="button" class="btn sm" data-adv="2">Suggest anointment</button></span></div>
     <div id="adv" role="status"></div>
-    <p class="sub">${got.filter(n=>!n[4]).length} passive points · ${mode==='tree'&&an?`anointed ${esc(TN[an][3])} (purple) · `:''}${cnt(1)} notables · ${cnt(2)} keystones · ${got.filter(n=>n[4]===ti.asc).length} ascendancy nodes.</p>
-    ${mode==='tree'&&sets.length?`<p class="sub"><span style="color:#c9a24a">━━</span> common to every set &nbsp; ${shown.map(n=>`<span style="color:${TONES[n]}">━━</span> weapon set ${'I'.repeat(n+1)} only`).join(' &nbsp; ')}${all?` &nbsp; · suggestions are for set ${'I'.repeat(k+1)}`:''}</p>`:''}
-    <svg id="tsvg" viewBox="${b.join(' ')}" role="img" aria-label="Allocated passive tree"><path d="${dim.join('')}" stroke="#2d3441" stroke-width="10" fill="none"/><path d="${lit.join('')}" stroke="#c9a24a" stroke-width="16" fill="none"/>${shown.map(n=>`<path d="${own[n].join('')}" stroke="${TONES[n]}" stroke-width="30" fill="none"/>`).join('')}${dots.join('')}</svg>
-    <h3 class="gh">${mode==='asc'?'Ascendancy nodes':'Notables &amp; keystones'}<span>${list.length}</span></h3>
+    <p class="sub">${got.filter(n=>!n[4]).length} passive points · ${an?`anointed ${esc(TN[an][3])} (purple) · `:''}${cnt(1)} notables · ${cnt(2)} keystones · ${got.filter(n=>n[4]===ti.asc).length} ${esc(ti.asc||'ascendancy')} nodes, in the middle. Octagons are jewel sockets, coloured by their jewel: ruby red, sapphire blue, emerald green, diamond white.</p>
+    ${sets.length?`<p class="sub"><span style="color:#86703c">━━</span> common to every set &nbsp; ${shown.map(n=>`<span style="color:${TONES[n]}">━━</span> weapon set ${'I'.repeat(n+1)} only`).join(' &nbsp; ')}${all?` &nbsp; · suggestions are for set ${'I'.repeat(k+1)}`:''}</p>`:''}
+    <svg id="tsvg" viewBox="${b.join(' ')}" role="img" aria-label="Allocated passive tree">${mine.length?'<circle cx="7" cy="-10" r="1300" fill="#86703c" fill-opacity=".04" stroke="#5a4d36" stroke-width="14"/>':''}<path d="${dim.join('')}" stroke="#272d37" stroke-width="10" fill="none"/><path d="${lit.join('')}" stroke="#86703c" stroke-width="14" fill="none"/>${shown.map(n=>`<path d="${own[n].join('')}" stroke="${TONES[n]}" stroke-width="22" stroke-opacity=".6" fill="none"/>`).join('')}${dots.join('')}</svg>
+    <h3 class="gh">Notables &amp; keystones<span>${list.length}</span></h3>
     <ul class="nl">${list.map(n=>`<li><b class="${n[2]===2?'ks':n[2]===1?'nt':''}">${esc(n[3])}</b><span>${n[5].map(esc).join(' · ')}</span></li>`).join('')}</ul></div>`;
   el.querySelectorAll('[data-ws]').forEach(x=>x.onclick=()=>{if(x.dataset.ws==='all'){TV.all=true;renderTree(d)}else pickSet(+x.dataset.ws)});
-  el.querySelectorAll('[data-m]').forEach(x=>x.onclick=()=>{TV.mode=x.dataset.m;renderTree(d)});
   el.querySelectorAll('[data-adv]').forEach(b=>b.onclick=()=>b.dataset.adv==='2'?anoint():advise(b.dataset.adv==='1'));
   const svg=$('tsvg'); $('treereset').onclick=()=>{TV.vb=TV.home.slice();svg.setAttribute('viewBox',TV.vb.join(' '))};
   const set=()=>svg.setAttribute('viewBox',TV.vb.join(' '));
@@ -1191,7 +1281,7 @@ function renderTree(d){
     t.innerHTML=`<b>${esc(n[3])}</b>${n[5].map(x=>`<div>${esc(x)}</div>`).join('')}<small>${+i===an?'Anointed on your amulet':A(+i)?'Allocated':'Not allocated'}${setOf(+i)===undefined?'':' · weapon set '+'I'.repeat(setOf(+i)+1)+' only'}</small>`;
     t.hidden=false;t.style.left=Math.min(e.clientX+14,innerWidth-t.offsetWidth-8)+'px';t.style.top=Math.min(e.clientY+14,innerHeight-t.offsetHeight-8)+'px'};
   svg.onpointerup=svg.onpointerleave=()=>{drag=null;$('ntip').hidden=true};
-  if(mode==='tree')showAdvice();
+  showAdvice();
 }
 // gold = take these points, red = hand these back
 function markNodes(add,remove){
@@ -1223,7 +1313,7 @@ async function explain(x,el,xml,set){
 }
 function showAdvice(){
   const out=$('adv'); if(!out)return;
-  const on=!!ADV&&ADV.xml===window.XML; out.parentElement.classList.toggle('advising',on&&TV.mode==='tree');
+  const on=!!ADV&&ADV.xml===window.XML; out.parentElement.classList.toggle('advising',on);
   out.innerHTML=on?ADV.html:''; $('tree').querySelectorAll('[data-adv]').forEach(b=>b.disabled=on&&!!ADV.busy);
   if(!on)return;
   const cards=out.querySelectorAll('[data-i]');
@@ -1378,17 +1468,26 @@ function render(d){
 $('inv').innerHTML='<div class="empty">Paste an import code above to see your gear.<br>In Path of Building: Import/Export Build, then Generate.</div>';
 
 // ---- tabs: Build / Skills / Passive tree (kept in the URL hash so refresh and back keep your place) ----
-function setView(v){if(!['build','skills','tree','check'].includes(v))v='build';document.querySelector('main').dataset.view=document.body.dataset.view=v;
-  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));if(location.hash!=='#'+v)history.replaceState(null,'','#'+v)}
+function setView(v){if(!['build','skills','tree','check','about'].includes(v))v='build';document.querySelector('main').dataset.view=document.body.dataset.view=v;
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));$('gear').setAttribute('aria-pressed',v==='about');if(location.hash!=='#'+v)history.replaceState(null,'','#'+v)}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+$('gear').onclick=()=>setView('about');
+$('checkupd').onclick=async()=>{const b=$('checkupd'),out=$('updstate'); b.disabled=true; out.textContent='Checking…';
+  try{const r=await (await fetch('/api/update')).json(), u=r.update;
+    if(!r.ok)out.textContent="Couldn't reach GitHub. Try again later.";
+    else if(!u)out.textContent='You have the latest version.';
+    // the desktop app has its own card with Update now; the web version gets the download page
+    else if(/Electron/.test(navigator.userAgent)){out.textContent=''; window.open('exilesmith:update')}
+    else{out.textContent=`Exilesmith ${u.version} is available. `; const a=document.createElement('a'); a.href=u.url; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent='Open download page'; out.append(a)}
+  }catch(e){out.textContent="Couldn't check. The local server isn't answering."}
+  b.disabled=false};
 setView(location.hash.slice(1));
+fetch('/api/ping').then(r=>r.json()).then(r=>{if(r.version)$('appver').textContent=r.version}).catch(()=>{});
 // keep an item tooltip on screen: slide it up when it would run off the bottom
 ['mouseover','focusin'].forEach(ev=>document.addEventListener(ev,e=>{const sl=e.target.closest?.('.slot'),t=sl&&sl.querySelector('.tip');if(!t)return;t.style.top='0px';const r=t.getBoundingClientRect();if(r.bottom>innerHeight-8)t.style.top=-Math.min(r.top-70,r.bottom-innerHeight+8)+'px'}));
 
 {let last;try{last=localStorage.getItem('build')}catch(e){} if(last)load(last)}
 </script><script>
-{const size=new ResizeObserver(es=>es.forEach(({target:t})=>{if(t.offsetHeight)t.style.gridRowEnd='span '+(t.offsetHeight+12)}));
-new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1&&n.parentElement?.matches('.res'))size.observe(n)}))).observe(document.body,{childList:true,subtree:true});}
 </script>
 <script>
 // Unread lines, added up where the game adds them ("15% increased X" twelve times is one "180% increased X")
