@@ -856,17 +856,17 @@ async function runSearch(form){
   const slot=form.dataset.slot, out=form.nextElementSibling;
   if(finding){out.innerHTML='<p class="sub">A search is still running. Press Search when it has finished.</p>';return 'a search is already running'} finding=true;
   let failed='';
-  out.innerHTML=`<p class="sub busy" role="status">Searching, about 30 seconds.</p>`;
+  out.innerHTML=`<p class="sub busy" role="status">${sweeping?'Searching, about 30 seconds.':'Reading every match. This can take a few minutes.'}</p>`;
   try{
-    const r=await (await fetch('/api/find',{method:'POST',body:JSON.stringify({xml:window.XML,slot,filters:{...Object.fromEntries(new FormData(form)),stats:[...form.querySelectorAll('.smod')].filter(m=>m.firstElementChild.checked).map(m=>({id:m.firstElementChild.dataset.id,min:m.lastElementChild.value}))}})})).json();
+    const r=await (await fetch('/api/find',{method:'POST',body:JSON.stringify({xml:window.XML,slot,filters:{quick:sweeping,own:EQ[slot]&&tip(EQ[slot]).ws?.total,...Object.fromEntries(new FormData(form)),stats:[...form.querySelectorAll('.smod')].filter(m=>m.firstElementChild.checked).map(m=>({id:m.firstElementChild.dataset.id,min:m.lastElementChild.value}))}})})).json();
     if(!r.ok)throw new Error(r.error||'no search');
     const link=`https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(LEAGUE)}/${gzB64(JSON.stringify(r.url.query))}`;
-    const good=r.results.filter(x=>x.verdict==='upgrade'||x.verdict==='small'), trades=r.results.filter(x=>(x.verdict==='tradeoff'||x.verdict==='resloss')&&x.score>0);
+    const cut=r.stopped?`<p class="warnline" role="note">Stopped early: ${esc(r.stopped)}</p>`:'', good=r.results.filter(x=>x.verdict==='upgrade'||x.verdict==='small'), trades=r.results.filter(x=>(x.verdict==='tradeoff'||x.verdict==='resloss')&&x.score>0);
     const pc=x=>x==null?'n/a':(x>0?'+':'')+x+'%';
     // skills only your current item grants go on the "lose" side
     const grants=t=>[...String(t||'').matchAll(/Grants Skill: (?:Level \d+ )?([^\n,]+)/g)].map(m=>m[1].trim());
     const now=grants([].concat(EQ[slot]||[]).join('\n'));
-    out.innerHTML=(slot==='Gloves'&&stonefist()?`<p class="warnline" role="note">${STONE}, so these glove results are unreliable.</p>`:'')+`<p class="sub">${good.length||trades.length?`${good.length} upgrade${good.length===1?"":"s"}${trades.length?` and ${trades.length} trade-off${trades.length===1?'':'s'}`:''} in ${r.read} of ${r.total.toLocaleString()} listings checked.`:r.total?`No better option in the ${r.read} listings checked of ${r.total.toLocaleString()} that match your filters.`:'No listings match your filters.'} <a href="${link}" target="_blank" rel="noopener noreferrer">Open on trade site</a></p>`+(r.results.length?'':'<p class="sub">No listings to compare. Loosen a filter and search again.</p>')+
+    out.innerHTML=cut+(slot==='Gloves'&&stonefist()?`<p class="warnline" role="note">${STONE}, so these glove results are unreliable.</p>`:'')+`<p class="sub">${good.length||trades.length?`${good.length} upgrade${good.length===1?"":"s"}${trades.length?` and ${trades.length} trade-off${trades.length===1?'':'s'}`:''} in ${r.read} of ${r.total.toLocaleString()} listings checked.`:r.total?`No better option in the ${r.read} listings checked of ${r.total.toLocaleString()} that match your filters.`:'No listings match your filters.'} <a href="${link}" target="_blank" rel="noopener noreferrer">Open on trade site</a></p>`+(r.results.length?'':'<p class="sub">No listings to compare. Loosen a filter and search again.</p>')+
       [...good,...trades].map(x=>{const [lab,cls]=VERD[x.verdict]||[x.verdict,''], has=grants(x.text), L=x.text.split('\n');
         const f=v=>Number(v).toLocaleString('en',{maximumFractionDigits:Math.abs(v)<100?1:0});
         const lost=now.filter(n=>!has.includes(n)), warn=x.breaks.filter(t=>!/damage drops/i.test(t));
@@ -1036,7 +1036,7 @@ function tradeUrl(cls,rar,name,mods,ws){
     q={status:{option:'securable'},stats:[{type:'and',filters:keep}].concat(better.length?[{type:'count',filters:better,value:{min:1}}]:[]),filters:{type_filters:{filters:{rarity:{option:'nonunique'}}}}};
     if(CAT[cls])q.filters.type_filters.filters.category={option:CAT[cls]};
     if(ws){const f=x=>Math.floor(x*98)/100, ele=ws.total-ws.parts.Physical;
-      q.filters.equipment_filters={filters:{damage:{min:Math.ceil(ws.total)+1},pdps:{min:Math.floor(ws.parts.Physical*.98)},edps:{min:Math.floor(ele*.98)},aps:{min:f(ws.aps)},crit:{min:f(ws.crit)}}}}
+      q.filters.equipment_filters={filters:{dps:{min:Math.ceil(ws.total)+1},pdps:{min:Math.floor(ws.parts.Physical*.98)},edps:{min:Math.floor(ele*.98)},aps:{min:f(ws.aps)},crit:{min:f(ws.crit)}}}}
     if(!keep.length&&!ws)return '';
   }
   return `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(LEAGUE)}/${gzB64(JSON.stringify(q))}`;

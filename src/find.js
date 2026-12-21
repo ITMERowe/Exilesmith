@@ -8,13 +8,36 @@ const verdict = require('../upgrade-checker/src/core/pobverdict.js');
 const API = 'https://www.pathofexile.com/api/trade2', LEAGUE = 'Conquerors of Wraeclast';
 
 let last = 0, statIndex = null;
+// how long to hold off so the next request stays inside the windows the site says it allows ("max:seconds:penalty")
+function waitFor(headers) {
+  let ms = 0;
+  for (const rule of (headers.get('x-rate-limit-rules') || '').split(',').filter(Boolean)) {
+    const allowed = (headers.get(`x-rate-limit-${rule}`) || '').split(','), used = (headers.get(`x-rate-limit-${rule}-state`) || '').split(',');
+    allowed.forEach((w, i) => {
+      const [max, period] = w.split(':').map(Number), [now, , blocked] = String(used[i] || '').split(':').map(Number);
+      if (blocked) ms = Math.max(ms, blocked * 1000);
+      else if (max && now >= max - 1) ms = Math.max(ms, period * 1000);
+    });
+  }
+  return ms;
+}
+const hold = {}; // search and fetch are limited separately
+// The site also cuts off with no warning headers after some two dozen requests in half a minute, so stay well under
+const BURST = 15, SPAN = 60000, sent = [];
+const paced = (now) => (sent.length < BURST ? 0 : sent[sent.length - BURST] + SPAN - now);
+let blocked = 0; // nothing is sent while the site has told us to stay away
 // one request at a time, spaced out; anything but success stops the search (no retries, no working around a block)
 async function call(path, body) {
-  await new Promise((r) => setTimeout(r, Math.max(0, last + 1500 - Date.now())));
+  const slow = (s) => new Error(`The trade site asks to slow down. Try again in ${s} seconds.`);
+  if (blocked > Date.now()) throw slow(Math.ceil((blocked - Date.now()) / 1000));
+  const kind = path.split('/')[1];
+  await new Promise((r) => setTimeout(r, Math.max(0, last + 1500 - Date.now(), (hold[kind] || 0) - Date.now(), paced(Date.now()))));
   last = Date.now();
+  if (sent.push(last) > BURST) sent.shift();
   const r = await fetch(API + path, { method: body ? 'POST' : 'GET', headers: { 'User-Agent': 'poe-build-viewer', ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
+  hold[kind] = Date.now() + waitFor(r.headers);
   const j = await r.json().catch(() => null);
-  if (r.status === 429) throw new Error(`The trade site asks to slow down. Try again in ${r.headers.get('retry-after') || 'a few'} seconds.`);
+  if (r.status === 429) { const s = Number(r.headers.get('retry-after')) || 60; blocked = Date.now() + s * 1000; throw slow(s); }
   if (j && j.error && /complex/i.test(j.error.message)) return { tooComplex: true };
   if (!r.ok || !j) throw new Error(`The trade site refused the request (${r.status}${j && j.error ? ': ' + j.error.message : ''}).`);
   return j;
@@ -45,21 +68,39 @@ function rolls(slot, text) {
   return new Set((TIERS[`${cls}|${norm(text)}`] || []).map((x) => x[0])).size >= 3;
 }
 
-// the resistance the item now in a slot gives, which leaves with it
-function givenRes(xml, slot, el) {
+// the saved text of the item now in a slot
+function slotText(xml, slot) {
   const block = xml.slice(...activeBlock(xml, 'ItemSet', 'Items', 'activeItemSet'));
   const tag = (block.match(/<Slot\b[^<>]*>/g) || []).find((t) => t.includes(`name="${slot}"`));
   const id = tag && (tag.match(/\bitemId="([1-9]\d*)"/) || [])[1];
   const at = id ? xml.search(new RegExp(`<Item id="${id}"[^<>]*>`)) : -1;
-  if (at < 0) return 0;
-  const text = xml.slice(at, xml.indexOf('</Item>', at));
-  // a saved roll is either "+33%" or a range "+(36-40)%" with its place in the range in {range:0.75}
-  return text.split('\n').reduce((sum, line) => {
-    const m = line.match(/\+\(?(\d+)(?:-(\d+)\))?% to ([A-Za-z ]+?) Resistances?/);
-    if (!m || !(m[3].includes(el) || /all Elemental/i.test(m[3]))) return sum;
-    const at = Number((line.match(/\{range:([\d.]+)\}/) || [])[1] ?? 0.5);
-    return sum + Math.round(Number(m[1]) + (Number(m[2] ?? m[1]) - Number(m[1])) * at);
-  }, 0);
+  return at < 0 ? '' : xml.slice(at, xml.indexOf('</Item>', at));
+}
+
+// adds up one kind of "+N to ..." line; a saved roll is either "+33%" or a range "+(36-40)%" with its place in {range:0.75}
+const sumRolls = (text, what) => text.split('\n').reduce((sum, line) => {
+  const m = line.match(/\+\(?(\d+)(?:-(\d+)\))?%? to (.+)/);
+  if (!m || !what.test(m[3])) return sum;
+  const at = Number((line.match(/\{range:([\d.]+)\}/) || [])[1] ?? 0.5);
+  return sum + Math.round(Number(m[1]) + (Number(m[2] ?? m[1]) - Number(m[1])) * at);
+}, 0);
+
+// the resistance the item now in a slot gives, which leaves with it
+const givenRes = (xml, slot, el) => sumRolls(slotText(xml, slot), new RegExp(`(${el}|all Elemental).*Resistances?`, 'i'));
+
+// What a replacement must bring to be worth a look when the current item is good: its skill levels, the
+// attributes the build would be short of without it, and for a weapon about the same damage.
+function keeps(xml, slot, st, dps) {
+  // rune and enchant lines move with your runes, so a replacement need not carry them
+  const text = slotText(xml, slot).split('\n').filter((l) => !/\{(rune|enchant)\}/.test(l)).join('\n'), stats = [];
+  for (const kind of new Set([...text.matchAll(/to (Level of all [A-Za-z ]*Skills)/g)].map((m) => m[1]))) stats.push([`# to ${kind}`, sumRolls(text, new RegExp(`^${kind}`))]);
+  for (const [short, long] of [['Str', 'Strength'], ['Dex', 'Dexterity'], ['Int', 'Intelligence']]) {
+    const need = Math.ceil((st[`Req${short}`] || 0) - ((st[short] || 0) - sumRolls(text, new RegExp(`^(${long}|all Attributes)`))));
+    if (need > 0) stats.push([`# to ${long}`, need]);
+  }
+  const own = /^Weapon/.test(slot) && Number(dps) > 0 ? Number(dps) : 0;
+  // other stats make up the rest of a weapon's worth, so ask for clearly more damage first and relax
+  return stats.length || own ? { stats, floors: own ? [1.4, 1.15, 0.95].map((x) => Math.floor(own * x)) : [0] } : null;
 }
 
 // PoB's stat picks for a slot, kept so searching again is quicker
@@ -130,6 +171,35 @@ function judge(before, after, opts) {
 // a dip under 1% is noise from a swapped attribute, not a reason to hide an upgrade
 const tradeoff = (x) => (/^(upgrade|small)$/.test(x.verdict) && (x.dps.pct <= -1 || x.ehp.pct <= -1) ? { ...x, verdict: 'tradeoff' } : x);
 
+// The most listings one search reads: the site hands them out 10 a request, so more takes many minutes
+const MOST = 300;
+// Every listing a search matches. The site returns 100 ids at most, so a bigger weapon search is cut into
+// damage bands (strongest first); anything else is read from both price ends.
+async function everyMatch(query, seen, raw) {
+  const ask = (filters, order = 'asc') => search({ query: { ...query, filters }, sort: { price: order } });
+  const read = async (s) => {
+    const ids = s.result.filter((id) => !seen.has(id)).slice(0, Math.max(0, MOST - raw.length));
+    for (let i = 0; i < ids.length; i += 10) { for (const id of ids.slice(i, i + 10)) seen.add(id); raw.push(...(await listings(s, ids.slice(i, i + 10)))); }
+  };
+  const first = await ask(query.filters);
+  if (first.tooComplex) return 0;
+  const floor = query.filters.equipment_filters?.filters?.dps?.min;
+  if (first.total <= 100) await read(first);
+  else if (!floor) { await read(first); await read(await ask(query.filters, 'desc')); }
+  else {
+    const band = async (lo, hi) => {
+      if (raw.length >= MOST) return;
+      const filters = JSON.parse(JSON.stringify(query.filters));
+      filters.equipment_filters.filters.dps = hi ? { min: lo, max: hi } : { min: lo };
+      const s = await ask(filters);
+      const mid = hi ? Math.floor((lo + hi) / 2) : Math.floor(lo * 1.25);
+      if (s.total > 100 && mid > lo && (!hi || mid < hi)) { await band(mid, hi); await band(lo, mid); } else await read(s);
+    };
+    await band(floor);
+  }
+  return first.total;
+}
+
 // n of the list, evenly from first to last
 const spread = (a, n) => (a.length <= n ? a : Array.from({ length: n }, (_, i) => a[Math.round((i * (a.length - 1)) / (n - 1))]));
 async function find(engine, xml, slot, want = {}) {
@@ -161,18 +231,57 @@ async function find(engine, xml, slot, want = {}) {
   // The site lists cheapest first and hands out 100 at most. With a budget and more than that,
   // ask again above a third and two thirds of it, so dearer items are looked at too.
   const bands = [r];
+  // quick (the sweep over every item) takes a sample; a single item's search reads every match
+  const full = !want.quick;
+  const keep = auto && keeps(xml, slot, st, want.own);
   const price = extra.filters.trade_filters?.filters?.price;
-  if (price && r.total > 100) for (const part of [1 / 3, 2 / 3]) {
+  if (price && r.total > 100 && !(full && !keep)) for (const part of [1 / 3, 2 / 3]) {
     const filters = JSON.parse(JSON.stringify(extra.filters));
     filters.trade_filters.filters.price.min = Math.max(1, Math.round(price.max * part));
     const got = await search({ query: { status: { option: 'securable' }, filters, stats }, sort: { price: part > 0.5 ? 'desc' : 'asc' } }).catch(() => null); // the top band from the budget down
     if (got && got.result && got.result.length) bands.push(got);
   }
   const raw = [], seen = new Set();
-  for (const s of bands) {
-    const ids = spread(s.result.filter((id) => !seen.has(id)), Math.ceil(20 / bands.length));
-    for (const id of ids) seen.add(id);
-    for (let i = 0; i < ids.length; i += 10) raw.push(...(await listings(s, ids.slice(i, i + 10))));
+  let matched = r.total, stopped = '';
+  const sample = async () => {
+    for (const s of bands) {
+      const ids = spread(s.result.filter((id) => !seen.has(id)), Math.ceil(20 / bands.length));
+      for (const id of ids) seen.add(id);
+      for (let i = 0; i < ids.length; i += 10) raw.push(...(await listings(s, ids.slice(i, i + 10))));
+    }
+  };
+  if (keep || !full) await sample();
+  // The cheapest matches rarely beat a good item, so also ask for ones that keep what it gives
+  const must = keep ? keep.stats.map(([text, min]) => ({ id: statIndex.all.find((e) => e.text === text && e.id.startsWith('explicit.'))?.id, value: { min } })).filter((f) => f.id) : [];
+  const all2 = [...main, ...must];
+  const better = (floor) => {
+    const filters = JSON.parse(JSON.stringify(extra.filters));
+    if (floor) {
+      const g = (filters.equipment_filters = filters.equipment_filters || { filters: {} });
+      g.disabled = false;
+      g.filters.dps = { min: Math.max(floor, g.filters.dps?.min || 0) };
+    }
+    return { status: { option: 'securable' }, filters, stats: all2.length ? [{ type: 'and', filters: all2 }] : [] };
+  };
+  try {
+    if (full) {
+      const sampled = raw.length;
+      matched = await everyMatch(keep ? better(keep.floors[keep.floors.length - 1]) : { status: { option: 'securable' }, filters: extra.filters, stats }, seen, raw);
+      matched += sampled; // the cheap sample was read as well
+    } else if (keep) {
+      let got;
+      for (const floor of keep.floors) {
+        const next = await search({ query: better(floor), sort: { price: 'asc' } });
+        if (next.tooComplex) break;
+        got = next;
+        if (got.total >= 20) break;
+      }
+      const ids = spread((got?.result || []).filter((id) => !seen.has(id)), 20);
+      for (let i = 0; i < ids.length; i += 10) raw.push(...(await listings(got, ids.slice(i, i + 10))));
+    }
+  } catch (e) {
+    if (!raw.length) throw e;
+    stopped = e.message; // what was read still counts
   }
   const items = raw.filter(Boolean).map((x) => ({ item: listingToItem(x, slot.replace(/ (Swap|Set 3)$/, '').replace(/ \d$/, '')), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
   if (slot === 'Amulet') for (const x of items) x.item.listingText = unanoint(x.item.listingText);
@@ -187,6 +296,6 @@ async function find(engine, xml, slot, want = {}) {
   })
     .filter(Boolean)
     .sort((a, b) => a.breaks.length - b.breaks.length || b.score - a.score);
-  return { ok: true, auto, url, total: r.total, read: results.length, fetched: items.length, results }; // all of them: the page shows the upgrades, so none may be cut before that
+  return { ok: true, auto, url, total: Math.max(matched, raw.length), stopped, read: results.length, fetched: items.length, results }; // all of them: the page shows the upgrades, so none may be cut before that
 }
-module.exports = { find, givenRes, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId };
+module.exports = { find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId };
