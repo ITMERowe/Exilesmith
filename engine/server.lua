@@ -139,7 +139,8 @@ local function bestSupports(i)
           local gain = (dps(out) - now) / now * 100
           if gain >= 1 then
             found[#found + 1] = { name = gem.name, gain = math.floor(gain * 10 + 0.5) / 10, used = elsewhere[gem.name] or false,
-              lineage = (gem.tags and gem.tags.lineage) and true or false }
+              lineage = (gem.tags and gem.tags.lineage) and true or false,
+              mana = math.floor((out.ManaCost or 0) - (base.ManaCost or 0) + 0.5) }
           end
         end
       end
@@ -152,7 +153,7 @@ local function bestSupports(i)
     if #plain > 0 then found = plain end
     table.sort(found, function(x, y) return x.gain > y.gain end)
     while #found > 3 do table.remove(found) end
-    if #found > 0 then sockets[#sockets + 1] = { current = current or false, options = found } end
+    if #found > 0 then sockets[#sockets + 1] = { add = added or nil, current = current or false, options = found } end
   end
   table.sort(sockets, function(x, y) return x.options[1].gain > y.options[1].gain end)
   build.mainSocketGroup = orig; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
@@ -224,7 +225,9 @@ local function treeAdvice(respec, ws)
     end
   end
   local function mana(o)
-    local cost = o.ManaPerSecondCost or (o.ManaCost or 0) * (o.Speed or 0)
+    -- cost at today's attack speed: attacking faster is a choice, not a mana problem the node creates
+    local cost = (o.ManaCost or 0) * (base.Speed or 0)
+    if cost <= 0 then cost = o.ManaPerSecondCost or 0 end
     local back = (o.ManaRegenRecovery or o.ManaRegen or 0) + (o.ManaLeechGainRate or 0) + flask
     return back, cost
   end
@@ -234,12 +237,15 @@ local function treeAdvice(respec, ws)
     local back, cost = mana(o)
     return back - cost < 0 and back - cost < (back0 - cost0) - 0.5
   end
+  -- leech and regeneration never show in damage or effective HP, so they need a guard of their own
+  local function recovery(o) return (o.LifeLeechGainRate or 0) + (o.LifeRegenRecovery or 0) end
+  local rec0 = recovery(base)
   local function measure(add, remove)
     local ok, o = pcall(calcFunc, { addNodes = add, removeNodes = remove })
     if not ok then return nil end
     local d = d0 > 0 and (dps(o) - d0) / d0 * 100 or 0
     local e = e0 > 0 and ((o.TotalEHP or 0) - e0) / e0 * 100 or 0
-    return { dps = d, ehp = e, score = 0.6 * d + 0.4 * e, unmet = short(o) > short0, starves = starves(o), out = o }
+    return { dps = d, ehp = e, score = 0.6 * d + 0.4 * e, unmet = short(o) > short0, starves = starves(o), bleeds = recovery(o) < rec0 * 0.9, out = o }
   end
   local function plain(n) return not n.ascendancyName and (n.type == "Normal" or n.type == "Notable") and mine(n) end
   local function set(list) local t = {} for _, n in ipairs(list) do t[n] = true end return t end
@@ -277,7 +283,7 @@ local function treeAdvice(respec, ws)
     local via = {}
     for _, n in ipairs(a.node.path) do if n ~= a.node then via[#via + 1] = n.dn end end
     local o = { name = a.node.dn, toward = a.toward, stats = a.node.sd, points = #a.node.path, via = via, add = ids(a.node.path),
-      dps = round(a.m.dps), ehp = round(a.m.ehp), unmet = a.m.unmet, mana = (after or a.m).starves, pool = { mana((after or a.m).out) }, changes = changed((after or a.m).out) }
+      dps = round(a.m.dps), ehp = round(a.m.ehp), unmet = a.m.unmet, mana = (after or a.m).starves, leech = (after or a.m).bleeds, pool = { mana((after or a.m).out) }, changes = changed((after or a.m).out) }
     for k, v in pairs(extra or {}) do o[k] = v end
     return o
   end
@@ -320,6 +326,15 @@ local function treeAdvice(respec, ws)
     return true
   end
 
+  -- a notable, leech or Rage that measures as nothing is something not measured, not something worthless
+  local function unseen(dep, m)
+    if math.abs(m.dps) >= 0.5 or math.abs(m.ehp) >= 0.5 then return false end
+    for _, n in ipairs(dep) do
+      if n.type == "Notable" then return true end
+      for _, line in ipairs(n.sd or {}) do if line:find("Leech") or line:find("Rage") then return true end end
+    end
+    return false
+  end
   -- branches that can be handed back: a node and everything that hangs off it
   local cuts = {}
   for _, node in pairs(spec.allocNodes) do
@@ -330,7 +345,7 @@ local function treeAdvice(respec, ws)
       for _, n in ipairs(dep) do if not plain(n) or unread(n) then fine = false break end end
       if fine and keeps(set(dep)) then
         local m = measure(nil, set(dep))
-        if m and not m.unmet then cuts[#cuts + 1] = { nodes = dep, m = m, per = -m.score / #dep } end
+        if m and not m.unmet and not unseen(dep, m) then cuts[#cuts + 1] = { nodes = dep, m = m, per = -m.score / #dep } end
       end
     end
   end
@@ -407,7 +422,7 @@ local function treeAdvice(respec, ws)
         if joined and #c.nodes >= #a.node.path and not done[c] then
           tried, done[c] = tried + 1, true
           local m = measure(set(a.node.path), gone)
-          if m and not m.unmet and not m.starves then swaps[#swaps + 1] = { a = a, c = c, m = m } end
+          if m and not m.unmet and not m.starves and not m.bleeds then swaps[#swaps + 1] = { a = a, c = c, m = m } end
         end
       end
     end
@@ -514,7 +529,10 @@ local function anoints()
     for _, n in pairs(LoadModule("TreeData/0_5/tree").nodes) do if n.recipe and n.name then recipes[n.name] = n.recipe end end
   end
   local calcFunc, base = build.calcsTab:GetMiscCalculator(build)
-  local function pick(o) return { FullDPS = o.FullDPS, CombinedDPS = o.CombinedDPS, TotalEHP = o.TotalEHP, Mana = o.Mana, Spirit = o.Spirit } end
+  local function pick(o) return {
+    FrenzyChargesMax = o.FrenzyChargesMax, PowerChargesMax = o.PowerChargesMax, EnduranceChargesMax = o.EnduranceChargesMax, MaximumRage = o.MaximumRage,
+    LifeLeechGainRate = o.LifeLeechGainRate, LifeRegenRecovery = o.LifeRegenRecovery, ManaRegenRecovery = o.ManaRegenRecovery, MovementSpeedMod = o.MovementSpeedMod, SpiritUnreserved = o.SpiritUnreserved,
+    FullDPS = o.FullDPS, CombinedDPS = o.CombinedDPS, MinionDPS = o.Minion and o.Minion.CombinedDPS, TotalEHP = o.TotalEHP, Mana = o.Mana, Spirit = o.Spirit } end
   local list, total, checked, deadline = {}, 0, 0, os.clock() + 45
   for id, node in pairs(build.spec.nodes) do
     local recipe = node.type == "Notable" and not node.ascendancyName and (node.recipe or recipes[node.dn])
@@ -574,6 +592,14 @@ local function handle(req)
     end
     return { ok = true, sets = out }
   end
+  if req.cmd == "pick" then
+    loadBuildFromXML(req.xml, "build")
+    local ws = (req.set == 2 or req.set == 3) and req.set or 1
+    build.itemsTab.activeItemSet.weaponSet = ws
+    local main = pickSkill(ws)
+    local g = build.skillsTab.socketGroupList[main]
+    return { ok = true, set = ws, group = main, active = g and g.mainActiveSkill or 1 }
+  end
   if req.cmd == "tree" then
     loadBuildFromXML(req.xml, "build")
     local ws = (req.set == 2 or req.set == 3) and req.set or 1
@@ -589,11 +615,16 @@ local function handle(req)
   end
   if req.cmd == "anoint" then
     loadBuildFromXML(req.xml, "build")
+    if req.set then build.itemsTab.activeItemSet.weaponSet = req.set; pickSkill(req.set) end
     build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
-    return anoints()
+    local r = anoints()
+    local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
+    r.set, r.skill = req.set, skill and skill.activeEffect.grantedEffect.name
+    return r
   end
   if req.cmd == "why" then
     loadBuildFromXML(req.xml, "build")
+    if req.set then build.itemsTab.activeItemSet.weaponSet = req.set; pickSkill(req.set) end
     build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
     return synergy(req.add)
   end

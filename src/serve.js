@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '..'), WEB = path.join(ROOT, 'web'), ENGINE = 
 const { createEngine } = require('../upgrade-checker/src/pobengine.js');
 const finder = createEngine({ log: () => {}, appPath: path.join(ROOT, 'upgrade-checker'), packaged: false });
 const verdict = require('../upgrade-checker/src/core/pobverdict.js');
-const { find, tradeoff, bare } = require('./find.js');
+const { find, judge, unanoint, tradeoff, bare, amuletId, activeBlock } = require('./find.js');
 const { rank, anointNames } = require('./anoint.js');
 // the finder engine holds one build at a time: one request uses it from load to verdict before the next
 let turn = Promise.resolve();
@@ -20,41 +20,56 @@ const ITEM_SLOTS = [[/^Helmets?$/i, ['Helmet']], [/^Body Armours?$/i, ['Body Arm
   [/^Rings?$/i, ['Ring 1', 'Ring 2']], [/^(Shields?|Foci|Focus|Quivers?|Bucklers?)$/i, ['Weapon 2']], [/(Wands?|Sceptres?|Daggers?|Claws?|One Hand|Spears?|Flails?)/i, ['Weapon 1', 'Weapon 2']], [/(Bows?|Staves|Staff|Two Hand|Crossbows?|Talismans?)/i, ['Weapon 1']]];
 
 // calc engine: one persistent PoB process speaking JSON lines (engine/server.lua)
-let calc = null, calcBuf = '', calcWait = null, chain = Promise.resolve();
+let calc = null, calcBuf = '', calcWait = null, calcErr = '', chain = Promise.resolve();
+const settle = (r) => { const w = calcWait; calcWait = null; if (w) w(r); };
 function calcProc() {
-  if (calc && calc.exitCode === null) return calc;
-  calc = spawn(path.join(ENGINE, 'host', 'pobhost.exe'), [path.join(ENGINE, 'server.lua')], {
+  if (calc && calc.exitCode === null && !calc.killed) return calc;
+  calcBuf = calcErr = '';
+  const p = calc = spawn(path.join(ENGINE, 'host', 'pobhost.exe'), [path.join(ENGINE, 'server.lua')], {
     cwd: path.join(ENGINE, 'pob'), windowsHide: true,
     env: { ...process.env, ENGINE_DIR: ENGINE.replace(/\\/g, '/'), HOST_DIR: path.join(ENGINE, 'host') },
   });
-  calc.stderr.on('data', () => {});
+  calc.stderr.on('data', (c) => { calcErr = (calcErr + c).slice(-300); });
   calc.stdout.setEncoding('utf8');
   calc.stdout.on('data', (c) => {
     calcBuf += c; let i;
     while ((i = calcBuf.indexOf('\n')) >= 0) {
       const line = calcBuf.slice(0, i); calcBuf = calcBuf.slice(i + 1);
-      if (line.startsWith('@@') && calcWait) { const w = calcWait; calcWait = null; w(JSON.parse(line.slice(2))); }
+      if (line.startsWith('@@')) settle(JSON.parse(line.slice(2)));
     }
   });
-  calc.on('exit', () => { if (calcWait) { calcWait({ ok: false, error: 'engine stopped' }); calcWait = null; } });
+  // a missing or blocked engine must answer the request, not take the app down or leave it waiting
+  const gone = (why) => { if (calc !== p) return; calc = null; settle({ ok: false, error: `The calculation engine stopped. ${why || calcErr}`.trim() }); };
+  p.on('exit', () => gone()); p.on('error', (e) => gone(e.message)); p.stdin.on('error', () => {});
   return calc;
 }
 // the build as it is with one weapon set in hand and that set's skill as the main one
 function inSet(xml, s) {
+  const out = xml.replace(/(<ItemSet\b[^<>]*?)(\s+(?:weaponSet|useSecondWeaponSet)="[^"<>]*")?(\s*\/?>)/g, `$1 weaponSet="${s.set}"$3`)
+    .replace(/(<Build\b[^<>]*?\bmainSocketGroup=")\d+/, `$1${s.group}`);
+  // groups are numbered within the skill set in use
+  const [from, to] = activeBlock(out, 'SkillSet', 'Skills', 'activeSkillSet');
   let n = 0;
-  return xml.replace(/(<ItemSet\b[^>]*?)(\s+(?:weaponSet|useSecondWeaponSet)="[^"]*")?(\s*\/?>)/g, `$1 weaponSet="${s.set}"$3`)
-    .replace(/(<Build\b[^>]*?\bmainSocketGroup=")\d+/, `$1${s.group}`)
-    .replace(/<Skill [^>]*>/g, (tag) => (++n === s.group ? tag.replace(/\bmainActiveSkill="[^"]*"/, `mainActiveSkill="${s.active}"`) : tag));
+  return out.slice(0, from) + out.slice(from, to).replace(/<Skill [^<>]*>/g, (tag) => (++n === s.group ? tag.replace(/\bmainActiveSkill="[^"]*"/, `mainActiveSkill="${s.active}"`) : tag)) + out.slice(to);
 }
 
-const ask = (req) => (chain = chain.then(() => new Promise((res) => { const p = calcProc(); calcWait = res; p.stdin.write(JSON.stringify(req) + '\n'); })));
+// one request to the engine at a time; one that takes three minutes is stuck, so the engine is restarted
+const ask = (req) => (chain = chain.then(() => new Promise((res) => {
+  const p = calcProc(), timer = setTimeout(() => p.kill(), 180000);
+  calcWait = (r) => { clearTimeout(timer); res(r); };
+  p.stdin.write(JSON.stringify(req) + '\n');
+})));
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.css': 'text/css' };
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok, no) => { let n = 0; const b = []; req.on('data', (c) => { n += c.length; if (n > 20e6) { no(new Error('too large')); req.destroy(); } else b.push(c); }); req.on('end', () => ok(Buffer.concat(b).toString())); });
 
+// only this app's own page may call: any website can reach 127.0.0.1 from the browser
+const ours = (req) => [`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host) && (!req.headers.origin || req.headers.origin === `http://${req.headers.host}`);
+
 module.exports = http.createServer(async (req, res) => {
   try {
+    if (!ours(req)) return send(res, 403, 'Forbidden', 'text/plain');
     if (req.method === 'POST' && req.url === '/api/calc') return send(res, 200, await ask({ cmd: 'load', xml: JSON.parse(await readBody(req)).xml }));
     if (req.method === 'POST' && req.url === '/api/gems') {
       const { xml, group } = JSON.parse(await readBody(req));
@@ -65,8 +80,8 @@ module.exports = http.createServer(async (req, res) => {
       return send(res, 200, await ask({ cmd: 'tree', xml, respec: !!respec, set: Number(set) }));
     }
     if (req.method === 'POST' && req.url === '/api/why') {
-      const { xml, add } = JSON.parse(await readBody(req));
-      return send(res, 200, await ask({ cmd: 'why', xml, add: [].concat(add).map(Number) }));
+      const { xml, add, set } = JSON.parse(await readBody(req));
+      return send(res, 200, await ask({ cmd: 'why', xml, add: [].concat(add).map(Number), set: Number(set) || undefined }));
     }
     if (req.method === 'POST' && req.url === '/api/query') {
       const { xml, slot } = JSON.parse(await readBody(req));
@@ -75,10 +90,13 @@ module.exports = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, query: typeof q.query === 'string' ? JSON.parse(q.query) : q.query });
     }
     if (req.method === 'POST' && req.url === '/api/verdict') {
-      const { xml, item } = JSON.parse(await readBody(req));
+      let { xml, item } = JSON.parse(await readBody(req));
       const cls = (String(item).match(/^Item Class:\s*(.+)$/im) || [])[1] || '';
       const slots = ITEM_SLOTS.find(([re]) => re.test(cls));
       if (!slots) return send(res, 200, { ok: false, error: cls ? `Can't compare "${cls}" yet.` : 'Paste the item as copied in game (Ctrl+C over it), including the Item Class line.' });
+      // anointments move to whatever amulet you buy, so both are compared without
+      const amulet = slots[1][0] === 'Amulet';
+      if (amulet) { xml = bare(xml); item = unanoint(String(item)); }
       // a weapon is tried in every set that already uses its type, each with that set's skill and passives
       const found = slots[1][0].startsWith('Weapon') ? (await ask({ cmd: 'sets', xml, item })).sets : null;
       const sets = Array.isArray(found) && found.length ? found : [null];
@@ -90,22 +108,30 @@ module.exports = http.createServer(async (req, res) => {
         const ci = verdict.hasCI(info.stats);
         out = res;
         // every slot it fits, best first: the player decides which one to give up
-        all.push(...res.map((r, i) => r && r.ok ? { slot: names[i], skill: s && s.skill, ...verdict.judge(r.before, r.after, { ignoreChaos: ci }) } : null)
+        all.push(...res.map((r, i) => r && r.ok ? { slot: names[i], skill: s && s.skill, bare: amulet, ...judge(r.before, r.after, { ignoreChaos: ci }) } : null)
           .filter(Boolean).map(tradeoff).sort((a, b) => b.score - a.score));
       }
       return send(res, 200, all.length ? { ok: true, results: all } : { ok: false, error: (out.find((r) => r && r.error) || {}).error || 'Path of Building could not read this item.' });
     }
     if (req.method === 'POST' && req.url === '/api/find') {
       const { xml, slot, filters } = JSON.parse(await readBody(req));
-      if (!SLOTS.includes(slot)) return send(res, 200, { ok: false, error: 'No search for that slot.' });
-      return send(res, 200, await inTurn(() => find(finder, xml, slot, filters || {})));
+      const m = String(slot).match(/^(Weapon [12])( Swap| Set 3)$/);
+      if (!SLOTS.includes(m ? m[1] : slot)) return send(res, 200, { ok: false, error: 'No search for that slot.' });
+      // a weapon is judged in its own set, with that set's skill and passives
+      let build = xml;
+      if (/^Weapon/.test(slot)) {
+        const s = await ask({ cmd: 'pick', xml, set: m ? (m[2] === ' Swap' ? 2 : 3) : 1 });
+        if (!s.ok) return send(res, 200, s);
+        build = inSet(xml, s);
+      }
+      return send(res, 200, await inTurn(() => find(finder, build, slot, filters || {})));
     }
     // every notable tried as the amulet's anointment, against the one it has now
     if (req.method === 'POST' && req.url === '/api/anoint') {
-      const { xml } = JSON.parse(await readBody(req));
-      const r = await ask({ cmd: 'anoint', xml: bare(xml) });
+      const { xml, set } = JSON.parse(await readBody(req));
+      const r = await ask({ cmd: 'anoint', xml: bare(xml), set: Number(set) || undefined });
       if (!r.ok) return send(res, 200, r);
-      return send(res, 200, { ...rank(r, anointNames(xml)), noAmulet: !/<Slot [^>]*name="Amulet"[^>]*itemId="[1-9]|<Slot [^>]*itemId="[1-9]\d*"[^>]*name="Amulet"/.test(xml) });
+      return send(res, 200, { ...rank(r, anointNames(xml)), noAmulet: !amuletId(xml) });
     }
     if (req.url === '/api/ping') return send(res, 200, { ok: true });
     // static files, kept inside web/

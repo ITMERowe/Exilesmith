@@ -45,6 +45,23 @@ function rolls(slot, text) {
   return new Set((TIERS[`${cls}|${norm(text)}`] || []).map((x) => x[0])).size >= 3;
 }
 
+// the resistance the item now in a slot gives, which leaves with it
+function givenRes(xml, slot, el) {
+  const block = xml.slice(...activeBlock(xml, 'ItemSet', 'Items', 'activeItemSet'));
+  const tag = (block.match(/<Slot\b[^<>]*>/g) || []).find((t) => t.includes(`name="${slot}"`));
+  const id = tag && (tag.match(/\bitemId="([1-9]\d*)"/) || [])[1];
+  const at = id ? xml.search(new RegExp(`<Item id="${id}"[^<>]*>`)) : -1;
+  if (at < 0) return 0;
+  const text = xml.slice(at, xml.indexOf('</Item>', at));
+  // a saved roll is either "+33%" or a range "+(36-40)%" with its place in the range in {range:0.75}
+  return text.split('\n').reduce((sum, line) => {
+    const m = line.match(/\+\(?(\d+)(?:-(\d+)\))?% to ([A-Za-z ]+?) Resistances?/);
+    if (!m || !(m[3].includes(el) || /all Elemental/i.test(m[3]))) return sum;
+    const at = Number((line.match(/\{range:([\d.]+)\}/) || [])[1] ?? 0.5);
+    return sum + Math.round(Number(m[1]) + (Number(m[2] ?? m[1]) - Number(m[1])) * at);
+  }, 0);
+}
+
 // PoB's stat picks for a slot, kept so searching again is quicker
 let cache = {};
 async function prepare(engine, xml, slot) {
@@ -57,7 +74,7 @@ async function prepare(engine, xml, slot) {
   const pq = await engine.makeQuery({ slot, weights: [{ stat: dmg, weightMult: 0.6 }, { stat: 'TotalEHP', weightMult: 0.4 }] });
   const parsed = typeof pq.query === 'string' ? JSON.parse(pq.query) : pq.query;
   const all = parsed.query || parsed;
-  const short = ['Fire', 'Cold', 'Lightning'].filter((e) => st[`${e}Resist`] < (st[`${e}ResistMax`] || 75) - 0.5 && !(st[`${e}ResistTotal`] > st[`${e}Resist`] + 0.5));
+  const short = ['Fire', 'Cold', 'Lightning'].filter((e) => Math.max(st[`${e}Resist`], st[`${e}ResistTotal`] ?? -Infinity) - givenRes(xml, slot, e) < (st[`${e}ResistMax`] || 75) - 0.5);
 
   // upgrade-checker's signed-out rule (trade/queries.js countOnly): N of your key stats at half a good roll or better.
   // PoB gives each stat's typical gain ("mean") and gain per point ("weight"), so mean/weight is a typical roll.
@@ -71,8 +88,24 @@ async function prepare(engine, xml, slot) {
 }
 
 // Anointments are re-applied to whatever amulet you buy, so amulets are compared bare: yours loses its own too.
+// where the chosen <tag> of a build with several starts and ends (plain scans: a hostile code can't stall them)
+function activeBlock(xml, tag, holder, attr) {
+  const want = (xml.match(new RegExp(`<${holder}\\b[^<>]*?\\b${attr}="(\\d+)"`)) || [])[1];
+  const opens = [...xml.matchAll(new RegExp(`<${tag}\\b[^<>]*>`, 'g'))];
+  const m = opens.find((o) => new RegExp(`\\bid="${want}"`).test(o[0])) || opens[0];
+  if (!m) return [0, xml.length];
+  const end = xml.indexOf(`</${tag}>`, m.index);
+  return [m.index, end < 0 ? xml.length : end];
+}
+// the item id in the amulet slot of the item set in use
+function amuletId(xml) {
+  const block = xml.slice(...activeBlock(xml, 'ItemSet', 'Items', 'activeItemSet'));
+  const slot = (block.match(/<Slot\b[^<>]*>/g) || []).find((t) => /\bname="Amulet"/.test(t));
+  return (slot && (slot.match(/\bitemId="([1-9]\d*)"/) || [])[1]) || null;
+}
+const unanoint = (text) => text.replace(/^(\{enchant\})?Allocates [^\n]*(\n|$)/gm, '');
 function bare(xml) {
-  const id = ((xml.match(/<Slot [^>]*name="Amulet"[^>]*>/) || [''])[0].match(/itemId="(\d+)"/) || [])[1];
+  const id = amuletId(xml);
   if (!id) return xml;
   return xml.replace(new RegExp(`<Item id="${id}"[^>]*>[\\s\\S]*?</Item>`), (item) => {
     const cut = item.replace(/\r?\n[^\n]*\{enchant\}Allocates [^\r\n<]*/g, '');
@@ -81,19 +114,24 @@ function bare(xml) {
   });
 }
 
+// Path of Building's verdict, plus life leech: it moves neither damage nor effective HP (needs setup.ps1's patch)
+function judge(before, after, opts) {
+  const v = verdict.judge(before, after, opts);
+  const a = before?.LifeLeechGainRate || 0, b = after?.LifeLeechGainRate || 0;
+  if (!v || Math.abs(b - a) < 1) return v;
+  v.leech = { from: a, to: b };
+  if (b < a * 0.75) {
+    v.breaks.push(`Life leech drops ${Math.round((1 - b / a) * 100)}%`);
+    if (/^(upgrade|small|same)$/.test(v.verdict)) v.verdict = v.score > 0 ? 'risky' : 'downgrade';
+  }
+  return v;
+}
 // "Upgrade" means nothing that matters goes down; a gain bought with a loss is a trade-off
-const tradeoff = (x) => (/^(upgrade|small)$/.test(x.verdict) && (x.dps.pct < 0 || x.ehp.pct < 0 || x.resLoss.length) ? { ...x, verdict: 'tradeoff' } : x);
+// a dip under 1% is noise from a swapped attribute, not a reason to hide an upgrade
+const tradeoff = (x) => (/^(upgrade|small)$/.test(x.verdict) && (x.dps.pct <= -1 || x.ehp.pct <= -1) ? { ...x, verdict: 'tradeoff' } : x);
 
 // n of the list, evenly from first to last
 const spread = (a, n) => (a.length <= n ? a : Array.from({ length: n }, (_, i) => a[Math.round((i * (a.length - 1)) / (n - 1))]));
-// n results, taking the best left in each price band by turns, then back in their ranked order
-function mix(ranked, n) {
-  const bands = [...new Set(ranked.map((x) => x.band))].map((b) => ranked.filter((x) => x.band === b));
-  const out = new Set();
-  for (let i = 0; out.size < Math.min(n, ranked.length); i++) for (const b of bands) if (b[i] && out.size < n) out.add(b[i]);
-  return ranked.filter((x) => out.has(x));
-}
-
 async function find(engine, xml, slot, want = {}) {
   // how far under the form's minimums a roll may be, in percent (the form's slider)
   const slack = Number.isFinite(Number(want.slack ?? 20)) ? Math.min(50, Math.max(0, Number(want.slack ?? 20))) : 20;
@@ -131,23 +169,24 @@ async function find(engine, xml, slot, want = {}) {
     if (got && got.result && got.result.length) bands.push(got);
   }
   const raw = [], seen = new Set();
-  for (const [band, s] of bands.entries()) {
+  for (const s of bands) {
     const ids = spread(s.result.filter((id) => !seen.has(id)), Math.ceil(20 / bands.length));
     for (const id of ids) seen.add(id);
-    for (let i = 0; i < ids.length; i += 10) raw.push(...(await listings(s, ids.slice(i, i + 10))).map((x) => x && { ...x, band }));
+    for (let i = 0; i < ids.length; i += 10) raw.push(...(await listings(s, ids.slice(i, i + 10))));
   }
-  const items = raw.filter(Boolean).map((x) => ({ band: x.band, item: listingToItem(x, slot.replace(/ \d$/, '')), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
+  const items = raw.filter(Boolean).map((x) => ({ item: listingToItem(x, slot.replace(/ (Swap|Set 3)$/, '').replace(/ \d$/, '')), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
+  if (slot === 'Amulet') for (const x of items) x.item.listingText = unanoint(x.item.listingText);
   // only the slot asked about: a ring for one finger says nothing about replacing the other
   const slots = [slot];
   const out = items.length ? await engine.evalItems(items.flatMap((x) => slots.map((s) => ({ slot: s, text: x.item.listingText })))) : [];
   const ci = verdict.hasCI(st);
   const results = items.map((it, i) => {
-    const judged = out.slice(i * slots.length, (i + 1) * slots.length).map((o, j) => o && o.ok ? { slot: slots[j], ...verdict.judge(o.before, o.after, { ignoreChaos: ci }) } : null).filter(Boolean);
+    const judged = out.slice(i * slots.length, (i + 1) * slots.length).map((o, j) => o && o.ok ? { slot: slots[j], ...judge(o.before, o.after, { ignoreChaos: ci }) } : null).filter(Boolean);
     const best = verdict.best(judged);
-    return best ? { ...tradeoff(best), band: it.band, price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText } : null;
+    return best ? { ...tradeoff(best), price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText } : null;
   })
     .filter(Boolean)
     .sort((a, b) => a.breaks.length - b.breaks.length || b.score - a.score);
-  return { ok: true, auto, url, total: r.total, read: results.length, fetched: items.length, results: mix(results, 10).map(({ band, ...x }) => x) };
+  return { ok: true, auto, url, total: r.total, read: results.length, fetched: items.length, results }; // all of them: the page shows the upgrades, so none may be cut before that
 }
-module.exports = { find, tradeoff, rolls, bare, spread, mix };
+module.exports = { find, givenRes, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId };

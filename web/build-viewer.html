@@ -709,6 +709,8 @@ async function toXml(t){
   const u=Uint8Array.from(b,c=>c.charCodeAt(0));
   return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate'))).text();
 }
+// a build can hold several item and skill sets: the one Path of Building has selected
+const inUse=(d,holder,attr,tag)=>d.querySelector(`${tag}[id="${d.querySelector(holder)?.getAttribute(attr)}"]`)||d.querySelector(tag);
 async function load(t){
   const tt=(t||'').trim();
   if(/^https?:\/\/(www\.)?poe\.ninja\//i.test(tt)){setMsg("A browser can't read poe.ninja pages directly. Open the link, copy its Import Code for Path of Building, and paste that here.",true);return}
@@ -730,7 +732,7 @@ const VERD={tradeoff:['Trade-off','warn'],upgrade:['Upgrade','good'],small:['Sma
 function gainLose(v){
   const up=[],down=[], f=x=>Number(x).toLocaleString('en',{maximumFractionDigits:1});
   const add=(label,from,to,unit='')=>{if(from==null||to==null||Math.abs(to-from)<0.5)return;(to>from?up:down).push(`${label} ${to>from?'+':'−'}${f(Math.abs(to-from))}${unit} (${f(Math.round(from))}${unit} → ${f(Math.round(to))}${unit})`)};
-  add('Damage',v.dps.from,v.dps.to); add('Effective HP',v.ehp.from,v.ehp.to);
+  add('Damage',v.dps.from,v.dps.to); add('Effective HP',v.ehp.from,v.ehp.to); if(v.leech)add('Life leech per second',v.leech.from,v.leech.to);
   for(const [n,d] of [['Life',v.life],['Energy shield',v.es],['Mana',v.mana],['Spirit',v.spirit]])if(d)add(n,d.from,d.to);
   for(const r of v.res)add(r.el+' resistance',r.from,r.to,'%');
   if(v.speed)add('Movement speed',v.speed.from,v.speed.to,'%');
@@ -756,7 +758,7 @@ $('cgo').onclick=async()=>{
     const r=await (await fetch('/api/verdict',{method:'POST',body:JSON.stringify({xml:window.XML,item})})).json();
     if(!r.ok)throw new Error(r.error);
     out.innerHTML=r.results.map(v=>{const [lab,cls]=VERD[v.verdict]||[v.verdict,''], now=[].concat(EQ[v.slot]||[]).length?tip(EQ[v.slot]).name:'';
-      return `<div class="verdict ${cls}"><b>${lab}</b><span>in ${esc(v.slot.replace(' Swap',', set II').replace(' Set 3',', set III'))}${v.skill?' ('+esc(v.skill)+')':''}${now?', replacing '+esc(now):''}</span></div>`+glHtml(v)}).join('');
+      return `<div class="verdict ${cls}"><b>${lab}</b><span>in ${esc(v.slot.replace(' Swap',', set II').replace(' Set 3',', set III'))}${v.skill?' ('+esc(v.skill)+')':''}${now?', replacing '+esc(now):''}${v.bare?', both without anointments':''}</span></div>`+glHtml(v)}).join('');
   }catch(e){out.innerHTML=`<p class="sub">${esc(e.message)}</p>`}
 };
 // Find upgrades: the server searches the trade site, then Path of Building judges every listing in your build
@@ -845,13 +847,6 @@ document.addEventListener('submit',e=>{
   if(sweeping){form.nextElementSibling.innerHTML='<p class="sub">Upgrade is searching every item. Press Search when it has finished.</p>';return}
   runSearch(form);
 });
-// A weapon in set II or III is judged by trading places with set I's: Path of Building only counts the set
-// the main skill uses, so this shows what each listing would do for your main skill.
-function searchBuild(slot){
-  const m=slot.match(/^(Weapon [12])( Swap| Set 3)$/); if(!m)return {xml:window.XML,slot};
-  const xml=window.XML.replace(new RegExp('name="(Weapon [12])('+m[2]+')?"','g'),(_,w,other)=>'name="'+w+(other?'':m[2])+'"');
-  return {xml,slot:m[1]};
-}
 // one slot's search; true when it finished, otherwise the reason it did not
 // Way of the Stonefist (node 39595) rewrites equipped gloves, which Path of Building does not do
 // shortcut: looks at every passive spec in the code, not only the active one
@@ -863,16 +858,16 @@ async function runSearch(form){
   let failed='';
   out.innerHTML=`<p class="sub busy" role="status">Searching, about 30 seconds.</p>`;
   try{
-    const r=await (await fetch('/api/find',{method:'POST',body:JSON.stringify({...searchBuild(slot),filters:{...Object.fromEntries(new FormData(form)),stats:[...form.querySelectorAll('.smod')].filter(m=>m.firstElementChild.checked).map(m=>({id:m.firstElementChild.dataset.id,min:m.lastElementChild.value}))}})})).json();
+    const r=await (await fetch('/api/find',{method:'POST',body:JSON.stringify({xml:window.XML,slot,filters:{...Object.fromEntries(new FormData(form)),stats:[...form.querySelectorAll('.smod')].filter(m=>m.firstElementChild.checked).map(m=>({id:m.firstElementChild.dataset.id,min:m.lastElementChild.value}))}})})).json();
     if(!r.ok)throw new Error(r.error||'no search');
     const link=`https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(LEAGUE)}/${gzB64(JSON.stringify(r.url.query))}`;
-    const good=r.results.filter(x=>x.verdict==='upgrade'||x.verdict==='small');
+    const good=r.results.filter(x=>x.verdict==='upgrade'||x.verdict==='small'), trades=r.results.filter(x=>(x.verdict==='tradeoff'||x.verdict==='resloss')&&x.score>0);
     const pc=x=>x==null?'n/a':(x>0?'+':'')+x+'%';
     // skills only your current item grants go on the "lose" side
     const grants=t=>[...String(t||'').matchAll(/Grants Skill: (?:Level \d+ )?([^\n,]+)/g)].map(m=>m[1].trim());
     const now=grants([].concat(EQ[slot]||[]).join('\n'));
-    out.innerHTML=(slot==='Gloves'&&stonefist()?`<p class="warnline" role="note">${STONE}, so these glove results are unreliable.</p>`:'')+`<p class="sub">${good.length?`${good.length} upgrade${good.length===1?"":"s"} in the ${r.read} cheapest of ${r.total.toLocaleString()}.`:r.total?`No better option in the ${r.read} cheapest of ${r.total.toLocaleString()} listings that match your filters.`:'No listings match your filters.'} <a href="${link}" target="_blank" rel="noopener noreferrer">Open on trade site</a></p>`+(r.results.length?'':'<p class="sub">No listings to compare. Loosen a filter and search again.</p>')+
-      good.map(x=>{const [lab,cls]=VERD[x.verdict]||[x.verdict,''], has=grants(x.text), L=x.text.split('\n');
+    out.innerHTML=(slot==='Gloves'&&stonefist()?`<p class="warnline" role="note">${STONE}, so these glove results are unreliable.</p>`:'')+`<p class="sub">${good.length||trades.length?`${good.length} upgrade${good.length===1?"":"s"}${trades.length?` and ${trades.length} trade-off${trades.length===1?'':'s'}`:''} in ${r.read} of ${r.total.toLocaleString()} listings checked.`:r.total?`No better option in the ${r.read} listings checked of ${r.total.toLocaleString()} that match your filters.`:'No listings match your filters.'} <a href="${link}" target="_blank" rel="noopener noreferrer">Open on trade site</a></p>`+(r.results.length?'':'<p class="sub">No listings to compare. Loosen a filter and search again.</p>')+
+      [...good,...trades].map(x=>{const [lab,cls]=VERD[x.verdict]||[x.verdict,''], has=grants(x.text), L=x.text.split('\n');
         const f=v=>Number(v).toLocaleString('en',{maximumFractionDigits:Math.abs(v)<100?1:0});
         const lost=now.filter(n=>!has.includes(n)), warn=x.breaks.filter(t=>!/damage drops/i.test(t));
         if(slot==='Gloves'&&stonefist())warn.push('Stonefist not counted');
@@ -911,7 +906,6 @@ const SWEEP_PAUSE=15000;
 async function sweep(pane){
   const status=pane.querySelector('[role=status]'), btn=pane.querySelector('button'), list=pane.querySelector('.res'), xml=window.XML;
   let slots=[...new Set([...document.querySelectorAll('.eq .bestup')].map(b=>b.dataset.slot))];
-  if(slots.includes('Ring 1'))slots=slots.filter(n=>n!=='Ring 2'); // a ring listing is already tried on both fingers
   sweeping=true; pane.stop=false; btn.textContent='Stop'; list.innerHTML='';
   let done=0, found=0, why='';
   for(const slot of slots){
@@ -921,14 +915,14 @@ async function sweep(pane){
     const from=getPane(slot), res=await runSearch(from.querySelector('form'));
     if(res!==true){why=res;break}   // the first refusal ends it; nothing is retried
     done++;
-    for(const card of [...from.querySelectorAll('.res .hit')].filter(c=>['upgrade','small'].includes(c.dataset.v)).slice(0,3)){
-      const c=card.cloneNode(true); c.querySelector('.hh2 small').textContent=slot.replace(/^Ring \d$/,'Ring')+' · '+c.querySelector('.hh2 small').textContent;
+    for(const card of [...from.querySelectorAll('.res .hit')].filter(c=>['upgrade','small','tradeoff','resloss'].includes(c.dataset.v)).slice(0,3)){
+      const c=card.cloneNode(true); c.querySelector('.hh2 small').textContent=slot+' · '+c.querySelector('.hh2 small').textContent;
       const after=[...list.children].find(o=>+o.dataset.breaks>+c.dataset.breaks||(+o.dataset.breaks===+c.dataset.breaks&&+o.dataset.score<+c.dataset.score));
       list.insertBefore(c,after||null); found++;
     }
   }
   sweeping=false; btn.textContent='Search again';
-  status.textContent=(found||!done?`${found} upgrade${found===1?'':'s'} from ${done} of ${slots.length} items, biggest gain first.`:`No better option for ${done} of ${slots.length} items in the cheapest listings.`)+(why?` Stopped: ${why}`:done<slots.length?' Stopped early.':'');
+  status.textContent=(found||!done?`${found} upgrade${found===1?'':'s'} and trade-offs from ${done} of ${slots.length} items, biggest gain first.`:`No better option for ${done} of ${slots.length} items in the cheapest listings.`)+(why?` Stopped: ${why}`:done<slots.length?' Stopped early.':'');
 }
 
 // Path of Building's own numbers, from the local server (serve.py). Without it the viewer falls back to the saved stats.
@@ -940,7 +934,7 @@ async function runEngine(xml,d){
     if(!r.ok)throw new Error(r.error||'engine error');
     window.ENG={};for(const s of r.skills)window.ENG[s.name]={...s.out,group:s.group};
     if(window.LAST===d)render(d); setMsg('');
-  }catch(e){window.ENG=null;setMsg('');console.warn('engine unavailable:',e.message)}
+  }catch(e){window.ENG=null;setMsg("Path of Building couldn't calculate this build, so these are the saved numbers. "+e.message,true)}
 }
 // the bar under a skill's damage: how its hit splits by damage type
 const DTYPES=[['Physical','#c9ced6'],['Fire','#ff6b4a'],['Cold','#5aa9ff'],['Lightning','#ffd84d'],['Chaos','#d04ad0']];
@@ -1144,7 +1138,7 @@ function treeInfo(d){
 // the notable the amulet grants: not a spent point, so it is drawn apart from the allocated ones
 function anointed(){
   const x=new DOMParser().parseFromString(window.XML||'<a/>','text/xml');
-  const id=x.querySelector('Slot[name="Amulet"]')?.getAttribute('itemId');
+  const id=(inUse(x,'Items','activeItemSet','ItemSet')||x).querySelector('Slot[name="Amulet"]')?.getAttribute('itemId');
   const name=(x.querySelector(`Item[id="${id}"]`)?.textContent.match(/\{enchant\}Allocates ([^\r\n]+)/)||[])[1]?.trim();
   const i=name&&Object.keys(TN).find(k=>TN[k][3]===name&&!TN[k][4]);
   return i?+i:null;
@@ -1217,10 +1211,10 @@ function focusNodes(ids){
   $('tsvg').setAttribute('viewBox',TV.vb.join(' '));
 }
 // which gear, support, passive or assumption a gain leans on, measured by switching each one off
-async function explain(x,el,xml){
+async function explain(x,el,xml,set){
   if(!el)return;
   try{
-    x.syn||=fetch('/api/why',{method:'POST',body:JSON.stringify({xml,add:x.add})}).then(r=>r.json()).then(r=>{if(!r.ok)throw new Error(r.error||'no answer');return r});
+    x.syn||=fetch('/api/why',{method:'POST',body:JSON.stringify({xml,add:x.add,set})}).then(r=>r.json()).then(r=>{if(!r.ok)throw new Error(r.error||'no answer');return r});
     const r=await x.syn, l=Array.isArray(r.list)?r.list:[], sign=v=>(v>0?'+':'')+v+'%';
     el.innerHTML=l.length?l.map(s=>{const up=Math.abs(s.without)<Math.abs(r.full);
       return `<span>${up?'Works with':'Overlaps with'} your <b>${esc(s.name)}</b> (${s.kind}): ${sign(r.full)} ${esc(r.key)} with it, ${sign(s.without)} without.</span>`}).join('')
@@ -1233,7 +1227,7 @@ function showAdvice(){
   out.innerHTML=on?ADV.html:''; $('tree').querySelectorAll('[data-adv]').forEach(b=>b.disabled=on&&!!ADV.busy);
   if(!on)return;
   const cards=out.querySelectorAll('[data-i]');
-  const pick=b=>{cards.forEach(c=>c.setAttribute('aria-pressed',c===b));const x=ADV.list[b.dataset.i];markNodes(x.add,x.remove);explain(x,b.querySelector('.syn'),ADV.xml)};
+  const pick=b=>{cards.forEach(c=>c.setAttribute('aria-pressed',c===b));const x=ADV.list[b.dataset.i];markNodes(x.add,x.remove);explain(x,b.querySelector('.syn'),ADV.xml,ADV.set)};
   cards.forEach(b=>b.onclick=()=>{pick(b);const x=ADV.list[b.dataset.i];focusNodes([...x.add,...(x.remove||[])])});
   const x=out.querySelector('[data-close]'); if(x)x.onclick=()=>{ADV=null;markNodes([]);showAdvice()};
   if(cards.length)pick(cards[0]);
@@ -1255,13 +1249,13 @@ async function advise(respec){
       const ch=(Array.isArray(x.changes)?x.changes:[]).map(([n,a,b])=>`<span class="ch"><span>${n}</span><span>${num(a)} → <b class="${b>a?'up':'down'}">${num(b)}</b></span></span>`).join('');
       const lost=Array.isArray(x.lost)?x.lost:[];
       const [back,cost]=[].concat(x.pool||[]);
-      if(cost>0)lines.push(`Mana: ${num(Math.round(back))}/s comes back against ${num(Math.round(cost))}/s spent attacking nonstop${back>=cost?', so you keep up.':x.mana?', and this makes it worse.':', no worse than now.'}`);
+      if(cost>0)lines.push(`Mana: ${num(Math.round(back))}/s comes back against ${num(Math.round(cost))}/s spent attacking nonstop at your current speed${back>=cost?', so you keep up.':x.mana?', and this makes it worse.':', no worse than now.'}`);
       return `<span class="why"><strong>Why it works for you</strong><span class="syn">Checking what it works with…</span><strong>What changes</strong>${lines.map(l=>`<span>${l}</span>`).join('')}${ch}${lost.length?`<strong>You give up</strong><span>${tally(lost)}</span>`:''}</span>`};
     const roman='I'.repeat(r.set||1), head=`<div class="advh"><h3>${respec?'Respec upgrades':'Next to take'}</h3><button type="button" class="btn sm" data-close>Close</button></div>`
       +(hasSet(1)||hasSet(2)||r.free?`<p class="sub">Measured with weapon set ${roman}${r.skill?` and ${esc(r.skill)}`:''}.${r.nodmg?' Your main skill does no damage with these weapons, so only effective HP is judged.':''} Press again after switching set. Handing back a common point changes every set.${r.free?` You have ${r.free} unused weapon set point${r.free===1?'':'s'} in set ${roman}: spend them on these first.`:''}</p>`:'');
-    ADV={xml,list,title:respec,html:head+(list.length?`<p class="sub">${respec?'Each is one swap on its own. Green is gained, red is lost.':'Best gain per point first.'} Main skill damage and effective HP only; keystones left out.${respec?' Swaps that would leave you short of mana are not shown.':''}</p>
+    ADV={xml,set:r.set,list,title:respec,html:head+(list.length?`<p class="sub">${respec?'Each is one swap on its own. Green is gained, red is lost.':'Best gain per point first.'} Main skill damage and effective HP only; keystones left out.${respec?' Swaps that would leave you short of mana are not shown.':''}</p>
       <ul class="advl">${list.map((x,i)=>`<li><button type="button" data-i="${i}" aria-pressed="false"><span class="top"><b>${esc(x.name)}</b><span class="pts">${x.points} pt${x.points===1?'':'s'}</span></span>
-      <span class="chips">${pc('damage',x.dps)}${pc('eff. HP',x.ehp)}${respec?'':[[x.dps,'damage'],[x.ehp,'eff. HP']].filter(v=>v[0]>0).map(v=>`<span class="perpt">${Math.round(v[0]/x.points*10)/10}% ${v[1]} per point</span>`).join('')}${x.unmet?'<em>Attribute requirement not met</em>':''}${x.mana?'<em>Harder on your mana</em>':''}</span>
+      <span class="chips">${pc('damage',x.dps)}${pc('eff. HP',x.ehp)}${respec?'':[[x.dps,'damage'],[x.ehp,'eff. HP']].filter(v=>v[0]>0).map(v=>`<span class="perpt">${Math.round(v[0]/x.points*10)/10}% ${v[1]} per point</span>`).join('')}${x.unmet?'<em>Attribute requirement not met</em>':''}${x.mana?'<em>Harder on your mana</em>':''}${x.leech?'<em>Less life leech or regeneration</em>':''}</span>
       <span class="what">${[].concat(x.stats||[]).map(t=>`<span>${esc(t)}</span>`).join('')}</span>
       ${x.removed?`<span class="back"><strong>Hand back</strong> ${tally(x.removed)}</span>`:''}${why(x)}</button></li>`).join('')}</ul>`
       :`<p class="sub">${respec?'No better option: no swap of a few points adds damage or effective HP at a reasonable cost.':'No better option: no notable within 7 points adds damage or effective HP.'}</p>`)};
@@ -1269,20 +1263,21 @@ async function advise(respec){
   showAdvice();
 }
 async function anoint(){
-  const xml=window.XML; ADV={xml,busy:true,html:'Trying every anointment in Path of Building, up to a minute.',list:[]}; showAdvice();
+  const xml=window.XML, set=(swap['Weapon 1']||0)+1; ADV={xml,busy:true,html:'Trying every anointment in Path of Building, up to a minute.',list:[]}; showAdvice();
   try{
-    const r=await (await fetch('/api/anoint',{method:'POST',body:JSON.stringify({xml})})).json();
+    const r=await (await fetch('/api/anoint',{method:'POST',body:JSON.stringify({xml,set})})).json();
     if(!r.ok)throw new Error(r.error||'no result');
     const pc=(n,v)=>v?`<i class="${v>0?'good':'bad'}"><b>${v>0?'+':''}${v}${n==='mana'||n==='spirit'?'':'%'}</b> ${n}</i>`:'';
     const list=r.list.map(x=>({...x,add:Object.keys(TN).map(Number).filter(i=>TN[i][3]===x.name)}));
     const have=r.now?`Your amulet has ${esc(r.now)}. Changes are against it.`:r.noAmulet?'No amulet equipped, so a plain one was used.':'Your amulet has no anointment.';
     const w=r.nowWorth||{}, worth=[w.dps?`${w.dps}% damage`:'',w.ehp?`${w.ehp}% effective HP`:''].filter(Boolean).join(' and ');
     const back=r.now&&r.nowStats?`<span class="back"><strong>You give up</strong> ${esc(r.now)}: ${[].concat(r.nowStats).map(esc).join(', ')}${worth?` (worth ${worth} to you)`:''}</span>`:'';
-    ADV={xml,list,html:`<div class="advh"><h3>Anointments</h3><button type="button" class="btn sm" data-close>Close</button></div><p class="sub">${have}${r.checked<r.total?` Time ran out after ${r.checked} of ${r.total}.`:''}</p>`
+    ADV={xml,set:r.set,list,html:`<div class="advh"><h3>Anointments</h3><button type="button" class="btn sm" data-close>Close</button></div><p class="sub">${have}${(hasSet(1)||hasSet(2))&&r.skill?` Measured with weapon set ${'I'.repeat(r.set||1)} and ${esc(r.skill)}.`:''}${r.checked<r.total?` Time ran out after ${r.checked} of ${r.total}.`:''}</p>`
       +(list.length?`<ul class="advl">${list.map((x,i)=>`<li><button type="button" data-i="${i}" aria-pressed="false"><span class="top"><b>${esc(x.name)}</b></span>
       <span class="chips">${pc('damage',x.dps)}${pc('eff. HP',x.ehp)}${pc('mana',x.mana)}${pc('spirit',x.spirit)}</span>
       <span class="what">${[].concat(x.stats||[]).map(t=>`<span>${esc(t)}</span>`).join('')}</span>${back}</button></li>`).join('')}</ul>`
-      :`<p class="sub">No better option: ${r.now?'no anointment beats the one you have':'no anointment adds damage or effective HP'}.</p>`)};
+      :`<p class="sub">No better option: ${r.now?'no anointment beats the one you have':'no anointment adds damage or effective HP'}.</p>`)
+      +(r.unscoredTotal?`<p class="sub"><b>Not scored</b> (${r.unscoredTotal}): these change neither damage nor effective HP. ${r.unscored.map(u=>`${esc(u.name)}: ${esc(u.changes.join(', '))}`).join('. ')}${r.unscoredTotal>r.unscored.length?'…':'.'}</p>`:'')};
   }catch(err){ADV={xml,list:[],html:esc("Couldn't check anointments: "+err.message)}}
   showAdvice();
 }
@@ -1293,7 +1288,7 @@ function render(d){
 
   const items={};
   d.querySelectorAll('Items > Item').forEach(i=>items[i.getAttribute('id')]=i.textContent.split('\n').map(s=>s.trim()).filter(Boolean));
-  const set=d.querySelector('ItemSet'), eq={};
+  const set=inUse(d,'Items','activeItemSet','ItemSet'), eq={};
   if(set)set.querySelectorAll('Slot').forEach(s=>{const id=s.getAttribute('itemId'); if(id!=='0'&&items[id])eq[s.getAttribute('name')]=items[id]});
 
   EQ=eq; drawInv();
@@ -1343,7 +1338,7 @@ function render(d){
   const gemName=g=>g.getAttribute('nameSpec')||g.getAttribute('skillId')||'?';
   const isSup=g=>/Support/i.test(g.getAttribute('gemId')||g.getAttribute('skillId')||'');
   const cards=[]; // one entry per distinct skill; gem copies win over item/ascendancy-granted copies
-  [...d.querySelectorAll('Skills Skill')].forEach((el,n)=>{
+  [...(inUse(d,'Skills','activeSkillSet','SkillSet')?.querySelectorAll('Skill')||d.querySelectorAll('Skills Skill'))].forEach((el,n)=>{
     const src=el.getAttribute('source')||''; if(/^Default Attack/.test(src))return;
     const gems=[...el.querySelectorAll('Gem')].filter(g=>g.getAttribute('enabled')!=='false'), act=gems.filter(g=>!isSup(g)), sup=gems.filter(isSup);
     const main=act[0]||gems[0]; if(!main)return;
@@ -1418,8 +1413,8 @@ document.addEventListener('click',async e=>{
   try{
     const r=await (await fetch('/api/gems',{method:'POST',body:JSON.stringify({xml:window.XML,group:b.dataset.group})})).json();
     if(!r.ok)throw new Error(r.error||'no result');
-    const opt=(o,best)=>`<span class="opt${best?' best':''}"><span>${esc(o.name)}</span><i>+${o.gain}%</i>${o.lineage?'<em>Lineage</em>':''}${o.used?'<em>In use elsewhere</em>':''}</span>`;
-    const list=(Array.isArray(r.sockets)?r.sockets:[]).map(s=>`<li><b>${s.current?esc(s.current):'Free socket'}</b>${opt(s.options[0],true)}<span class="alts">${s.options.slice(1).map(o=>opt(o)).join('')}</span></li>`).join('');
+    const opt=(o,best)=>`<span class="opt${best?' best':''}"><span>${esc(o.name)}</span><i>+${o.gain}%</i>${o.mana>0?`<em>+${o.mana} mana per use</em>`:''}${o.lineage?'<em>Lineage</em>':''}${o.used?'<em>In use elsewhere</em>':''}</span>`;
+    const list=(Array.isArray(r.sockets)?[...r.sockets].sort((a,b)=>!!a.add-!!b.add):[]).map(s=>`<li><b>${s.current?esc(s.current):'Add a socket'}</b>${opt(s.options[0],true)}<span class="alts">${s.options.slice(1).map(o=>opt(o)).join('')}</span></li>`).join('');
     out.innerHTML=list?`<div class="ghead" aria-hidden="true"><span>Replace</span><span>Best swap</span><span>Also good</span></div><ul>${list}</ul><p>One swap at a time. Damage only.${r.limited?` ${r.limited} supports that add a use condition or cooldown are left out.`:''}</p>`:r.dps?'No better support: none adds 1% damage or more.':'Path of Building shows no damage for this skill, so supports cannot be compared.';
     b.textContent='Check again';
     out.innerHTML+=notes(r.assumed,r.skipped);

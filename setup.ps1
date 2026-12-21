@@ -14,6 +14,13 @@ if (-not (Test-Path upgrade-checker)) {
   if ($LASTEXITCODE) { throw 'Could not get poe2-upgrade-checker.' }
 }
 
+# one number more than the upgrade finder reports: item verdicts need it to see leech
+$lua = 'upgrade-checker\pob\server.lua'
+$code = [IO.File]::ReadAllText("$PSScriptRoot\$lua")
+if (-not $code.Contains('LifeLeechGainRate')) {
+  [IO.File]::WriteAllText("$PSScriptRoot\$lua", $code.Replace('EHPSurvivalTime = num(o.EHPSurvivalTime),', 'EHPSurvivalTime = num(o.EHPSurvivalTime), LifeLeechGainRate = num(o.LifeLeechGainRate),'))
+}
+
 # the calculation host runs PoB's Lua with PoB's own LuaJIT
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 # the installed app ships it already built

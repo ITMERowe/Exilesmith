@@ -2,7 +2,9 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 Set-Location -LiteralPath $root
-$electron = (Get-ChildItem "$env:LOCALAPPDATA\electron\Cache" -Recurse -Filter 'electron-v*-win32-x64.zip' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1).FullName
+# the version package.json names, not whichever download happens to sort last
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).devDependencies.electron
+$electron = (Get-ChildItem "$env:LOCALAPPDATA\electron\Cache" -Recurse -Filter "electron-v$version-win32-x64.zip" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
 if (-not $electron) { throw 'Electron is not downloaded. Run: npm install' }
 if (-not (Test-Path engine\host\pobhost.exe)) { throw 'Run setup.ps1 first.' }
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"

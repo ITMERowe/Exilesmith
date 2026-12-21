@@ -5,6 +5,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -100,7 +101,7 @@ public class SetupForm : Form
 
     async Task Go()
     {
-        if (done) { if (!uninstalling) Process.Start(Path.Combine(folder.Text, "Exilesmith.exe")); Close(); return; }
+        if (done) { if (!uninstalling) Process.Start(Path.Combine(Own(folder.Text.Trim()), "Exilesmith.exe")); Close(); return; }
         bool clean = wipe.Checked; wipe.Visible = false;
         busy = true; card.Visible = primary.Visible = secondary.Visible = false; progress.Visible = true;
         heading.Text = uninstalling ? "Uninstalling\u2026" : "Installing Exilesmith\u2026"; message.Text = "This takes a minute.";
@@ -108,7 +109,7 @@ public class SetupForm : Form
         try
         {
             if (uninstalling) await Task.Run(() => Uninstall(clean));
-            else await Task.Run(() => { if (updating != null) WaitForExit(target); ready = Install(target, link); });
+            else await Task.Run(() => { if (updating != null) WaitForExit(target); target = Own(target); ready = Install(target, link); });
         }
         catch (Exception ex) { problem = ex.Message; }
         busy = false; progress.Visible = false; done = problem == null; primary.Visible = secondary.Visible = true;
@@ -148,6 +149,16 @@ public class SetupForm : Form
     }
 
     // false: installed, but Path of Building's files could not be copied yet
+    static bool Ours(string dir) { return File.Exists(Path.Combine(dir, "Exilesmith.exe")) || File.Exists(Path.Combine(dir, @"resources\app\src\main.js")); }
+
+    // a new install always gets a folder of its own: what the user typed may collect other things later
+    static string Own(string dir)
+    {
+        if (!Path.IsPathRooted(dir)) return dir;
+        dir = Path.GetFullPath(dir);
+        return Ours(dir) || Path.GetFileName(dir.TrimEnd('\\')).Equals("Exilesmith", StringComparison.OrdinalIgnoreCase) ? dir : Path.Combine(dir, "Exilesmith");
+    }
+
     public static bool Install(string target, bool desktop)
     {
         if (!Path.IsPathRooted(target) || Path.GetPathRoot(target).TrimEnd('\\') == target.TrimEnd('\\'))
@@ -155,8 +166,10 @@ public class SetupForm : Form
         target = Path.GetFullPath(target);
         string exe = Path.Combine(target, "Exilesmith.exe");
         // uninstalling deletes this folder, so it must never be one that holds other things
-        if (Directory.Exists(target) && !File.Exists(exe) && Directory.GetFileSystemEntries(target).Length > 0)
+        if (Directory.Exists(target) && !Ours(target) && Directory.GetFileSystemEntries(target).Length > 0)
             throw new Exception("That folder already has other files in it. Choose an empty one.");
+        if (File.Exists(Path.Combine(target, @"resources\app\portable")))
+            throw new Exception("That folder holds a portable copy. Choose another folder.");
         if (File.Exists(exe))
         {
             try { File.Delete(exe); } catch { throw new Exception("Close Exilesmith, then try again."); }
@@ -169,6 +182,9 @@ public class SetupForm : Form
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
                 e.ExtractToFile(file, true);
             }
+        // what uninstall may remove: only what was put here, never the folder's other contents
+        using (var zip = new ZipArchive(Assembly.GetExecutingAssembly().GetManifestResourceStream("app.zip")))
+            File.WriteAllLines(Path.Combine(target, "installed.txt"), zip.Entries.Select(e => e.FullName.Split('/', '\\')[0]).Distinct().ToArray());
         // the setup step: copy Path of Building's files into the app
         var setup = Process.Start(new ProcessStartInfo("powershell.exe",
             "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(target, @"resources\app\setup.ps1") + "\"")
@@ -193,6 +209,14 @@ public class SetupForm : Form
         string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), exe = Path.Combine(dir, "Exilesmith.exe");
         if (!File.Exists(exe) || !File.Exists(Path.Combine(dir, @"resources\app\src\main.js"))) throw new Exception("This is not an Exilesmith folder.");
         try { File.Delete(exe); } catch { throw new Exception("Close Exilesmith, then try again."); }
+        string list = Path.Combine(dir, "installed.txt");
+        foreach (var name in File.Exists(list) ? File.ReadAllLines(list) : new[] { "resources", "locales" })
+        {
+            string item = Path.GetFullPath(Path.Combine(dir, name));
+            if (name.Length == 0 || name == "Uninstall.exe" || Path.GetDirectoryName(item) != dir) continue;
+            if (Directory.Exists(item)) Directory.Delete(item, true); else File.Delete(item);
+        }
+        File.Delete(list);
         File.Delete(StartMenu()); File.Delete(Desktop());
         Registry.CurrentUser.DeleteSubKey(Key, false);
         // what the app left elsewhere: the installer it downloaded to update itself, and the saved build
@@ -206,7 +230,7 @@ public class SetupForm : Form
     static void RemoveLeftover()
     {
         if (leftover != null)
-            Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 4 127.0.0.1 >nul & rmdir /s /q \"" + leftover + "\"")
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 4 127.0.0.1 >nul & del /q \"" + leftover + "\\Uninstall.exe\" & rmdir \"" + leftover + "\"")
                 { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() });
     }
 
