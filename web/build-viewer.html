@@ -614,8 +614,6 @@ html body .res .hit .art:is(.art,#_){grid-row:1;width:72px;height:96px}
 html body .res .hit .hh2{grid-column:2;grid-row:1}
 html body .res .hit .gl:is(.gl,#_){grid-column:1/-1;grid-row:2;margin:10px 0 6px}
 .fbox{position:absolute;inset:calc(100% + 8px) 0 auto auto;width:min(400px,calc(100vw - 32px));max-height:70vh;overflow:auto;margin:0;padding:16px;background:var(--panel);color:var(--text);border:1px solid var(--line-hi);border-radius:var(--r);text-align:left;z-index:30}
-.fhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}.fhead h3{margin:0;font-size:16px}
-.fbox .fhead .btn{min-width:0;min-height:0;width:28px;height:28px;padding:0;justify-content:center;border:0;background:none;font-size:20px;color:var(--muted)}
 html body .fbox .flt:is(.flt,#_){display:flex;flex-direction:column;align-items:stretch;gap:12px;margin:0}
 html body .fbox .flt .go:is(.go,#_){display:grid;grid-template-columns:2fr 1fr;gap:8px;margin:0}
 html body .fbox .flt .grid.key:is(.key,#_){grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;border:0}
@@ -629,7 +627,6 @@ html body :is(.btn,a.one,.tabs button):is(:not(#_),#_){display:inline-flex;align
 html body .seg:is(.seg,#_){box-sizing:border-box;height:var(--h);border-radius:var(--rc)}
 html body .seg button:is(button,#_){height:calc(var(--h) - 2px);min-height:0;border-radius:calc(var(--rc) - 1px)}
 html body .sw button:is(button,#_){width:var(--h)}
-html body .fbox .fhead .btn:is(.btn,#_){width:var(--h);padding:0}
 html body .slot:is(.slot,#_),html body .brk li{border-radius:var(--rc)}
 html body .slot>button.bestup:is(button,#_){border-radius:calc(var(--rc) - 2px)}
 html body .brk li{border-radius:999px}
@@ -644,7 +641,9 @@ html body header.top:is(header,#_){position:relative;display:flex;align-items:ce
 html body .v-build>.panel:is(.panel,#_){padding-top:16px}
 html body .eq .inv{justify-items:stretch}
 /* equipment rows: the same height as the buttons, the two flasks filling one row */
-html body .eq:not(.game) .inv>.slot:is(.slot,#_){height:var(--h)}
+html body .eq:not(.game) .inv>.slot:is(.slot,#_){height:42px}
+/* inside the 42px row, with room above and below */
+html body .eq .inv>.slot>button.bestup:is(:not(#_),#_):is(.bestup,#_){height:30px;min-height:0;margin-right:-5px;border-radius:4px}
 html body .eq:not(.game) .inv>.slot[data-slot^="Flask"]:is(.slot,#_){flex:1 1 0;width:auto;min-width:0}
 html body .top .import:is(.import,#_){position:relative;flex:none;min-width:0;max-width:none;margin:0 0 0 auto;-webkit-app-region:no-drag}
 .import .fbox{width:min(420px,calc(100vw - 32px));inset:calc(100% + 8px) 0 auto auto;-webkit-app-region:no-drag}
@@ -869,7 +868,7 @@ function filterForm(slot){
   const field=([k,l])=>`<label>${k==='life'?`<span class="opt"><input type="checkbox" name="lifeOn" aria-label="Require minimum life">${l}</span>`:l}<input name="${k}" type="number" min="0" step="any" value="${k==='price'?d[k]||50:d[k]??''}" aria-label="${l}"></label>`;
   // the three always in view: damage for a weapon, defences for armour, life and resistances for jewellery
   const key=weapon?['dps','pdps','edps']:/^(Belt|Amulet|Ring)/.test(slot)?['life','eleRes','chaosRes']:['ev','es','ar'];
-  return `<div class="bar"><button type="button" class="btn primary" data-filters>Filters</button><dialog class="fbox" aria-label="Search filters"><div class="fhead"><h3>${esc(slot)} filters</h3><button type="button" class="btn" data-close aria-label="Close filters">&times;</button></div><form class="flt" data-slot="${esc(slot)}"><div class="go">${field(FIELDS[0])}<label>Currency<select name="currency"><option>exalted</option><option>chaos</option><option selected>divine</option></select></label></div>
+  return `<div class="bar"><button type="button" class="btn primary" data-filters>Filters</button><dialog class="fbox" aria-label="${esc(slot)} filters"><form class="flt" data-slot="${esc(slot)}"><div class="go">${field(FIELDS[0])}<label>Currency<select name="currency"><option>exalted</option><option>chaos</option><option selected>divine</option></select></label></div>
     <div class="grid key">${key.map(k=>field(FIELDS.find(f=>f[0]===k))).join('')}</div><details class="mods"><summary>Required stats</summary><div class="grid">${FIELDS.slice(1).filter(f=>!hide.includes(f[0])&&!key.includes(f[0])).map(field).join('')}</div><div class="modbody"></div></details><p class="note">An empty max price means no limit.</p><button class="btn primary find" type="submit">Search</button></form></dialog></div><div class="res"></div>`;
 }
 $('upall').onclick=openAll;
