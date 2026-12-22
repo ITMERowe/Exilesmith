@@ -384,7 +384,7 @@ button:active:not(:disabled):not(.slot *){scale:.97}
 .busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:2px solid var(--line-hi);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{rotate:1turn}}
 /* while a search reads: grey blocks in the shape of a result card; the reduced-motion rule below stops the pulse */
-.skel i{display:block;height:12px;border-radius:4px;background:var(--line);animation:skel 1.4s ease-in-out infinite}.skel .art i{width:72px;height:96px;border-radius:8px}.skel .hh2 i{margin:2px 0 6px}.skel .hh2 .pay i{margin:0}.skel .s-t{width:92px;height:16px}.skel .s-s{width:58px;height:12px}.skel .s-p{width:69px;height:18px}.skel .s-g{width:63px;height:22px}.skel .gl{display:flex;flex-direction:column;gap:10px}.skel .gl>div{display:flex;flex-direction:column;gap:8px}.skel .gl .s-f{flex-direction:row;justify-content:space-between;align-items:center}.skel .s-b{width:95px;height:36px;border-radius:8px}.skel .s-h{width:70px}.skel .s-h{width:110px;height:14px}.skel .s-l{width:100%}.skel .s-d{width:140px;height:14px;margin-top:4px}
+.skels{display:contents}.skel i{display:block;height:12px;border-radius:4px;background:var(--line);animation:skel 1.4s ease-in-out infinite}.skel .art i{width:72px;height:96px;border-radius:8px}.skel .hh2 i{margin:2px 0 6px}.skel .hh2 .pay i{margin:0}.skel .s-t{width:92px;height:16px}.skel .s-s{width:58px;height:12px}.skel .s-p{width:69px;height:18px}.skel .s-g{width:63px;height:22px}.skel .gl{display:flex;flex-direction:column;gap:4px}.skel .gl>div{display:flex;flex-direction:column;gap:6px}.skel .s-f{border-top:1px solid var(--line);padding-top:10px;margin-top:8px;grid-column:2;display:flex;flex-direction:row;justify-content:space-between;align-items:center}.skel .s-b{width:95px;height:36px;border-radius:8px}.skel .s-h{width:70px}.skel .s-h{width:110px;height:14px}.skel .s-l{width:100%}.skel .s-d{width:140px;height:14px;margin-top:4px}
 @keyframes skel{50%{opacity:.45}}
 
 /* fields show focus by their own border, not a second ring around it; no native number arrows */
@@ -977,7 +977,7 @@ async function readFind(body,paint){
   return final||{ok:false,error:'The search ended early.'}
 }
 // grey placeholder cards while a search is reading
-const SKEL=n=>'<div class="skels" aria-hidden="true">'+'<article class="hit skel"><div class="art"><i></i></div><div class="main"><div class="hh2"><div><i class="s-t"></i><i class="s-s"></i></div><div class="pay"><i class="s-p"></i><i class="s-g"></i></div></div><div class="gl"><div><i class="s-h"></i><i class="s-l" style="width:62%"></i><i class="s-l" style="width:78%"></i><i class="s-l" style="width:46%"></i><i class="s-l" style="width:64%"></i><i class="s-l" style="width:72%"></i></div><div><i class="s-h"></i><i class="s-l" style="width:26%"></i></div><div class="s-f"><i class="s-d"></i><i class="s-b"></i></div></div></div></article>'.repeat(n)+'</div>';
+const SKEL=n=>'<div class="skels" aria-hidden="true">'+'<article class="hit skel"><div class="art"><i></i></div><div class="main"><div class="hh2"><div><i class="s-t"></i><i class="s-s"></i></div><div class="pay"><i class="s-p"></i><i class="s-g"></i></div></div><div class="gl"><div><i class="s-h"></i><i class="s-l" style="width:62%"></i><i class="s-l" style="width:78%"></i><i class="s-l" style="width:46%"></i><i class="s-l" style="width:64%"></i></div><div><i class="s-h"></i><i class="s-l" style="width:26%"></i></div></div><div class="s-f"><i class="s-d"></i><i class="s-b"></i></div></div></article>'.repeat(n)+'</div>';
 async function runSearch(form){
   const slot=form.dataset.slot, out=form.closest('.pane').querySelector('.res');
   if(finding){out.innerHTML='<p class="sub">A search is still running. Press Search when it has finished.</p>';return 'a search is already running'} finding=true;
@@ -1011,7 +1011,7 @@ async function runSearch(form){
           ${glHtml({...x,breaks:[...warn,...(x.limit?[x.limit]:[])]},lost.map(n=>'Skill '+n.replace(/^Skill: /,'')))}
           <details><summary>Full comparison</summary><table class="calc"><thead><tr><th></th><td>Now</td><td>With this</td><td>Change</td></tr></thead><tbody>${rows}</tbody></table>
           </details>${x.fists?`<details><summary>As Fists of Stone</summary><ul>${fistLines(x.fists).map(l=>`<li>${esc(l)}</li>`).join('')}</ul></details>`:''}${itemLink(x)}
-</div></article>`}).join('')+(r.partial?`<p class="sub busy" role="status">${busy}</p>`+SKEL(2):'');
+</div></article>`}).join('')+(r.partial?`<p class="sub busy" role="status">${busy}</p>`+SKEL(3):'');
     };
     const r=await readFind({xml:window.XML,slot,stream:!sweeping,filters:{quick:sweeping,own:EQ[slot]&&tip(EQ[slot]).ws?.total,...Object.fromEntries(new FormData(form)),stats:[...form.querySelectorAll('.smod')].filter(m=>m.firstElementChild.checked).map(m=>({id:m.firstElementChild.dataset.id,min:m.lastElementChild.value}))}},paint);
     if(!r.ok)throw new Error(r.error||'no search');
