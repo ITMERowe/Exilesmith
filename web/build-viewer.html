@@ -196,7 +196,7 @@ main>section:last-child{position:static}
 .v-tree .panel>h2,.v-tree .trow,.v-tree .panel>.sub{grid-column:1/-1}
 .v-tree #tsvg{grid-column:1;grid-row:4/span 2;height:min(76vh,860px)}
 .v-tree .gh{grid-column:2;grid-row:4;margin-top:0}
-.v-tree .nl{grid-column:2;grid-row:5;overflow:auto;max-height:calc(min(76vh,860px) - 36px);padding-right:6px}
+.v-tree .nl{grid-column:2;grid-row:5;overflow:auto;max-height:calc(min(76vh,860px) - 36px);padding-inline:4px 6px}
 @media(max-width:1000px){.hero{grid-template-columns:repeat(3,1fr)}.v-build{grid-template-columns:1fr}header.top{grid-template-columns:1fr;gap:8px}.tabs{justify-content:start}}
 
 /* ---- fit-to-window: the page itself never scrolls; panels scroll inside if they must ---- */
@@ -271,7 +271,7 @@ html body .v-check #citem{height:96px;min-height:96px;margin:0;resize:vertical;f
 .slot>button.bestup{position:absolute;left:3px;right:3px;bottom:3px;z-index:2;padding:0;height:20px;min-height:0;min-width:0;font-size:11px;line-height:16px;justify-content:center;opacity:0;pointer-events:none}.slot:hover>button.bestup,.slot:focus-within>button.bestup{opacity:1;pointer-events:auto}@media(hover:none){.slot>button.bestup{opacity:1;pointer-events:auto}}.slot:has(>.bestup) .tip a[href*="/trade2/"]{display:none}
 #sheet{width:min(640px,100%)}
 .hit{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding:16px;margin-bottom:10px;border-radius:10px}
-.hit.good{border-color:#6fcf8f66}
+.hit.good{border-color:#6fcf8f66}.hit.warn{border-color:#e8c46a66}.hit.bad{border-color:#ff7a6a66}
 .hit .art{display:flex;align-items:flex-start;justify-content:center}.hit .art img{width:100%;max-height:150px;object-fit:contain}
 .hit .hh2{display:flex;justify-content:space-between;gap:12px}.hit h3{margin:0;font-size:16px}.hit small{color:#8b93a1;font-size:12px}
 .hit .pay{display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap}.hit .pay>b{font-size:16px;color:var(--gold)}
@@ -340,7 +340,7 @@ body[data-view=build] .hero{display:none}
 .pane>*{overflow:auto;min-height:0;padding:2px}
 .pane .flt{grid-template-columns:1fr 1fr;align-content:start;margin:0}
 .pane .flt>.btn{grid-column:1/-1;justify-content:center;order:-1}
-.res:empty::before{content:"Press Filters to search for upgrades.";color:var(--muted);font-size:14px}
+.res:empty::before{content:"Press Upgrade to search for upgrades.";color:var(--muted);font-size:14px}
 .res>.sub{margin-top:0}
 .hint{color:var(--muted);margin:0}
 .flt label,.hit small,.st1 span,.hit details summary,.score,.calc thead td,.mods h5,.smod em{color:var(--muted)}
@@ -399,7 +399,7 @@ button:active:not(:disabled):not(.slot *){scale:.97}
 .busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:2px solid var(--line-hi);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{rotate:1turn}}
 /* while a search reads: grey blocks in the shape of a result card; the reduced-motion rule below stops the pulse */
-.skels{display:contents}.skel i{display:block;height:12px;border-radius:4px;background:var(--line);animation:skel 1.4s ease-in-out infinite}.skel .art i{width:72px;height:96px;border-radius:8px}.skel .hh2 i{margin:2px 0 6px}.skel .hh2 .pay i{margin:0}.skel .s-t{width:92px;height:16px}.skel .s-s{width:58px;height:12px}.skel .s-p{width:69px;height:18px}.skel .s-g{width:63px;height:22px}.skel .gl{display:flex;flex-direction:column;gap:4px}.skel .gl>div{display:flex;flex-direction:column;gap:6px}.skel .s-f{border-top:1px solid var(--line);padding-top:10px;margin-top:8px;grid-column:2;display:flex;flex-direction:row;justify-content:space-between;align-items:center}.skel .s-b{width:95px;height:36px;border-radius:8px}.skel .s-h{width:70px}.skel .s-h{width:110px;height:14px}.skel .s-l{width:100%}.skel .s-d{width:140px;height:14px;margin-top:4px}
+.skels{display:grid;grid-column:1/-1;grid-template-columns:subgrid;grid-template-rows:auto;grid-auto-rows:0;row-gap:0;overflow:hidden}.skel i{display:block;height:12px;border-radius:4px;background:var(--line);animation:skel 1.4s ease-in-out infinite}.skel .art i{width:72px;height:96px;border-radius:8px}.skel .hh2 i{margin:2px 0 6px}.skel .hh2 .pay i{margin:0}.skel .s-t{width:92px;height:16px}.skel .s-s{width:58px;height:12px}.skel .s-p{width:69px;height:18px}.skel .s-g{width:63px;height:22px}.skel .gl{display:flex;flex-direction:column;gap:4px}.skel .gl>div{display:flex;flex-direction:column;gap:6px}.skel .s-f{border-top:1px solid var(--line);padding-top:10px;margin-top:8px;grid-column:2;display:flex;flex-direction:row;justify-content:space-between;align-items:center}.skel .s-b{width:95px;height:36px;border-radius:8px}.skel .s-h{width:70px}.skel .s-h{width:110px;height:14px}.skel .s-l{width:100%}.skel .s-d{width:140px;height:14px;margin-top:4px}
 @keyframes skel{50%{opacity:.45}}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 .vr{animation:rise .3s var(--ease-out) backwards;animation-delay:calc(var(--i,0)*50ms)}.v-check .tip.pv{animation:rise .25s var(--ease-out) backwards}
@@ -475,7 +475,7 @@ html body #msg:is(#msg,#_){position:fixed;left:50%;bottom:24px;translate:-50% 0;
 html body #msg.err:is(#msg,#_){border-color:#ff8a7a80}
 html body #msg:empty:is(#msg,#_){display:none}
 .res .hit .pay{white-space:normal;text-align:right}.res .hit .pay>b{white-space:nowrap}
-.res .hit .pay .tag{max-width:130px;border-radius:8px}
+.res .hit .pay .tag{max-width:130px;border-radius:8px}.res .hit.bad .pay .tag{white-space:nowrap}
 /* warnings are pills, close under the gains and losses */
 html body .brk:is(.brk,#_){display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0 0 12px;padding:0}
 .brk li{padding:4px 12px;border-radius:999px;background:#ff7a6b1f;border:1px solid #ff7a6b59;font-size:12px;line-height:1.4}
@@ -567,7 +567,7 @@ html body .bench .pane.all .res{flex:1;min-height:0;overflow:auto;display:grid;g
 .gems li{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 12px;border:1px solid var(--line);border-radius:8px}
 .gems li>b{min-width:200px;color:var(--text);font-weight:600}.gems li i{font-style:normal;color:#6fcf8f}.gems li em{font-style:normal;color:var(--muted)}
 .gems p{margin:6px 0 0;font-size:12px}
-.warnline{margin:0 0 8px;padding:8px 12px;border:1px solid #8a6d2a;border-radius:8px;color:#e8c46a;font-size:13px}
+.bar [data-filters]{min-width:84px}.bar [data-filters]:disabled{cursor:default;opacity:.7;font-variant-numeric:tabular-nums}.stopped{font-variant-numeric:tabular-nums;margin-left:12px;padding:2px 10px;border:1px solid #8a6d2a;border-radius:999px;color:#e8c46a;font-size:12px;font-weight:400;line-height:1.5;letter-spacing:0;text-transform:none;white-space:nowrap}
 .advbtns{margin-left:auto;display:flex;gap:8px}
 .v-tree .trow{justify-content:flex-start}
 .v-tree #adv{grid-column:2;grid-row:4;min-height:0;overflow:auto;display:none;padding-right:6px}
@@ -620,9 +620,9 @@ html body .bench .pane:not([hidden]):not(.all){display:flex;flex-direction:colum
 html body .bench .pane:not(.all):is(.pane,#_){position:relative;overflow:visible}
 html body .bench .pane .bar{position:absolute;z-index:30;top:-48px;right:0;overflow:visible;padding:0}
 #sheettitle{min-height:36px;display:flex;align-items:center}
-html body .bench .pane .res:is(.res,#_){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));grid-auto-rows:auto;gap:12px;align-content:start;flex:1;min-height:0;overflow:auto;padding:0 8px 2px 0}
-html body .bench .pane .res>:is(.sub,.warnline){grid-column:1/-1;margin:0;order:0}
-html body .bench .pane .res:empty::before{content:"Press Filters to search for upgrades.";color:var(--muted);font-size:14px}
+html body .bench .pane .res:is(.res,#_){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));grid-auto-rows:1px;gap:0 12px;align-content:start;flex:1;min-height:0;overflow:auto;padding:0 8px 2px 0}
+html body .bench .pane .res>.sub{grid-column:1/-1;margin:0;order:0}
+html body .bench .pane .res:empty::before{content:"Press Upgrade to search for upgrades.";color:var(--muted);font-size:14px}
 html body .res .hit:is(.hit,#_){grid-template-columns:72px minmax(0,1fr);grid-template-rows:auto auto auto auto;margin:0}
 html body .res .hit .art:is(.art,#_){grid-row:1;width:72px;height:96px}
 html body .res .hit .hh2{grid-column:2;grid-row:1}
@@ -701,7 +701,7 @@ html[data-theme=light] :is(.sk ul,.sk .chips i){color:#1f5683}
 html[data-theme=light] :is(.verdict span,.hit small,.st1 span,.hit details summary,.flt label,.calc thead td,.score,.mods h5,.smod em){color:var(--muted)}
 html[data-theme=light] :is(.vr.good .vb,.verdict.good b,.gl .good h4,.hit.good .tag,.st1.good b,.calc tr.good td:last-child,.gems li i,.advl .chips .good,.advl .ch b.up){color:#1d6b3a}
 html[data-theme=light] :is(.vr.bad .vb,.verdict.bad b,.gl .bad h4,.hit.bad .tag,.st1.bad b,.calc tr.bad td:last-child,.brk,.brk li,.warns,#msg.err,.advl .chips .bad,.advl .ch b.down,.advl .back){color:#a8281c}
-html[data-theme=light] :is(.vr.warn .vb,.verdict.warn b,.hit.warn .tag,.warnline,.advl .chips em){color:#7a5600}
+html[data-theme=light] :is(.vr.warn .vb,.verdict.warn b,.hit.warn .tag,.stopped,.advl .chips em){color:#7a5600}
 html[data-theme=light] .advl .chips .good{background:#d9efdf}html[data-theme=light] .advl .chips .bad{background:#f6dcd9}html[data-theme=light] .advl .chips em{background:#f4e8c4}
 html[data-theme=light] .advl button[aria-pressed=true]{background:#e2f0e5}
 html[data-theme=light] :is(.hit .tag,.wpn,.smod em){background:#00000010}html[data-theme=light] .wpn{color:var(--text)}
@@ -843,7 +843,7 @@ async function load(t){
 
 
 // Check an item: the finder swaps it into your build in Path of Building and judges the change
-const VERD={tradeoff:['Trade-off','warn'],upgrade:['Upgrade','good'],small:['Small upgrade','good'],same:['No real change',''],downgrade:['Downgrade','bad'],risky:['Upgrade, but it breaks something','warn'],dmgloss:['Loses damage','bad'],resloss:['Loses resistance','bad']};
+const VERD={tradeoff:['Trade-off','warn'],upgrade:['Upgrade','good'],small:['Small upgrade','good'],same:['No real change',''],downgrade:['Downgrade','bad'],risky:['Upgrade, but it breaks something','warn'],dmgloss:['Loses damage','bad'],resloss:['Loses res','bad']};
 // what a swap gives and takes, from the finder's verdict object
 function gainLose(v){
   const up=[],down=[], f=x=>Number(x).toLocaleString('en',{maximumFractionDigits:1});
@@ -942,7 +942,7 @@ function filterForm(slot){
   const field=([k,l])=>`<label>${k==='life'?`<span class="opt"><input type="checkbox" name="lifeOn" aria-label="Require minimum life">${l}</span>`:l}<input name="${k}" type="number" min="0" step="any" value="${k==='price'?d[k]||50:d[k]??''}" aria-label="${l}"></label>`;
   // the three always in view: damage for a weapon, defences for armour, life and resistances for jewellery
   const key=weapon?['dps','pdps','edps']:/^(Belt|Amulet|Ring)/.test(slot)?['life','eleRes','chaosRes']:['ev','es','ar'];
-  return `<div class="bar"><button type="button" class="btn primary" data-filters>Filters</button><dialog class="fbox" aria-label="${esc(slot)} filters"><form class="flt" data-slot="${esc(slot)}"><div class="go">${field(FIELDS[0])}<label>Currency<select name="currency"><option>exalted</option><option>chaos</option><option selected>divine</option></select></label></div>
+  return `<div class="bar"><button type="button" class="btn primary" data-filters>Upgrade</button><dialog class="fbox" aria-label="${esc(slot)} filters"><form class="flt" data-slot="${esc(slot)}"><div class="go">${field(FIELDS[0])}<label>Currency<select name="currency"><option>exalted</option><option>chaos</option><option selected>divine</option></select></label></div>
     <div class="grid key">${key.map(k=>field(FIELDS.find(f=>f[0]===k))).join('')}</div><details class="mods"><summary>Required stats</summary><div class="grid">${FIELDS.slice(1).filter(f=>!hide.includes(f[0])&&!key.includes(f[0])).map(field).join('')}</div><div class="modbody"></div></details><p class="note">An empty max price means no limit.</p><button class="btn primary find" type="submit">Search</button></form></dialog></div><div class="res"></div>`;
 }
 $('upall').onclick=openAll;
@@ -966,13 +966,38 @@ function getPane(slot){
   if(!pane){pane=document.createElement('div');pane.className='pane';pane.dataset.pane=slot;pane.hidden=true;pane.innerHTML=filterForm(slot);body.append(pane);applyDefaults(pane.querySelector('form'));fillStats(pane.querySelector('form'))}
   return pane;
 }
+// why a slot's search stopped early, as a pill beside its heading; the full sentence is its tooltip
+function stopPill(pane){
+  const h=$('sheettitle'); h.querySelector('.stopped')?.remove(); if(!pane.dataset.why)return;
+  const p=document.createElement('span'); p.className='stopped'; p.setAttribute('role','note'); p.title=pane.dataset.why; h.append(p); tickCool();
+}
+function setStopped(pane,why){
+  pane.dataset.why=why||''; if(!pane.hidden)stopPill(pane);
+}
+// the trade site's cooldown, counted down on every Filters button and on the pill
+let coolUntil=0, coolTimer=0;
+function tickCool(){
+  clearTimeout(coolTimer);
+  const s=Math.ceil((coolUntil-Date.now())/1000), t=s>0?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'';
+  document.querySelectorAll('.bar [data-filters]').forEach(b=>{b.textContent=t||'Upgrade';b.disabled=!!t;b.title=t?'The trade site asks to slow down':'';if(t)b.nextElementSibling.close()});
+  const p=$('sheettitle').querySelector('.stopped'); if(p)p.textContent=t?'Stopped early · retry in '+t:'Stopped early';
+  if(t)coolTimer=setTimeout(tickCool,1000);
+}
+async function cooldown(){
+  try{coolUntil=Date.now()+(await (await fetch('/api/trade')).json()).blocked*1000}catch(e){return}
+  tickCool();
+}
+cooldown();
+// each column stacks on its own: rows are 1px and every child spans its own height plus the 12px gap
+const mason=new ResizeObserver(es=>es.forEach(({target:el})=>{el.style.gridRowEnd=el.offsetHeight?'span '+(el.offsetHeight+12):''}));
+new MutationObserver(()=>document.querySelectorAll('#sheetbody .res>*').forEach(el=>mason.observe(el))).observe($('sheetbody'),{childList:true,subtree:true});
 function openBench(slot,byKey){
   const body=$('sheetbody'); body.querySelector('.hint')?.remove();
   const pane=getPane(slot);
   [...body.children].forEach(p=>p.hidden=p!==pane);
-  $('sheettitle').textContent=slot.replace(' Swap',' (set II)').replace(' Set 3',' (set III)')+' upgrades'; window.PICK=slot; drawInv();
+  $('sheettitle').textContent=slot.replace(' Swap',' (set II)').replace(' Set 3',' (set III)')+' upgrades'; window.PICK=slot; drawInv(); stopPill(pane); tickCool();
   if(byKey)document.querySelector(`.eq .bestup[data-slot="${slot}"]`)?.focus();   // drawInv replaced the button
-  if(!sweeping&&!finding&&!pane.querySelector('.res').childElementCount)pane.querySelector('.fbox').show();
+  if(!sweeping&&!finding&&Date.now()>=coolUntil&&!pane.querySelector('.res').childElementCount)pane.querySelector('.fbox').show();
 }
 document.addEventListener('click',e=>{
   const open=e.target.closest('[data-filters]'), shut=e.target.closest('[data-close]');
@@ -1022,29 +1047,31 @@ async function readFind(body,paint){
       else if(m.done)final=m.done}}
   return final||{ok:false,error:'The search ended early.'}
 }
-// grey placeholder cards while a search is reading
-const SKEL=n=>'<div class="skels" aria-hidden="true">'+'<article class="hit skel"><div class="art"><i></i></div><div class="main"><div class="hh2"><div><i class="s-t"></i><i class="s-s"></i></div><div class="pay"><i class="s-p"></i><i class="s-g"></i></div></div><div class="gl"><div><i class="s-h"></i><i class="s-l" style="width:62%"></i><i class="s-l" style="width:78%"></i><i class="s-l" style="width:46%"></i><i class="s-l" style="width:64%"></i></div><div><i class="s-h"></i><i class="s-l" style="width:26%"></i></div></div><div class="s-f"><i class="s-d"></i><i class="s-b"></i></div></div></article>'.repeat(n)+'</div>';
+// grey placeholder cards while a search is reading: one row of the grid, the CSS cuts off the rest
+const SKEL=()=>'<div class="skels" aria-hidden="true">'+'<article class="hit skel"><div class="art"><i></i></div><div class="main"><div class="hh2"><div><i class="s-t"></i><i class="s-s"></i></div><div class="pay"><i class="s-p"></i><i class="s-g"></i></div></div><div class="gl"><div><i class="s-h"></i><i class="s-l" style="width:62%"></i><i class="s-l" style="width:78%"></i><i class="s-l" style="width:46%"></i><i class="s-l" style="width:64%"></i></div><div><i class="s-h"></i><i class="s-l" style="width:26%"></i></div></div><div class="s-f"><i class="s-d"></i><i class="s-b"></i></div></div></article>'.repeat(16)+'</div>';
 async function runSearch(form){
   const slot=form.dataset.slot, out=form.closest('.pane').querySelector('.res');
   if(finding){out.innerHTML='<p class="sub">A search is still running. Press Search when it has finished.</p>';return 'a search is already running'} finding=true;
   let failed='';
+  setStopped(form.closest('.pane'));
   const busy=sweeping?'Searching, about 30 seconds.':'Reading every match. This can take a few minutes.';
-  out.innerHTML=`<p class="sub busy" role="status">${busy}</p>`+SKEL(3);
+  out.innerHTML=`<p class="sub busy" role="status">${busy}</p>`+SKEL();
   // when the trade site makes the search wait, say so and for how long
   const tick=setInterval(async()=>{try{const t=await (await fetch('/api/trade')).json(), s=Math.max(t.wait,t.blocked), p=out.querySelector('.busy');
     if(p)p.textContent=s>=5?`Waiting ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} for the trade site's ${t.blocked?'block to end':t.why==='limit'?'search limit':t.why==='budget'?'five-minute request allowance':'rate limit'}.`:busy}catch(e){}},1000);
   try{
     const paint=r=>{
     const link=r.url?`https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(LEAGUE)}/${gzB64(JSON.stringify(r.url.query))}`:'';
-    const cut=r.stopped?`<p class="warnline" role="note">Stopped early: ${esc(r.stopped)}</p>`:'', good=r.results.filter(x=>x.verdict==='upgrade'||x.verdict==='small'), trades=r.results.filter(x=>(x.verdict==='tradeoff'||x.verdict==='resloss')&&x.score>0);
+    setStopped(form.closest('.pane'),r.stopped);
+    const good=r.results.filter(x=>x.verdict==='upgrade'||x.verdict==='small'), trades=r.results.filter(x=>(x.verdict==='tradeoff'||x.verdict==='resloss')&&x.score>0);
     const pc=x=>x==null?'n/a':(x>0?'+':'')+x+'%';
     // skills only your current item grants go on the "lose" side
     const grants=t=>[...String(t||'').matchAll(/Grants Skill: (?:Level \d+ )?([^\n,]+)/g)].map(m=>m[1].trim());
     const now=grants([].concat(EQ[slot]||[]).join('\n'));
-    out.innerHTML=cut+(slot==='Gloves'&&stonefist()?`<p class="sub" role="note">${STONE}</p>`:'')+`<p class="sub">${r.partial?`${good.length} upgrade${good.length===1?'':'s'}${trades.length?` and ${trades.length} trade-off${trades.length===1?'':'s'}`:''} so far in ${r.read} listings read. Still reading the rest.`:good.length||trades.length?`${good.length} upgrade${good.length===1?"":"s"}${trades.length?` and ${trades.length} trade-off${trades.length===1?'':'s'}`:''} in ${r.read} of ${r.total.toLocaleString()} listings checked.`:r.total?`No better option in the ${r.read} listings checked of ${r.total.toLocaleString()} that match your filters.`:'No listings match your filters.'} ${link?`<a href="${link}" target="_blank" rel="noopener noreferrer">Open on trade site</a>`:''}</p>`+(r.results.length||r.partial?'':'<p class="sub">No listings to compare. Loosen a filter and search again.</p>')+
+    out.innerHTML=(slot==='Gloves'&&stonefist()?`<p class="sub" role="note">${STONE}</p>`:'')+`<p class="sub">${r.partial?`${good.length} upgrade${good.length===1?'':'s'}${trades.length?` and ${trades.length} trade-off${trades.length===1?'':'s'}`:''} so far in ${r.read} listings read. Still reading the rest.`:good.length||trades.length?`${good.length} upgrade${good.length===1?"":"s"}${trades.length?` and ${trades.length} trade-off${trades.length===1?'':'s'}`:''} in ${r.read} of ${r.total.toLocaleString()} listings checked.`:r.total?`No better option in the ${r.read} listings checked of ${r.total.toLocaleString()} that match your filters.`:'No listings match your filters.'} ${link?`<a href="${link}" target="_blank" rel="noopener noreferrer">Open on trade site</a>`:''}</p>`+(r.results.length||r.partial?'':'<p class="sub">No listings to compare. Loosen a filter and search again.</p>')+
       [...good,...trades].sort((a,b)=>a.breaks.length-b.breaks.length||b.score-a.score).map(x=>{const [lab,cls]=VERD[x.verdict]||[x.verdict,''], has=grants(x.text), L=x.text.split('\n');
         const f=v=>Number(v).toLocaleString('en',{maximumFractionDigits:Math.abs(v)<100?1:0});
-        const lost=now.filter(n=>!has.includes(n)), warn=x.breaks.filter(t=>!/damage drops/i.test(t));
+        const lost=now.filter(n=>!has.includes(n)), warn=x.breaks.filter(t=>!/damage drops|res (drops off|goes further under) the cap/i.test(t));
         const rows=[['Damage',x.dps],['Effective HP',x.ehp],['Life',x.life],['Energy shield',x.es],['Mana',x.mana],['Spirit',x.spirit],
           ...x.res.map(r=>[r.el+' res',r,'%']),['Movement speed',x.speed,'%']].filter(([,d])=>d&&d.from!=null&&d.to!=null)
           .map(([n,d,u=''])=>{const diff=d.to-d.from, c=diff>=.5?'good':diff<=-.5?'bad':'', sign=diff>0?'+':'';
@@ -1057,14 +1084,14 @@ async function runSearch(form){
           ${glHtml({...x,breaks:[...warn,...(x.limit?[x.limit]:[])]},lost.map(n=>'Skill '+n.replace(/^Skill: /,'')))}
           <details><summary>Full comparison</summary><table class="calc"><thead><tr><th></th><td>Now</td><td>With this</td><td>Change</td></tr></thead><tbody>${rows}</tbody></table>
           </details>${x.fists?`<details><summary>As Fists of Stone</summary><ul>${fistLines(x.fists).map(l=>`<li>${esc(l)}</li>`).join('')}</ul></details>`:''}${itemLink(x)}
-</div></article>`}).join('')+(r.partial?`<p class="sub busy" role="status">${busy}</p>`+SKEL(3):'');
+</div></article>`}).join('')+(r.partial?`<p class="sub busy" role="status">${busy}</p>`+SKEL():'');
     };
     const r=await readFind({xml:window.XML,slot,stream:!sweeping,filters:{quick:sweeping,own:EQ[slot]&&tip(EQ[slot]).ws?.total,...Object.fromEntries(new FormData(form)),stats:[...form.querySelectorAll('.smod')].filter(m=>m.firstElementChild.checked).map(m=>({id:m.firstElementChild.dataset.id,min:m.lastElementChild.value}))}},paint);
     if(!r.ok)throw new Error(r.error||'no search');
     window.LASTSPENT=r.spent;
     paint(r);
   }catch(err){failed=err.message;out.innerHTML=`<p class="sub">Couldn't search: ${esc(location.protocol==='file:'||err instanceof TypeError?'the local server isn’t running. Run node serve.js and open http://127.0.0.1:8765/build-viewer.html':err.message)}</p>`}
-  clearInterval(tick); finding=false;
+  clearInterval(tick); finding=false; cooldown();
   return failed||true;
 }
 // Upgrade: every item in turn, then every upgrade found in one list, biggest gain first
@@ -1188,7 +1215,7 @@ function weaponStats(bs,mods,q){
   let flat={Physical:[0,0],Fire:[0,0],Cold:[0,0],Lightning:[0,0],Chaos:[0,0]}, incP=0, incCrit=0, incAS=0;
   for(const t of bs[1]){const r=t.match(/^(Fire|Cold|Lightning|Chaos) Damage:\s*([\d.]+)-([\d.]+)/);if(r){flat[r[1]][0]+=+r[2];flat[r[1]][1]+=+r[3]}}   // elemental damage built into the base
   for(const m of mods){
-    let r=m.match(/^Adds ([\d.]+) to ([\d.]+) (Physical|Fire|Cold|Lightning|Chaos) Damage$/);
+    let r=m.match(/^Adds ([\d.]+) to ([\d.]+) (Physical|Fire|Cold|Lightning|Chaos) [Dd]amage$/);
     if(r){flat[r[3]][0]+=+r[1];flat[r[3]][1]+=+r[2];continue}
     if(r=m.match(/^(\d+)% increased Physical Damage$/))incP+=+r[1];
     else if(r=m.match(/^(\d+)% increased Critical Hit Chance$/))incCrit+=+r[1];
@@ -1226,12 +1253,15 @@ function tradeUrl(cls,rar,name,mods,ws){
       if(!ws&&DMG.test(m.text))better.push(one?{id,value:{min:v[0]+1},disabled:false}:{id,disabled:false})}
     q={status:{option:'securable'},stats:[{type:'and',filters:keep}].concat(better.length?[{type:'count',filters:better,value:{min:1}}]:[]),filters:{type_filters:{filters:{rarity:{option:'nonunique'}}}}};
     if(CAT[cls])q.filters.type_filters.filters.category={option:CAT[cls]};
-    if(ws){const f=x=>Math.floor(x*98)/100, ele=ws.total-ws.parts.Physical;
+    if(ws){const f=x=>Math.floor(x*98)/100, ele=ws.total-ws.parts.Physical-(ws.parts.Chaos||0);
       q.filters.equipment_filters={filters:{dps:{min:Math.ceil(ws.total)+1},pdps:{min:Math.floor(ws.parts.Physical*.98)},edps:{min:Math.floor(ele*.98)},aps:{min:f(ws.aps)},crit:{min:f(ws.crit)}}}}
     if(!keep.length&&!ws)return '';
   }
   return `https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(LEAGUE)}/${gzB64(JSON.stringify(q))}`;
 }
+// a saved roll "(6-8)%" reads as the number at its {range:x}; with none, the middle
+const rolled=l=>{const t=+((l.match(/\{range:([\d.]+)\}/)||[])[1]??.5);
+  return l.replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g,(m,a,b)=>String(+(+a+(b-a)*t).toFixed(Math.max((a.split('.')[1]||'').length,(b.split('.')[1]||'').length))))};
 function tip(lines){
   const rar=(lines.join('\n').match(/Rarity:\s*(\w+)/)||[])[1]?.toUpperCase()||'NORMAL';
   const body=lines.filter(l=>!/^Rarity:/i.test(l));
@@ -1239,7 +1269,7 @@ function tip(lines){
   const rest=body.slice(base?2:1);
   const get=k=>((rest.find(l=>new RegExp('^'+k+':','i').test(l))||'').split(':')[1]||'').trim();
   const impN=+get('Implicits')||0, idx=rest.findIndex(l=>/^Implicits:/i.test(l));
-  const raw=rest.filter(l=>!META.test(l)).map(l=>({tag:(l.match(/\{(rune|enchant|desecrated|crafted|fractured|custom)\}/)||[])[1],text:clean(l)})).filter(m=>m.text);
+  const raw=rest.filter(l=>!META.test(l)).map(l=>({tag:(l.match(/\{(rune|enchant|desecrated|crafted|fractured|custom)\}/)||[])[1],text:clean(rolled(l))})).filter(m=>m.text);
   const slots=idx>=0?raw.slice(0,impN):[], expl=idx>=0?raw.slice(impN):raw;
   const isAug=m=>m.tag==='rune'||m.tag==='enchant';
   const aug=slots.filter(isAug), imp=slots.filter(m=>!isAug(m));
@@ -1273,8 +1303,8 @@ function tip(lines){
   const req=bs&&bs[2]?(lreq?bs[2].replace(/Level \d+/,'Level '+lreq):bs[2]):(lreq?'Level '+lreq:'');
   let dps='';
   if(ws&&ws.total>0){
-    const cols={Physical:'#b8b8b8',Fire:EL.Fire,Cold:EL.Cold,Lightning:EL.Lightning,Chaos:EL.Chaos}, ele=ws.total-ws.parts.Physical;
-    dps=`<div class="pr"><span>DPS:</span> <b>${f1(ws.total)}</b> (${f1(ws.parts.Physical)}p / <b style="color:${EL.Lightning}">${f1(ele)}e</b>)</div><div class="dbar">${Object.entries(ws.parts).map(([k,v])=>`<i style="flex:${v};background:${cols[k]}"></i>`).join('')}</div>`;
+    const cols={Physical:'#b8b8b8',Fire:EL.Fire,Cold:EL.Cold,Lightning:EL.Lightning,Chaos:EL.Chaos}, cha=ws.parts.Chaos||0, ele=ws.total-ws.parts.Physical-cha;
+    dps=`<div class="pr"><span>DPS:</span> <b>${f1(ws.total)}</b> (${f1(ws.parts.Physical)}p / <b style="color:${EL.Lightning}">${f1(ele)}e</b>${cha?` / <b style="color:${EL.Chaos}">${f1(cha)}c</b>`:''})</div><div class="dbar">${Object.entries(ws.parts).map(([k,v])=>`<i style="flex:${v};background:${cols[k]}"></i>`).join('')}</div>`;
   }
   const parts=[props, req?prop('Requires',esc(req)):'', row('aug',aug,true), row('imp',imp), row('mod',expl), dps, [link?`<a class="meta" href="${link.url}" target="_blank" rel="noopener noreferrer">View on poe2db</a>`:'',(u=>u?`<a class="meta" href="${u}" target="_blank" rel="noopener noreferrer">Find upgrades on trade</a>`:'')(tradeUrl(bs?bs[0]:'',rar,name,expl,ws))].filter(Boolean).join(' ')].filter(Boolean);
   return {rar,name,base,ws,icon:link,html:
@@ -1499,7 +1529,12 @@ function render(d){
   $('title').textContent='Equipment';
 
   const items={};
-  d.querySelectorAll('Items > Item').forEach(i=>items[i.getAttribute('id')]=i.textContent.split('\n').map(s=>s.trim()).filter(Boolean));
+  d.querySelectorAll('Items > Item').forEach(i=>{
+    const lines=i.textContent.split('\n').map(s=>s.trim()).filter(Boolean);
+    // some saves keep a roll beside the text: <ModRange id="n"> is the nth line that has a range
+    const ranged=lines.flatMap((l,n)=>/\(-?[\d.]+--?[\d.]+\)/.test(l)?[n]:[]);
+    i.querySelectorAll('ModRange').forEach(r=>{const n=ranged[r.getAttribute('id')-1]; if(n!==undefined&&!lines[n].includes('{range:'))lines[n]=`{range:${r.getAttribute('range')}}`+lines[n]});
+    items[i.getAttribute('id')]=lines});
   const set=inUse(d,'Items','activeItemSet','ItemSet'), eq={};
   if(set)set.querySelectorAll('Slot').forEach(s=>{const id=s.getAttribute('itemId'); if(id!=='0'&&items[id])eq[s.getAttribute('name')]=items[id]});
 
