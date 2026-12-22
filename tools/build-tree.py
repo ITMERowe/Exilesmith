@@ -1,6 +1,6 @@
 """Builds tree.js from Path of Building's PoE2 passive tree data (engine/pob/TreeData/1_0/tree.lua).
-Node = [x, y, kind, name, ascendancy, stats, neighbours, group, orbit]; kind 0 small,1 notable,2 keystone,3 socket,4 attribute,5 start."""
-import json, math
+Node = [x, y, kind, name, ascendancy, stats, neighbours, group, orbit, icon]; kind 0 small,1 notable,2 keystone,3 socket,4 attribute,5 start."""
+import json, math, re
 from lupa.lua52 import LuaRuntime
 t = LuaRuntime(unpack_returned_tuples=True).execute(open("engine/pob/TreeData/1_0/tree.lua", encoding="utf-8").read())
 C = t["constants"]; rad = {k: C["orbitRadii"][k] for k in C["orbitRadii"].keys()}
@@ -13,7 +13,7 @@ for nid in t["nodes"].keys():
     a = ang[o + 1][n["orbitIndex"] + 1]; r = rad[o + 1]
     kind = 4 if n["isAttribute"] else 2 if n["isKeystone"] else 1 if n["isNotable"] else 3 if n["isJewelSocket"] else 5 if (n["classesStart"] or n["isAscendancyStart"]) else 0
     stats = [n["stats"][i] for i in n["stats"].keys()] if n["stats"] else []
-    nodes[nid] = [round(g["x"] + math.sin(a) * r), round(g["y"] - math.cos(a) * r), kind, n["name"], n["ascendancyName"] or "", stats, [], n["group"], o]
+    nodes[nid] = [round(g["x"] + math.sin(a) * r), round(g["y"] - math.cos(a) * r), kind, n["name"], n["ascendancyName"] or "", stats, [], n["group"], o, re.sub(r"^Art/2DArt/SkillIcons/|\.png$", "", n["icon"] or "")]
     info[nid] = (g["x"] + math.sin(a) * r, g["y"] - math.cos(a) * r, g["x"], g["y"], n["group"], o, r)
     for i in n["connections"].keys():
         c = n["connections"][i]; edges.add((nid, c["id"])); conns[(nid, c["id"])] = c["orbit"] or 0

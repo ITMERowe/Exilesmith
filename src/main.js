@@ -47,15 +47,17 @@ function card(title, detail, yes, no) {
   });
 }
 
-async function offerUpdate(win) {
+async function offerUpdate(win, auto) {
   const u = await findUpdate(app.getVersion(), require('../package.json').hotfix);
   if (!u || win.isDestroyed()) return;
   // a portable copy cannot be replaced by the installer, so it gets the download page
   const self = u.setup && !fs.existsSync(path.join(ROOT, 'portable'));
   const page = (js) => (win.isDestroyed() ? Promise.resolve(false) : win.webContents.executeJavaScript(js));
   const ask = (...text) => page(`(${card})(...${JSON.stringify(text)})`);
-  if (!await ask(`Exilesmith ${u.version} is available`, `You have ${app.getVersion()}.${self ? ' Updating downloads about 150 MB, then restarts the app.' : ''}`,
-    self ? 'Update now' : 'Open download page', 'Later')) return;
+  const text = [`Exilesmith ${u.version} is available`, `You have ${app.getVersion()}.${self ? ' Updating downloads about 150 MB, then restarts the app.' : ''}`, self ? 'Update now' : 'Open download page', 'Later'];
+  // at startup an installed copy updates without asking; the card is not waited for, it turns into the download progress below
+  if (auto && self) ask(...text).catch(() => {});
+  else if (!await ask(...text)) return;
   if (!self) { shell.openExternal(u.url); return page("document.getElementById('upd')?.close()"); }
   const setup = path.join(app.getPath('temp'), 'Exilesmith-Setup.exe');
   try {
@@ -93,10 +95,10 @@ function open() {
     const outside = (url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); };
     // the Settings page asks for the update card by "opening" this address
     let offering = false;
-    const offer = () => { if (!offering) { offering = true; offerUpdate(win).finally(() => { offering = false; }); } };
+    const offer = (auto) => { if (!offering) { offering = true; offerUpdate(win, auto === true).finally(() => { offering = false; }); } };
     win.webContents.setWindowOpenHandler(({ url }) => { const bar = BARS[url.replace('exilesmith:theme/', '')]; if (bar) win.setTitleBarOverlay({ color: bar[0], symbolColor: bar[1], height: 44 }); else if (url === 'exilesmith:update') offer(); else outside(url); return { action: 'deny' }; });
     win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(home)) { e.preventDefault(); outside(url); } });
-    win.loadURL(home + 'build-viewer.html').then(offer);
+    win.loadURL(home + 'build-viewer.html').then(() => offer(true));
   });
 }
 
