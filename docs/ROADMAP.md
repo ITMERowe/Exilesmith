@@ -17,9 +17,9 @@ The wider upgrade design is kept locally in `_local/UPGRADE-LOGIC.md`.
 
 The work so far is kept locally in `_local/make-a-build/`.
 
-### Electron app
-After the current web version is all good.
+### Check item
+- Read an item from a screenshot. It needs image recognition, which would make the app much heavier.
 
-- The installer must do what `setup.ps1` does today, so the user runs no script: get the upgrade checker and copy the Path of Building files (`engine/pob`, `upgrade-checker/vendor/pob`) as part of installation.
-- It needs Path of Building (PoE2) installed. If it is missing, the installer says so.
-- Users should not need git or Node: ship the upgrade checker and the built `pobhost.exe` inside the app.
+### Stats card
+- A character name box, typed once and remembered. Path of Building codes do not carry the name.
+- Attribute rings for skills whose gem attribute is unknown, which show a neutral ring now.
