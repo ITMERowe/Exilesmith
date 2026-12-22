@@ -194,6 +194,11 @@ end
 
 -- Passive tree advice for the main skill: damage counts 60%, effective HP 40% (as the gear finder does),
 -- divided by the points spent. "next" adds the cheapest path to a notable; "respec" also takes points back.
+-- campaign mission rewards are not bought with passive points: never suggested, never handed back
+local REWARD = {}
+for _, quest in ipairs(data.questRewards or {}) do if quest.Info then REWARD[quest.Info] = true end end
+for _, name in ipairs({ "Gemrot Skull", "Gemcrust Skull", "Gembloom Skull", "Head of the Winter Wolf", "The Lost Lute", "Molten One's Gift", "Flame Core" }) do REWARD[name] = true end
+
 local function treeAdvice(respec, ws)
   local spec = build.spec
   -- nodes and weapons of the other set do not count here
@@ -248,7 +253,7 @@ local function treeAdvice(respec, ws)
     local e = e0 > 0 and ((o.TotalEHP or 0) - e0) / e0 * 100 or 0
     return { dps = d, ehp = e, score = 0.6 * d + 0.4 * e, unmet = short(o) > short0, starves = starves(o), bleeds = recovery(o) < rec0 * 0.9, out = o }
   end
-  local function plain(n) return not n.ascendancyName and (n.type == "Normal" or n.type == "Notable") and mine(n) end
+  local function plain(n) return not REWARD[n.dn] and not n.ascendancyName and (n.type == "Normal" or n.type == "Notable") and mine(n) end
   local function set(list) local t = {} for _, n in ipairs(list) do t[n] = true end return t end
   local function ids(list) local t = {} for _, n in ipairs(list) do t[#t + 1] = n.id end return t end
   local function unread(n) for i in ipairs(n.sd or {}) do if n.mods and n.mods[i] and n.mods[i].extra then return true end end return false end
@@ -256,7 +261,7 @@ local function treeAdvice(respec, ws)
 
   local adds = {}
   for _, node in pairs(spec.nodes) do
-    if not node.alloc and not node.ascendancyName and node.type == "Notable" -- not keystones: they rewrite a build
+    if not node.alloc and not REWARD[node.dn] and not node.ascendancyName and node.type == "Notable" -- not keystones: they rewrite a build
      
       and node.path and #node.path > 0 and #node.path <= 7 and joins(node.path) then
       local m = measure(set(node.path))
@@ -369,7 +374,7 @@ local function treeAdvice(respec, ws)
   -- a respec need not reach a major node: a couple of minor ones count too
   local minors = {}
   for _, node in pairs(spec.nodes) do
-    if not node.alloc and not node.ascendancyName and node.type == "Normal" and not node.isAttribute
+    if not node.alloc and not REWARD[node.dn] and not node.ascendancyName and node.type == "Normal" and not node.isAttribute
       and node.path and #node.path > 0 and #node.path <= 3 and joins(node.path) then
       local m = measure(set(node.path))
       if m and (m.dps >= 0.5 or m.ehp >= 0.5) then minors[#minors + 1] = { node = node, m = m, per = m.score / #node.path } end
