@@ -4,10 +4,12 @@
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const ROOT = path.join(__dirname, '..'), WEB = path.join(ROOT, 'web'), ENGINE = path.join(ROOT, 'engine'), PORT = +process.env.PORT || 8765;
+// where the trade site's holds are kept across restarts (the desktop app gives its own folder)
+process.env.PBV_STATE = process.env.PBV_STATE || path.join(process.env.APPDATA || require('os').homedir(), 'Exilesmith-web');
 const { createEngine } = require('../upgrade-checker/src/pobengine.js');
 const finder = createEngine({ log: () => {}, appPath: path.join(ROOT, 'upgrade-checker'), packaged: false });
 const verdict = require('../upgrade-checker/src/core/pobverdict.js');
-const { find, judge, unanoint, tradeoff, bare, amuletId, activeBlock } = require('./find.js');
+const { status, find, judge, unanoint, tradeoff, bare, amuletId, activeBlock } = require('./find.js');
 const { rank, anointNames } = require('./anoint.js');
 // the finder engine holds one build at a time: one request uses it from load to verdict before the next
 let turn = Promise.resolve();
@@ -141,6 +143,7 @@ module.exports = http.createServer(async (req, res) => {
       const pkg = require('../package.json'), u = await require('./update.js').findUpdate(pkg.version, pkg.hotfix);
       return send(res, 200, { ok: u !== undefined, update: u ? { version: u.version, url: u.url } : null });
     }
+    if (req.url === '/api/trade') return send(res, 200, status()); // what a running search is waiting for
     if (req.url === '/api/ping') return send(res, 200, { ok: true, version: require('../package.json').version });
     // static files, kept inside web/
     const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'build-viewer.html';

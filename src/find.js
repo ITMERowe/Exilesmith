@@ -26,25 +26,56 @@ const hold = {}; // search and fetch are limited separately
 // The site also cuts off with no warning headers after some two dozen requests in half a minute, so stay well under
 const BURST = 15, SPAN = 60000, sent = [];
 const paced = (now) => (sent.length < BURST ? 0 : sent[sent.length - BURST] + SPAN - now);
+let calls = 0, waiting = null; // requests sent so far; the wait now in progress
 let blocked = 0; // nothing is sent while the site has told us to stay away
+// The holds survive a restart (a restart that forgot a block would send again and lengthen it). Only when the app gives a folder.
+const STATE = process.env.PBV_STATE && require('path').join(process.env.PBV_STATE, 'trade-state.json'), fs = require('fs');
+if (STATE) try {
+  const s = JSON.parse(fs.readFileSync(STATE, 'utf8')), now = Date.now();
+  blocked = Number(s.blocked) > now ? Number(s.blocked) : 0;
+  sent.push(...(Array.isArray(s.sent) ? s.sent : []).filter((t) => t > now - SPAN).slice(-BURST));
+  for (const k of ['search', 'fetch', 'data']) if (Number(s.hold?.[k]) > now) hold[k] = Number(s.hold[k]);
+  last = Math.max(0, ...sent);
+} catch (_) { /* no saved state yet */ }
+const save = () => { if (STATE) try { fs.mkdirSync(require('path').dirname(STATE), { recursive: true }); fs.writeFileSync(STATE, JSON.stringify({ blocked, sent, hold })); } catch (_) { /* best effort */ } };
 // one request at a time, spaced out; anything but success stops the search (no retries, no working around a block)
 async function call(path, body) {
   const slow = (s) => new Error(`The trade site asks to slow down. Try again in ${s} seconds.`);
   if (blocked > Date.now()) throw slow(Math.ceil((blocked - Date.now()) / 1000));
   const kind = path.split('/')[1];
-  await new Promise((r) => setTimeout(r, Math.max(0, last + 1500 - Date.now(), (hold[kind] || 0) - Date.now(), paced(Date.now()))));
+  const now = Date.now(), gap = last + 1500 - now, lim = (hold[kind] || 0) - now, pace = paced(now), ms = Math.max(0, gap, lim, pace);
+  waiting = ms > 1500 ? { until: now + ms, why: lim >= pace ? 'limit' : 'pace' } : null;
+  await new Promise((r) => setTimeout(r, ms));
+  waiting = null;
   last = Date.now();
   if (sent.push(last) > BURST) sent.shift();
+  calls++;
+  save(); // before sending too: a restart during the request must not forget it
   const r = await fetch(API + path, { method: body ? 'POST' : 'GET', headers: { 'User-Agent': 'poe-build-viewer', ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
   hold[kind] = Date.now() + waitFor(r.headers);
   const j = await r.json().catch(() => null);
-  if (r.status === 429) { const s = Number(r.headers.get('retry-after')) || 60; blocked = Date.now() + s * 1000; throw slow(s); }
+  if (r.status === 429) { const s = Number(r.headers.get('retry-after')) || 60; blocked = Date.now() + s * 1000; save(); throw slow(s); }
+  save();
   if (j && j.error && /complex/i.test(j.error.message)) return { tooComplex: true };
   if (!r.ok || !j) throw new Error(`The trade site refused the request (${r.status}${j && j.error ? ': ' + j.error.message : ''}).`);
   return j;
 }
-const search = (body) => call(`/search/poe2/${encodeURIComponent(LEAGUE)}`, body);
-const listings = async (s, ids) => (await call(`/fetch/${ids.join(',')}?query=${s.id}&realm=poe2`)).result || [];
+// what the page shows while it waits: seconds left of a block or a pause, and which rule
+const status = () => { const now = Date.now(); return { blocked: Math.max(0, Math.ceil((blocked - now) / 1000)), wait: waiting ? Math.max(0, Math.ceil((waiting.until - now) / 1000)) : 0, why: waiting && waiting.why }; };
+// Searches (by their body) and listings (by id) are remembered for ten minutes, so asking again costs no request
+const TTL = 600000, memo = new Map();
+const recall = (k) => { const m = memo.get(k); if (m && m.at > Date.now() - TTL) return m.v; memo.delete(k); };
+const keep10 = (k, v) => { if (memo.size > 5000) for (const old of [...memo.keys()].slice(0, 500)) memo.delete(old); memo.set(k, { at: Date.now(), v }); return v; };
+const search = async (body) => {
+  const k = 's' + JSON.stringify(body);
+  return recall(k) || keep10(k, await call(`/search/poe2/${encodeURIComponent(LEAGUE)}`, body)); // a "too complex" answer is kept too
+};
+// Listings into `out` as they arrive: the remembered ones at once, the rest in tens (so a part-read search keeps what it read)
+const listings = async (s, ids, out) => {
+  const need = [];
+  for (const id of ids) { const m = recall('l' + id); if (m) out.push(m); else need.push(id); }
+  for (let i = 0; i < need.length; i += 10) for (const x of (await call(`/fetch/${need.slice(i, i + 10).join(',')}?query=${s.id}&realm=poe2`)).result || []) { out.push(x); if (x && x.id) keep10('l' + x.id, x); }
+};
 
 // the form's minimums -> the trade site's own filters
 function addFilters(filters, f) {
@@ -177,6 +208,51 @@ function bare(xml) {
   });
 }
 
+// Augments that say "Limited to: 1" can be worn once, so a listing carrying one that is already on another piece is no buy.
+// src/limited.json (tools/build-limited.js): each such augment, the line it gives per kind of gear, and the trade stat that line searches as.
+const LIM = require('./limited.json').augments;
+const ARMOUR = { Helmet: 'Helmets', 'Body Armour': 'Body Armours', Gloves: 'Gloves', Boots: 'Boots' }, ARMOUR_LABELS = new Set(['Helmets', 'Body Armours', 'Gloves', 'Boots', 'Armour']);
+// the kinds of gear an augment lists that the searched slot can be: armour by its own name, a weapon slot by anything that is not armour
+// (a weapon slot may hold a shield, focus or sceptre; extra labels only add stats no listing there can carry)
+function labelsFor(slot) {
+  const cls = slot.replace(/ (Swap|Set 3)$/, '').replace(/ \d$/, '');
+  if (ARMOUR[cls]) return [ARMOUR[cls], 'Armour', 'All Equipment'];
+  if (/^Weapon/.test(cls)) return [...new Set(Object.values(LIM).flatMap((a) => Object.keys(a.by)))].filter((l) => !ARMOUR_LABELS.has(l));
+  return ['All Equipment'];
+}
+// names of the limited augments on every other piece in the item set in use, both weapon sets included
+function wornLimited(xml, slot) {
+  const block = xml.slice(...activeBlock(xml, 'ItemSet', 'Items', 'activeItemSet')), found = new Set();
+  for (const tag of block.match(/<Slot\b[^<>]*>/g) || []) {
+    const name = (tag.match(/\bname="([^"]*)"/) || [])[1], id = (tag.match(/\bitemId="([1-9]\d*)"/) || [])[1];
+    if (!name || name === slot || !id) continue; // the piece being searched for takes its augment with it
+    const at = xml.search(new RegExp(`<Item id="${id}"[^<>]*>`));
+    if (at < 0) continue;
+    for (const m of xml.slice(at, xml.indexOf('</Item>', at)).matchAll(/^\s*Rune: (.+?)\s*$/gm)) { const n = m[1].replace(/&apos;/g, "'").replace(/&amp;/g, '&'); if (LIM[n]) found.add(n); }
+  }
+  return [...found];
+}
+const NOT_MAX = 20; // shortcut: a guess at how many filters the site takes; the rest are checked after reading. Raise it once a live search says more are fine
+// not: the "not" group for the search; marks: [{name, key, num}] to look for in what is read. marks lists the lines the search leaves out
+function limitedCheck(xml, slot) {
+  const labels = labelsFor(slot), worn = wornLimited(xml, slot), lines = [];
+  for (const n of worn) {
+    const members = LIM[n].g === n ? [n] : [n, ...Object.keys(LIM).filter((m) => m !== n && LIM[m].g === LIM[n].g)]; // a group is one limit for all its members
+    for (const m of members) for (const l of labels) for (const [key, id, kind, num] of LIM[m].by[l] || []) if (id && id.startsWith('rune.')) lines.push({ name: m, key, id, kind, num });
+  }
+  const seen = new Set(), uniq = lines.filter((l) => !seen.has(l.id + '|' + l.num) && seen.add(l.id + '|' + l.num));
+  const hide = uniq.filter((l) => l.kind !== 'none').slice(0, NOT_MAX);
+  const filters = hide.map((l) => (l.kind === 'val' ? { id: l.id, value: { min: l.num, max: l.num } } : { id: l.id }));
+  return { not: filters.length ? [{ type: 'not', filters }] : [], marks: uniq.filter((l) => !hide.includes(l)), all: uniq };
+}
+// what the listing's augment lines say about a limited augment worn elsewhere, or ''
+function markLimited(text, marks) {
+  const got = String(text || '').split('\n').filter((l) => /\(rune\)\s*$/.test(l)).map((l) => l.replace(/\s*\(rune\)\s*$/, ''))
+    .map((l) => ({ key: l.replace(/\d+(\.\d+)?/g, '#').replace(/^\+/, '').toLowerCase().replace(/[^a-z0-9#%]+/g, ' ').trim(), num: Number((l.match(/[+-]?\d+(\.\d+)?/) || [])[0]) }));
+  const names = [...new Set(marks.filter((w) => got.some((g) => g.key === w.key && (w.num == null || g.num === w.num))).map((w) => w.name))];
+  return names.length ? `May carry ${names.join(', ')}: only one can be worn, and you wear one already.` : '';
+}
+
 // Path of Building's verdict, plus life leech: it moves neither damage nor effective HP (needs setup.ps1's patch)
 function judge(before, after, opts) {
   const v = verdict.judge(before, after, opts);
@@ -194,14 +270,15 @@ function judge(before, after, opts) {
 const tradeoff = (x) => (/^(upgrade|small)$/.test(x.verdict) && (x.dps.pct <= -1 || x.ehp.pct <= -1) ? { ...x, verdict: 'tradeoff' } : x);
 
 // The most listings one search reads: the site hands them out 10 a request, so more takes many minutes
-const MOST = 300;
+const MOST = 150;
 // Every listing a search matches. The site returns 100 ids at most, so a bigger weapon search is cut into
 // damage bands (strongest first); anything else is read from both price ends.
 async function everyMatch(query, seen, raw) {
   const ask = (filters, order = 'asc') => search({ query: { ...query, filters }, sort: { price: order } });
   const read = async (s) => {
     const ids = s.result.filter((id) => !seen.has(id)).slice(0, Math.max(0, MOST - raw.length));
-    for (let i = 0; i < ids.length; i += 10) { for (const id of ids.slice(i, i + 10)) seen.add(id); raw.push(...(await listings(s, ids.slice(i, i + 10)))); }
+    for (const id of ids) seen.add(id);
+    await listings(s, ids, raw);
   };
   const first = await ask(query.filters);
   if (first.tooComplex) return 0;
@@ -225,6 +302,7 @@ async function everyMatch(query, seen, raw) {
 // n of the list, evenly from first to last
 const spread = (a, n) => (a.length <= n ? a : Array.from({ length: n }, (_, i) => a[Math.round((i * (a.length - 1)) / (n - 1))]));
 async function find(engine, xml, slot, want = {}) {
+  const calls0 = calls;
   // how far under the form's minimums a roll may be, in percent (the form's slider)
   const slack = Number.isFinite(Number(want.slack ?? 20)) ? Math.min(50, Math.max(0, Number(want.slack ?? 20))) : 20;
   if (slot === 'Amulet') xml = bare(xml);
@@ -235,17 +313,44 @@ async function find(engine, xml, slot, want = {}) {
   const extra = addFilters(all.filters, want);
   const main = [...new Map([...(extra.stats[0] ? extra.stats[0].filters : []), ...picked].map((f) => [f.id, f])).values()];
   const base = main.length ? [{ type: 'and', filters: main }] : [];
+  const lim = limitedCheck(xml, slot);
+  let notg = lim.not; // emptied if the site calls it too complex
   const auto = !picked.length;
   // "at least N of the best five": start strict, loosen while there is too little to choose from
   const ladder = auto ? [[5, 4], [5, 3], [5, 2], [5, 1], [3, 1]] : [[0, 0]];
   let r, stats;
-  for (const [size, need] of ladder) {
+  // looser rungs only match more, so bisect for the strictest rung with 20 or more instead of trying them in turn
+  const tried = new Map();
+  const probe = async (i, canDrop) => {
+    if (tried.has(i)) return tried.get(i);
+    const [size, need] = ladder[i];
     const top = key.slice(0, size).map((k) => ({ id: k.id, value: { min: k.min } }));
-    const next = [...base, ...(top.length ? [{ type: 'count', value: { min: Math.min(need, top.length) }, filters: top }] : [])];
-    const got = await search({ query: { status: { option: 'securable' }, filters: extra.filters, stats: next }, sort: { price: 'asc' } });
-    if (got.tooComplex) continue;
-    r = got; stats = next;
-    if (r.total >= 20) break;
+    const build = () => [...base, ...(top.length ? [{ type: 'count', value: { min: Math.min(need, top.length) }, filters: top }] : []), ...notg];
+    const ask = (stats) => search({ query: { status: { option: 'securable' }, filters: extra.filters, stats }, sort: { price: 'asc' } });
+    let next = build(), got = await ask(next), dropped = false;
+    if (got.tooComplex && notg.length) {
+      // the same rung without the "not" group says whether it was the group; if so it stays off and listings are marked after reading
+      const kept = notg; notg = []; next = build(); got = await ask(next);
+      if (got.tooComplex) notg = kept; else dropped = true;
+    }
+    if (dropped && canDrop) return 'drop';
+    const res = got.tooComplex ? null : { got, next };
+    tried.set(i, res);
+    return res;
+  };
+  let lo, hi, enough, again;
+  do {
+    again = false; tried.clear(); lo = 0; hi = ladder.length - 1; enough = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1, p = await probe(mid, true);
+      if (p === 'drop') { again = true; break; } // start over without the group: every rung must be asked the same way
+      if (p && p.got.total >= 20) { enough = mid; hi = mid - 1; } else lo = mid + 1;
+    }
+  } while (again);
+  // none had enough: the loosest rung the site would take
+  for (let i = enough >= 0 ? enough : ladder.length - 1; i >= 0 && !r; i--) {
+    const p = await probe(i);
+    if (p) { r = p.got; stats = p.next; }
   }
   if (!r) throw new Error('The trade site says these filters are too complex while signed out. Untick a stat or clear a minimum.');
   // the link opens the same search on the trade site
@@ -271,7 +376,7 @@ async function find(engine, xml, slot, want = {}) {
     for (const s of bands) {
       const ids = spread(s.result.filter((id) => !seen.has(id)), Math.ceil(20 / bands.length));
       for (const id of ids) seen.add(id);
-      for (let i = 0; i < ids.length; i += 10) raw.push(...(await listings(s, ids.slice(i, i + 10))));
+      await listings(s, ids, raw);
     }
   };
   // The cheapest matches rarely beat a good item, so also ask for ones that keep what it gives
@@ -284,7 +389,7 @@ async function find(engine, xml, slot, want = {}) {
       g.disabled = false;
       g.filters.dps = { min: Math.max(floor, g.filters.dps?.min || 0) };
     }
-    return { status: { option: 'securable' }, filters, stats: all2.length ? [{ type: 'and', filters: all2 }] : [] };
+    return { status: { option: 'securable' }, filters, stats: [...(all2.length ? [{ type: 'and', filters: all2 }] : []), ...notg] };
   };
   try {
     if (keep || !full) await sample();
@@ -301,7 +406,7 @@ async function find(engine, xml, slot, want = {}) {
         if (got.total >= 20) break;
       }
       const ids = spread((got?.result || []).filter((id) => !seen.has(id)), 20);
-      for (let i = 0; i < ids.length; i += 10) raw.push(...(await listings(got, ids.slice(i, i + 10))));
+      await listings(got, ids, raw);
     }
   } catch (e) {
     if (!raw.length) throw e;
@@ -313,13 +418,14 @@ async function find(engine, xml, slot, want = {}) {
   const slots = [slot];
   const out = items.length ? await engine.evalItems(items.flatMap((x) => slots.map((s) => ({ slot: s, text: fists ? stone.convertItem(x.item.listingText) : x.item.listingText })))) : [];
   const ci = verdict.hasCI(st);
+  const marks = notg.length ? lim.marks : lim.all; // what the search did not leave out
   const results = items.map((it, i) => {
     const judged = out.slice(i * slots.length, (i + 1) * slots.length).map((o, j) => o && o.ok ? { slot: slots[j], ...judge(o.before, o.after, { ignoreChaos: ci }) } : null).filter(Boolean);
     const best = verdict.best(judged);
-    return best ? { ...tradeoff(best), price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText, ...(fists && { fists: stone.convertItem(it.item.listingText) }) } : null;
+    return best ? { ...tradeoff(best), price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText, ...(markLimited(it.item.listingText, marks) && { limit: markLimited(it.item.listingText, marks) }), ...(fists && { fists: stone.convertItem(it.item.listingText) }) } : null;
   })
     .filter(Boolean)
     .sort((a, b) => a.breaks.length - b.breaks.length || b.score - a.score);
-  return { ok: true, auto, url, total: Math.max(matched, raw.length), stopped, read: results.length, fetched: items.length, results }; // all of them: the page shows the upgrades, so none may be cut before that
+  return { ok: true, auto, url, total: Math.max(matched, raw.length), stopped, read: results.length, fetched: items.length, spent: calls - calls0, results }; // all of them: the page shows the upgrades, so none may be cut before that
 }
-module.exports = { find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent };
+module.exports = { limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent };

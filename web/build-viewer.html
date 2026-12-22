@@ -535,7 +535,7 @@ html body .v-skills .sk .chips:is(.chips,#_){gap:7px 4px;padding:4px 0}
 html body .v-skills .sk .chips:is(.chips,#_) i{font-size:11px;line-height:16px;padding:0 6px}
 /* the all-items list: a status line, then results across the whole panel */
 html body .bench .pane.all:not([hidden]){display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
-.allbar{display:flex;align-items:center;justify-content:space-between;gap:12px}.allbar p{margin:0}.allbar .btn{flex:none}
+.allbar{display:flex;align-items:center;justify-content:space-between;gap:12px}.allbar p{margin:0}.allbar .btn{flex:none}html body .allbar .btn[hidden]:is(:not(#_),#_){display:none}
 html body .bench .pane.all .res{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));column-gap:12px}
 .gems{padding:0 14px 14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;font-size:13px}
 .gems [role=status]{width:100%;color:var(--muted)}
@@ -966,10 +966,15 @@ async function runSearch(form){
   const slot=form.dataset.slot, out=form.closest('.pane').querySelector('.res');
   if(finding){out.innerHTML='<p class="sub">A search is still running. Press Search when it has finished.</p>';return 'a search is already running'} finding=true;
   let failed='';
-  out.innerHTML=`<p class="sub busy" role="status">${sweeping?'Searching, about 30 seconds.':'Reading every match. This can take a few minutes.'}</p>`;
+  const busy=sweeping?'Searching, about 30 seconds.':'Reading every match. This can take a few minutes.';
+  out.innerHTML=`<p class="sub busy" role="status">${busy}</p>`;
+  // when the trade site makes the search wait, say so and for how long
+  const tick=setInterval(async()=>{try{const t=await (await fetch('/api/trade')).json(), s=Math.max(t.wait,t.blocked), p=out.querySelector('.busy');
+    if(p)p.textContent=s>=5?`Waiting ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} for the trade site's ${t.blocked?'block to end':t.why==='limit'?'search limit':'rate limit'}.`:busy}catch(e){}},1000);
   try{
     const r=await (await fetch('/api/find',{method:'POST',body:JSON.stringify({xml:window.XML,slot,filters:{quick:sweeping,own:EQ[slot]&&tip(EQ[slot]).ws?.total,...Object.fromEntries(new FormData(form)),stats:[...form.querySelectorAll('.smod')].filter(m=>m.firstElementChild.checked).map(m=>({id:m.firstElementChild.dataset.id,min:m.lastElementChild.value}))}})})).json();
     if(!r.ok)throw new Error(r.error||'no search');
+    window.LASTSPENT=r.spent;
     const link=`https://www.pathofexile.com/trade2/search/poe2/${encodeURIComponent(LEAGUE)}/${gzB64(JSON.stringify(r.url.query))}`;
     const cut=r.stopped?`<p class="warnline" role="note">Stopped early: ${esc(r.stopped)}</p>`:'', good=r.results.filter(x=>x.verdict==='upgrade'||x.verdict==='small'), trades=r.results.filter(x=>(x.verdict==='tradeoff'||x.verdict==='resloss')&&x.score>0);
     const pc=x=>x==null?'n/a':(x>0?'+':'')+x+'%';
@@ -989,12 +994,12 @@ async function runSearch(form){
         const img=/^https:\/\/web\.poecdn\.com\//.test(x.icon||'')?`<img src="${esc(x.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'';
         return `<article class="hit ${cls}" data-v="${esc(x.verdict)}" data-score="${x.score}" data-breaks="${x.breaks.length}"><div class="art">${img}</div><div class="main">
           <div class="hh2"><div><h3>${esc(L[2]||'Item')}</h3><small>${esc(L[3]&&!L[3].startsWith('-')?L[3]:'')}</small></div><div class="pay"><b>${x.price?esc(x.price.amount+' '+x.price.currency):'no price'}</b><span class="tag">${lab}</span></div></div>
-          ${glHtml({...x,breaks:warn},lost.map(n=>'Skill '+n.replace(/^Skill: /,'')))}
+          ${glHtml({...x,breaks:[...warn,...(x.limit?[x.limit]:[])]},lost.map(n=>'Skill '+n.replace(/^Skill: /,'')))}
           <details><summary>Full comparison</summary><table class="calc"><thead><tr><th></th><td>Now</td><td>With this</td><td>Change</td></tr></thead><tbody>${rows}</tbody></table>
           </details>${x.fists?`<details><summary>As Fists of Stone</summary><ul>${fistLines(x.fists).map(l=>`<li>${esc(l)}</li>`).join('')}</ul></details>`:''}${itemLink(x)}
 </div></article>`}).join('');
   }catch(err){failed=err.message;out.innerHTML=`<p class="sub">Couldn't search: ${esc(location.protocol==='file:'||err instanceof TypeError?'the local server isn’t running. Run node serve.js and open http://127.0.0.1:8765/build-viewer.html':err.message)}</p>`}
-  finding=false;
+  clearInterval(tick); finding=false;
   return failed||true;
 }
 // Upgrade: every item in turn, then every upgrade found in one list, biggest gain first
@@ -1003,8 +1008,9 @@ function openAll(){
   const body=$('sheetbody'); body.querySelector('.hint')?.remove();
   let pane=[...body.children].find(p=>p.dataset.pane==='all'), fresh=!pane;
   if(fresh){pane=document.createElement('div');pane.className='pane all';pane.dataset.pane='all';
-    pane.innerHTML='<div class="allbar"><p class="sub" role="status"></p><button type="button" class="btn"></button></div><div class="res"></div>';
+    pane.innerHTML='<div class="allbar"><p class="sub" role="status"></p><button type="button" class="btn"></button><button type="button" class="btn over" hidden>Start over</button></div><div class="res"></div>';
     pane.querySelector('button').onclick=()=>{if(sweeping)pane.stop=true;else sweep(pane)};
+    pane.querySelector('.over').onclick=()=>{pane.done=null;sweep(pane)};
     body.append(pane)}
   [...body.children].forEach(p=>p.hidden=p!==pane);
   $('sheettitle').textContent='Best upgrades'; window.PICK=null; drawInv();
@@ -1016,15 +1022,21 @@ async function sweep(pane){
   const status=pane.querySelector('[role=status]'), btn=pane.querySelector('button'), list=pane.querySelector('.res'), xml=window.XML;
   if(finding){status.textContent='Still finishing the last search. Try again in a moment.';btn.textContent='Search again';return}
   const run=++sweepRun;
-  let slots=[...new Set([...document.querySelectorAll('.eq .bestup')].map(b=>b.dataset.slot))];
-  sweeping=true; pane.stop=false; btn.textContent='Stop'; list.innerHTML='';
-  let done=0, found=0, why='';
+  const every=[...new Set([...document.querySelectorAll('.eq .bestup')].map(b=>b.dataset.slot))], over=pane.querySelector('.over');
+  // a stopped or refused sweep of this same build carries on with the items it has not done
+  if(!(pane.done&&pane.xml===xml)){pane.done={};list.innerHTML=''}
+  pane.xml=xml; over.hidden=true;
+  const slots=every.filter(s=>!pane.done[s]);
+  sweeping=true; pane.stop=false; btn.textContent='Stop';
+  let done=0, found=list.children.length, why='', spent=1;
   for(const slot of slots){
-    if(done)for(let t=0;t<SWEEP_PAUSE&&!pane.stop;t+=250)await new Promise(r=>setTimeout(r,250));
+    // no pause after an item that sent nothing to the trade site
+    if(done&&spent>0)for(let t=0;t<SWEEP_PAUSE&&!pane.stop;t+=250)await new Promise(r=>setTimeout(r,250));
     if(pane.stop||window.XML!==xml||!pane.isConnected)break;
-    status.textContent=`Searching ${slot}, ${done+1} of ${slots.length}. ${found} upgrade${found===1?'':'s'} so far.`;
+    status.textContent=`Searching ${slot}, ${every.length-slots.length+done+1} of ${every.length}. ${found} upgrade${found===1?'':'s'} so far.`;
     const from=getPane(slot), res=await runSearch(from.querySelector('form'));
     if(res!==true){why=res;break}   // the first refusal ends it; nothing is retried
+    spent=window.LASTSPENT??1; pane.done[slot]=true;
     done++;
     for(const card of [...from.querySelectorAll('.res .hit')].filter(c=>['upgrade','small','tradeoff','resloss'].includes(c.dataset.v)).slice(0,3)){
       const c=card.cloneNode(true); c.querySelector('.hh2 small').textContent=slot+' · '+c.querySelector('.hh2 small').textContent;
@@ -1033,8 +1045,10 @@ async function sweep(pane){
     }
   }
   if(run!==sweepRun)return;   // a newer sweep owns the flag now
-  sweeping=false; btn.textContent='Search again';
-  status.textContent=(found||!done?`${found} upgrade${found===1?'':'s'} and trade-offs from ${done} of ${slots.length} items, biggest gain first.`:`No better option for ${done} of ${slots.length} items in the cheapest listings.`)+(why?` Stopped: ${why}`:done<slots.length?' Stopped early.':'');
+  sweeping=false;
+  const left=every.filter(s=>!pane.done[s]).length, total=every.length-left;
+  if(left){btn.textContent=`Continue (${total} of ${every.length} done)`;over.hidden=false}else{btn.textContent='Search again';pane.done=null}
+  status.textContent=(found||!total?`${found} upgrade${found===1?'':'s'} and trade-offs from ${total} of ${every.length} items, biggest gain first.`:`No better option for ${total} of ${every.length} items in the cheapest listings.`)+(why?` Stopped: ${why}`:left?' Stopped early.':'');
 }
 
 // Path of Building's own numbers, from the local server (serve.py). Without it the viewer falls back to the saved stats.

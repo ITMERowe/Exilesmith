@@ -81,6 +81,7 @@ function open() {
   if (missing().length || stale()) try { execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'setup.ps1')], { windowsHide: true }); } catch (_) {}
   if (missing().length) return fail('Setup did not finish. Install Exilesmith again.\n\nMissing: ' + missing().join(', '));
   process.env.PORT = PORT;
+  process.env.PBV_STATE = app.getPath('userData'); // where the trade site's holds are kept across restarts
   const server = require('./serve.js');
   server.on('error', (e) => fail(`Could not start: ${e.message}`));
   server.on('listening', () => {
