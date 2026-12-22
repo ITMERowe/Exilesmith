@@ -197,10 +197,19 @@ end
 -- campaign mission rewards are not bought with passive points: never suggested, never handed back
 local REWARD = {}
 for _, quest in ipairs(data.questRewards or {}) do if quest.Info then REWARD[quest.Info] = true end end
-for _, name in ipairs({ "Gemrot Skull", "Gemcrust Skull", "Gembloom Skull", "Head of the Winter Wolf", "The Lost Lute", "Molten One's Gift", "Flame Core" }) do REWARD[name] = true end
+for _, name in ipairs({ "Gemrot Skull", "Gemcrust Skull", "Gembloom Skull", "Head of the Winter Wolf", "The Lost Lute", "Molten One's Gift", "Flame Core", "The Flame Core", "Goddess of Justice", "Candlemass' Essence", "Clan Relics", "Sisters of Garukhan", "Karui Lesson", "Eye of Hinekora", "Mysterious Vial", "Burning Heart", "Vorana's Boon", "Uhtred's Boon", "Medved's Boon" }) do REWARD[name] = true end
+-- rewards that come in several kinds share these words
+local REWARD_PARTS = { "Tattoo", "Medallion", "Clan Relic", "Venom Draught", "'s Lesson" }
 
 local function treeAdvice(respec, ws)
   local spec = build.spec
+  -- a tattoo or other reward renames the node it sits on; a chosen attribute does too, but that is a plain point
+  local ATTR = { Strength = true, Dexterity = true, Intelligence = true }
+  local function rewarded(n)
+    local name, was = n.dn or "", spec.tree.nodes[n.id]
+    for _, part in ipairs(REWARD_PARTS) do if name:find(part, 1, true) then return true end end
+    return REWARD[name] or (spec.hashOverrides[n.id] ~= nil and not ATTR[name] and was ~= nil and was.dn ~= name)
+  end
   -- nodes and weapons of the other set do not count here
   local function mine(n) local m = n.allocMode or 0 return m == 0 or m == ws end
   local function joins(path, gone)
@@ -253,7 +262,7 @@ local function treeAdvice(respec, ws)
     local e = e0 > 0 and ((o.TotalEHP or 0) - e0) / e0 * 100 or 0
     return { dps = d, ehp = e, score = 0.6 * d + 0.4 * e, unmet = short(o) > short0, starves = starves(o), bleeds = recovery(o) < rec0 * 0.9, out = o }
   end
-  local function plain(n) return not REWARD[n.dn] and not n.ascendancyName and (n.type == "Normal" or n.type == "Notable") and mine(n) end
+  local function plain(n) return not rewarded(n) and not n.ascendancyName and (n.type == "Normal" or n.type == "Notable") and mine(n) end
   local function set(list) local t = {} for _, n in ipairs(list) do t[n] = true end return t end
   local function ids(list) local t = {} for _, n in ipairs(list) do t[#t + 1] = n.id end return t end
   local function unread(n) for i in ipairs(n.sd or {}) do if n.mods and n.mods[i] and n.mods[i].extra then return true end end return false end
@@ -261,7 +270,7 @@ local function treeAdvice(respec, ws)
 
   local adds = {}
   for _, node in pairs(spec.nodes) do
-    if not node.alloc and not REWARD[node.dn] and not node.ascendancyName and node.type == "Notable" -- not keystones: they rewrite a build
+    if not node.alloc and not rewarded(node) and not node.ascendancyName and node.type == "Notable" -- not keystones: they rewrite a build
      
       and node.path and #node.path > 0 and #node.path <= 7 and joins(node.path) then
       local m = measure(set(node.path))
@@ -374,7 +383,7 @@ local function treeAdvice(respec, ws)
   -- a respec need not reach a major node: a couple of minor ones count too
   local minors = {}
   for _, node in pairs(spec.nodes) do
-    if not node.alloc and not REWARD[node.dn] and not node.ascendancyName and node.type == "Normal" and not node.isAttribute
+    if not node.alloc and not rewarded(node) and not node.ascendancyName and node.type == "Normal" and not node.isAttribute
       and node.path and #node.path > 0 and #node.path <= 3 and joins(node.path) then
       local m = measure(set(node.path))
       if m and (m.dps >= 0.5 or m.ehp >= 0.5) then minors[#minors + 1] = { node = node, m = m, per = m.score / #node.path } end
