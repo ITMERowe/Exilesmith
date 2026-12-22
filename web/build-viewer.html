@@ -375,7 +375,6 @@ body[data-view=build] .hero{display:none}
 @media(min-width:1101px) and (max-height:800px){.eq .inv>.slot{height:34px}.eq .inv>.slot img{width:28px;height:28px}.eq .inv>.slot>button.bestup{height:26px}.charms .slot,.extra .slot{width:36px;height:36px}.sw button{height:28px}.v-build .eq{padding-top:10px;padding-bottom:8px}.extra{margin-top:4px}.eq .inv{gap:2px}.charms{margin-top:2px}}
 .tip .badge,.tip .gut,.tip .note{font-size:12px}
 .tip .meta+.meta::before{content:"\b7";margin-right:4px;display:inline-block}
-.eq>#upall{float:right;height:26px;padding:0 12px;font:inherit;font-size:12px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--muted);cursor:pointer}.eq>#upall[aria-pressed=true]{color:var(--gold);border-color:var(--gold-dim)}
 
 /* ---- motion: short, transform/opacity only; the reduced-motion rule above switches it all off ---- */
 :root{--ease-out:cubic-bezier(.23,1,.32,1)}
@@ -416,7 +415,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 /* ---- one scale: space 4/8/12/16/24, type 12/13/14/17/19, controls 36 (28 inside lists), corners 6 and 10 ---- */
 html body :is(button,#_),html body :is(input,#_):not([type=checkbox]):not([type=range]),html body :is(select,#_){border-radius:6px;font-size:14px}
 html body :is(.top,#_) button,html body :is(.top,#_) input[type=text],html body .flt .go button,html body .flt .go select,html body .flt input[type=number],html body .smod input[type=number],html body #cgo,html body .nl button{height:36px;min-height:0}
-html body .eq>#upall,html body .sw button,html body .eq .inv>.slot>button.bestup{height:28px;min-height:0;font-size:12px}
+html body .sw button,html body .eq .inv>.slot>button.bestup{height:28px;min-height:0;font-size:12px}
 html body .panel{padding:16px;border-radius:10px}
 html body .panel h2{font-size:18px;margin:0 0 12px}
 html body .panel h3{font-size:14px;font-weight:600;margin:12px 0 8px}
@@ -558,16 +557,13 @@ html body .v-skills .sk .big{width:130px}
 html body .v-skills .sk .chips:is(.chips,#_){gap:8px 4px;padding:4px 0}
 html body .v-skills .sk .chips:is(.chips,#_) i{font-size:11px;line-height:16px;padding:0 6px}
 /* the all-items list: a status line, then results across the whole panel */
-html body .bench .pane.all:not([hidden]){display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden}
-.allbar{display:flex;align-items:center;justify-content:space-between;gap:12px}.allbar p{margin:0}.allbar .btn{flex:none}html body .allbar .btn[hidden]:is(:not(#_),#_){display:none}
-html body .bench .pane.all .res{flex:1;min-height:0;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));column-gap:12px}
 .gems{padding:0 16px 16px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;font-size:13px}
 .gems [role=status]{width:100%;color:var(--muted)}
 .gems ul{margin:0;padding:0;list-style:none;display:grid;gap:6px}
 .gems li{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 12px;border:1px solid var(--line);border-radius:8px}
 .gems li>b{min-width:200px;color:var(--text);font-weight:600}.gems li i{font-style:normal;color:#6fcf8f}.gems li em{font-style:normal;color:var(--muted)}
 .gems p{margin:6px 0 0;font-size:12px}
-.bar [data-filters]{min-width:84px}.bar [data-filters]:disabled{cursor:default;opacity:.7;font-variant-numeric:tabular-nums}.stopped{font-variant-numeric:tabular-nums;margin-left:12px;padding:2px 10px;border:1px solid #8a6d2a;border-radius:999px;color:#e8c46a;font-size:12px;font-weight:400;line-height:1.5;letter-spacing:0;text-transform:none;white-space:nowrap}
+.bench .bar [data-filters]{min-width:84px}.bench .bar [data-filters]:disabled{cursor:default;opacity:.7;font-variant-numeric:tabular-nums}.stopped{font-variant-numeric:tabular-nums;margin-left:12px;padding:2px 10px;border:1px solid #8a6d2a;border-radius:999px;color:#e8c46a;font-size:12px;font-weight:400;line-height:1.5;letter-spacing:0;text-transform:none;white-space:nowrap}
 .advbtns{margin-left:auto;display:flex;gap:8px}
 .v-tree .trow{justify-content:flex-start}
 .v-tree #adv{grid-column:2;grid-row:4;min-height:0;overflow:auto;display:none;padding-right:6px}
@@ -636,7 +632,7 @@ html body .fbox .flt details.mods{border:0;padding:0}
 html body .fbox .flt .find:is(.find,#_){order:0;flex:none;height:40px;justify-content:center}
 /* one size for controls, and corners that step up with the size of the box: 8 control, 10 card, 12 panel */
 :root{--h:36px;--rc:8px;--rk:10px;--r:12px}
-html body :is(.btn,a.one,#upall,.sw button,.seg button,.tabs button,.homecard .btn,.homecard input[type=text],.import input,.flt input:not([type=checkbox]):not([type=range]),.flt select,.smod input[type=number]):is(:not(#_),#_){box-sizing:border-box;height:var(--h);min-height:var(--h);border-radius:var(--rc)}
+html body :is(.btn,a.one,.sw button,.seg button,.tabs button,.homecard .btn,.homecard input[type=text],.import input,.flt input:not([type=checkbox]):not([type=range]),.flt select,.smod input[type=number]):is(:not(#_),#_){box-sizing:border-box;height:var(--h);min-height:var(--h);border-radius:var(--rc)}
 html body :is(.btn,a.one,.tabs button):is(:not(#_),#_){display:inline-flex;align-items:center;justify-content:center;padding-top:0;padding-bottom:0}
 html body .seg:is(.seg,#_){box-sizing:border-box;height:var(--h);border-radius:var(--rc)}
 html body .seg button:is(button,#_){height:calc(var(--h) - 2px);min-height:0;border-radius:calc(var(--rc) - 1px)}
@@ -757,7 +753,7 @@ html[data-theme=light] [class*=" w-"],html[data-theme=light] [class^="w-"]{color
 
 <main data-view="build">
   <section class="v-build">
-    <div class="panel eq"><button type="button" id="upall">Upgrade</button><h2 id="title">Equipment</h2>
+    <div class="panel eq"><h2 id="title">Equipment</h2>
       <div class="inv" id="inv"></div><div class="extra" id="extra"></div></div>
     <div class="panel bench" id="bench" aria-labelledby="sheettitle"><h2 id="sheettitle">Upgrades</h2><div id="sheetbody"><p class="hint">Press Upgrade on an item.</p></div></div>
     <div class="panel st"><h2>Stats</h2><div class="bwho" id="bwho" hidden></div><div class="stats" id="stats"><span class="sub">Nothing loaded yet.</span></div></div>
@@ -836,7 +832,7 @@ async function load(t){
   try{
     const d=new DOMParser().parseFromString(await toXml(t),'text/xml');
     if(!d.querySelector('Build'))throw new Error('No build found in that data.');
-    window.XML=await toXml(t); document.body.classList.add('has-build'); try{localStorage.setItem('build',window.XML)}catch(e){} window.ENG=null; $('cres').innerHTML=CHINT; window.PICK=null; sweeping=false; $('sheettitle').textContent='Upgrades'; $('sheetbody').innerHTML='<p class="hint">Press Upgrade on an item.</p>'; render(d); setMsg('');
+    window.XML=await toXml(t); document.body.classList.add('has-build'); try{localStorage.setItem('build',window.XML)}catch(e){} window.ENG=null; $('cres').innerHTML=CHINT; window.PICK=null; $('sheettitle').textContent='Upgrades'; $('sheetbody').innerHTML='<p class="hint">Press Upgrade on an item.</p>'; render(d); setMsg('');
     runEngine(window.XML,d);
   }catch(e){setMsg("Couldn't read that build: "+e.message+" Check you copied the full import code.",true)}
 }
@@ -945,7 +941,7 @@ function filterForm(slot){
   return `<div class="bar"><button type="button" class="btn primary" data-filters>Upgrade</button><dialog class="fbox" aria-label="${esc(slot)} filters"><form class="flt" data-slot="${esc(slot)}"><div class="go">${field(FIELDS[0])}<label>Currency<select name="currency"><option>exalted</option><option>chaos</option><option selected>divine</option></select></label></div>
     <div class="grid key">${key.map(k=>field(FIELDS.find(f=>f[0]===k))).join('')}</div><details class="mods"><summary>Required stats</summary><div class="grid">${FIELDS.slice(1).filter(f=>!hide.includes(f[0])&&!key.includes(f[0])).map(field).join('')}</div><div class="modbody"></div></details><p class="note">An empty max price means no limit.</p><button class="btn primary find" type="submit">Search</button></form></dialog></div><div class="res"></div>`;
 }
-$('upall').onclick=openAll;
+
 document.addEventListener('click',e=>{
   const a=e.target.closest('.bestup'); if(!a)return; e.preventDefault();
   openBench(a.dataset.slot,e.detail===0);
@@ -979,7 +975,7 @@ let coolUntil=0, coolTimer=0;
 function tickCool(){
   clearTimeout(coolTimer);
   const s=Math.ceil((coolUntil-Date.now())/1000), t=s>0?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'';
-  document.querySelectorAll('.bar [data-filters]').forEach(b=>{b.textContent=t||'Upgrade';b.disabled=!!t;b.title=t?'The trade site asks to slow down':'';if(t)b.nextElementSibling.close()});
+  document.querySelectorAll('.bench .bar [data-filters]').forEach(b=>{b.textContent=t||'Upgrade';b.disabled=!!t;b.title=t?'The trade site asks to slow down':'';if(t)b.nextElementSibling.close()});
   const p=$('sheettitle').querySelector('.stopped'); if(p)p.textContent=t?'Stopped early · retry in '+t:'Stopped early';
   if(t)coolTimer=setTimeout(tickCool,1000);
 }
@@ -997,7 +993,7 @@ function openBench(slot,byKey){
   [...body.children].forEach(p=>p.hidden=p!==pane);
   $('sheettitle').textContent=slot.replace(' Swap',' (set II)').replace(' Set 3',' (set III)')+' upgrades'; window.PICK=slot; drawInv(); stopPill(pane); tickCool();
   if(byKey)document.querySelector(`.eq .bestup[data-slot="${slot}"]`)?.focus();   // drawInv replaced the button
-  if(!sweeping&&!finding&&Date.now()>=coolUntil&&!pane.querySelector('.res').childElementCount)pane.querySelector('.fbox').show();
+  if(!finding&&Date.now()>=coolUntil&&!pane.querySelector('.res').childElementCount)pane.querySelector('.fbox').show();
 }
 document.addEventListener('click',e=>{
   const open=e.target.closest('[data-filters]'), shut=e.target.closest('[data-close]');
@@ -1025,7 +1021,6 @@ function fillStats(form){
 document.addEventListener('submit',e=>{
   const form=e.target.closest('.flt'); if(!form)return; e.preventDefault();
   form.closest('dialog').close(); const res=form.closest('.pane').querySelector('.res');
-  if(sweeping){res.innerHTML='<p class="sub">Upgrade is searching every item. Press Search when it has finished.</p>';return}
   runSearch(form);
 });
 // one slot's search; true when it finished, otherwise the reason it did not
@@ -1054,7 +1049,7 @@ async function runSearch(form){
   if(finding){out.innerHTML='<p class="sub">A search is still running. Press Search when it has finished.</p>';return 'a search is already running'} finding=true;
   let failed='';
   setStopped(form.closest('.pane'));
-  const busy=sweeping?'Searching, about 30 seconds.':'Reading every match. This can take a few minutes.';
+  const busy='Reading every match. This can take a few minutes.';
   out.innerHTML=`<p class="sub busy" role="status">${busy}</p>`+SKEL();
   // when the trade site makes the search wait, say so and for how long
   const tick=setInterval(async()=>{try{const t=await (await fetch('/api/trade')).json(), s=Math.max(t.wait,t.blocked), p=out.querySelector('.busy');
@@ -1086,61 +1081,12 @@ async function runSearch(form){
           </details>${x.fists?`<details><summary>As Fists of Stone</summary><ul>${fistLines(x.fists).map(l=>`<li>${esc(l)}</li>`).join('')}</ul></details>`:''}${itemLink(x)}
 </div></article>`}).join('')+(r.partial?`<p class="sub busy" role="status">${busy}</p>`+SKEL():'');
     };
-    const r=await readFind({xml:window.XML,slot,stream:!sweeping,filters:{quick:sweeping,own:EQ[slot]&&tip(EQ[slot]).ws?.total,...Object.fromEntries(new FormData(form)),stats:[...form.querySelectorAll('.smod')].filter(m=>m.firstElementChild.checked).map(m=>({id:m.firstElementChild.dataset.id,min:m.lastElementChild.value}))}},paint);
+    const r=await readFind({xml:window.XML,slot,stream:true,filters:{own:EQ[slot]&&tip(EQ[slot]).ws?.total,...Object.fromEntries(new FormData(form)),stats:[...form.querySelectorAll('.smod')].filter(m=>m.firstElementChild.checked).map(m=>({id:m.firstElementChild.dataset.id,min:m.lastElementChild.value}))}},paint);
     if(!r.ok)throw new Error(r.error||'no search');
-    window.LASTSPENT=r.spent;
     paint(r);
   }catch(err){failed=err.message;out.innerHTML=`<p class="sub">Couldn't search: ${esc(location.protocol==='file:'||err instanceof TypeError?'the local server isn’t running. Run node serve.js and open http://127.0.0.1:8765/build-viewer.html':err.message)}</p>`}
   clearInterval(tick); finding=false; cooldown();
   return failed||true;
-}
-// Upgrade: every item in turn, then every upgrade found in one list, biggest gain first
-let sweeping=false, sweepRun=0;
-function openAll(){
-  const body=$('sheetbody'); body.querySelector('.hint')?.remove();
-  let pane=[...body.children].find(p=>p.dataset.pane==='all'), fresh=!pane;
-  if(fresh){pane=document.createElement('div');pane.className='pane all';pane.dataset.pane='all';
-    pane.innerHTML='<div class="allbar"><p class="sub" role="status"></p><button type="button" class="btn"></button><button type="button" class="btn over" hidden>Start over</button></div><div class="res"></div>';
-    pane.querySelector('button').onclick=()=>{if(sweeping)pane.stop=true;else sweep(pane)};
-    pane.querySelector('.over').onclick=()=>{pane.done=null;sweep(pane)};
-    body.append(pane)}
-  [...body.children].forEach(p=>p.hidden=p!==pane);
-  $('sheettitle').textContent='Best upgrades'; window.PICK=null; drawInv();
-  if(fresh)sweep(pane);
-}
-// the trade site limits how often it may be asked, so there is a pause between items
-const SWEEP_PAUSE=15000;
-async function sweep(pane){
-  const status=pane.querySelector('[role=status]'), btn=pane.querySelector('button'), list=pane.querySelector('.res'), xml=window.XML;
-  if(finding){status.textContent='Still finishing the last search. Try again in a moment.';btn.textContent='Search again';return}
-  const run=++sweepRun;
-  const every=[...new Set([...document.querySelectorAll('.eq .bestup')].map(b=>b.dataset.slot))], over=pane.querySelector('.over');
-  // a stopped or refused sweep of this same build carries on with the items it has not done
-  if(!(pane.done&&pane.xml===xml)){pane.done={};list.innerHTML=''}
-  pane.xml=xml; over.hidden=true;
-  const slots=every.filter(s=>!pane.done[s]);
-  sweeping=true; pane.stop=false; btn.textContent='Stop';
-  let done=0, found=list.children.length, why='', spent=1;
-  for(const slot of slots){
-    // no pause after an item that sent nothing to the trade site
-    if(done&&spent>0)for(let t=0;t<SWEEP_PAUSE&&!pane.stop;t+=250)await new Promise(r=>setTimeout(r,250));
-    if(pane.stop||window.XML!==xml||!pane.isConnected)break;
-    status.textContent=`Searching ${slot}, ${every.length-slots.length+done+1} of ${every.length}. ${found} upgrade${found===1?'':'s'} so far.`;
-    const from=getPane(slot), res=await runSearch(from.querySelector('form'));
-    if(res!==true){why=res;break}   // the first refusal ends it; nothing is retried
-    spent=window.LASTSPENT??1; pane.done[slot]=true;
-    done++;
-    for(const card of [...from.querySelectorAll('.res .hit')].filter(c=>['upgrade','small','tradeoff','resloss'].includes(c.dataset.v)).slice(0,3)){
-      const c=card.cloneNode(true); c.querySelector('.hh2 small').textContent=slot+' · '+c.querySelector('.hh2 small').textContent;
-      const after=[...list.children].find(o=>+o.dataset.breaks>+c.dataset.breaks||(+o.dataset.breaks===+c.dataset.breaks&&+o.dataset.score<+c.dataset.score));
-      list.insertBefore(c,after||null); found++;
-    }
-  }
-  if(run!==sweepRun)return;   // a newer sweep owns the flag now
-  sweeping=false;
-  const left=every.filter(s=>!pane.done[s]).length, total=every.length-left;
-  if(left){btn.textContent=`Continue (${total} of ${every.length} done)`;over.hidden=false}else{btn.textContent='Search again';pane.done=null}
-  status.textContent=(found||!total?`${found} upgrade${found===1?'':'s'} and trade-offs from ${total} of ${every.length} items, biggest gain first.`:`No better option for ${total} of ${every.length} items in the cheapest listings.`)+(why?` Stopped: ${why}`:left?' Stopped early.':'');
 }
 
 // Path of Building's own numbers, from the local server (serve.py). Without it the viewer falls back to the saved stats.
