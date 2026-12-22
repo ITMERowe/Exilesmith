@@ -90,10 +90,16 @@ const search = async (body) => {
   return recall(k) || keep10(k, await call(`/search/poe2/${encodeURIComponent(LEAGUE)}`, body)); // a "too complex" answer is kept too
 };
 // Listings into `out` as they arrive: the remembered ones at once, the rest in tens (so a part-read search keeps what it read)
+// shortcut: one finder at a time (serve.js runs them in turn), so one module-level hook; the page's single-item search sets it to show matches as they are read
+let afterBatch = null;
 const listings = async (s, ids, out) => {
   const need = [];
   for (const id of ids) { const m = recall('l' + id); if (m) out.push(m); else need.push(id); }
-  for (let i = 0; i < need.length; i += 10) for (const x of (await call(`/fetch/${need.slice(i, i + 10).join(',')}?query=${s.id}&realm=poe2`)).result || []) { out.push(x); if (x && x.id) keep10('l' + x.id, x); }
+  if (afterBatch && out.length) await afterBatch();
+  for (let i = 0; i < need.length; i += 10) {
+    for (const x of (await call(`/fetch/${need.slice(i, i + 10).join(',')}?query=${s.id}&realm=poe2`)).result || []) { out.push(x); if (x && x.id) keep10('l' + x.id, x); }
+    if (afterBatch) await afterBatch();
+  }
 };
 
 // the form's minimums -> the trade site's own filters
@@ -410,6 +416,25 @@ async function findInner(engine, xml, slot, want = {}) {
     }
     return { status: { option: 'securable' }, filters, stats: [...(all2.length ? [{ type: 'and', filters: all2 }] : []), ...notg] };
   };
+  // only the slot asked about: a ring for one finger says nothing about replacing the other
+  const slots = [slot], ci = verdict.hasCI(st), done = [];
+  let judgedTo = 0, fetched = 0;
+  const judgeNew = async () => {
+    const from = judgedTo; judgedTo = raw.length;
+    const items = raw.slice(from).filter(Boolean).map((x) => ({ item: listingToItem(x, slot.replace(/ (Swap|Set 3)$/, '').replace(/ \d$/, '')), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
+    if (slot === 'Amulet') for (const x of items) x.item.listingText = unanoint(x.item.listingText);
+    const out = items.length ? await engine.evalItems(items.flatMap((x) => slots.map((s) => ({ slot: s, text: fists ? stone.convertItem(x.item.listingText) : x.item.listingText })))) : [];
+    const marks = notg.length ? lim.marks : lim.all; // what the search did not leave out
+    const fresh = items.map((it, i) => {
+      const judged = out.slice(i * slots.length, (i + 1) * slots.length).map((o, j) => o && o.ok ? { slot: slots[j], ...judge(o.before, o.after, { ignoreChaos: ci }) } : null).filter(Boolean);
+      const best = verdict.best(judged);
+      return best ? { ...tradeoff(best), price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText, ...(markLimited(it.item.listingText, marks) && { limit: markLimited(it.item.listingText, marks) }), ...(fists && { fists: stone.convertItem(it.item.listingText) }) } : null;
+    })
+      .filter(Boolean);
+    fetched += items.length; done.push(...fresh);
+    return fresh;
+  };
+  if (want.progress) afterBatch = async () => { const fresh = await judgeNew(); if (fresh.length) want.progress(fresh); };
   try {
     if (keep || !full) await sample();
     if (full) {
@@ -431,21 +456,10 @@ async function findInner(engine, xml, slot, want = {}) {
     if (!raw.length) throw e;
     stopped = e.message; // what was read still counts
   }
-  const items = raw.filter(Boolean).map((x) => ({ item: listingToItem(x, slot.replace(/ (Swap|Set 3)$/, '').replace(/ \d$/, '')), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
-  if (slot === 'Amulet') for (const x of items) x.item.listingText = unanoint(x.item.listingText);
-  // only the slot asked about: a ring for one finger says nothing about replacing the other
-  const slots = [slot];
-  const out = items.length ? await engine.evalItems(items.flatMap((x) => slots.map((s) => ({ slot: s, text: fists ? stone.convertItem(x.item.listingText) : x.item.listingText })))) : [];
-  const ci = verdict.hasCI(st);
-  const marks = notg.length ? lim.marks : lim.all; // what the search did not leave out
-  const results = items.map((it, i) => {
-    const judged = out.slice(i * slots.length, (i + 1) * slots.length).map((o, j) => o && o.ok ? { slot: slots[j], ...judge(o.before, o.after, { ignoreChaos: ci }) } : null).filter(Boolean);
-    const best = verdict.best(judged);
-    return best ? { ...tradeoff(best), price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText, ...(markLimited(it.item.listingText, marks) && { limit: markLimited(it.item.listingText, marks) }), ...(fists && { fists: stone.convertItem(it.item.listingText) }) } : null;
-  })
-    .filter(Boolean)
-    .sort((a, b) => a.breaks.length - b.breaks.length || b.score - a.score);
-  return { ok: true, auto, url, total: Math.max(matched, raw.length), stopped, read: results.length, fetched: items.length, spent: calls - calls0, results }; // all of them: the page shows the upgrades, so none may be cut before that
+  afterBatch = null;
+  await judgeNew();
+  const results = done.sort((a, b) => a.breaks.length - b.breaks.length || b.score - a.score);
+  return { ok: true, auto, url, total: Math.max(matched, raw.length), stopped, read: results.length, fetched, spent: calls - calls0, results }; // all of them: the page shows the upgrades, so none may be cut before that
 }
 // One line per search in trade-log.txt beside the saved state (and on the console): how many requests it really sent
 const LOG = STATE && require('path').join(require('path').dirname(STATE), 'trade-log.txt');
@@ -460,6 +474,6 @@ function tradeLog(slot, mode, n, r, error) {
 async function find(engine, xml, slot, want = {}) {
   const t0 = { ...tally }, took = () => Object.fromEntries(Object.keys(tally).map((k) => [k, tally[k] - t0[k]]));
   let r, error = '';
-  try { r = await findInner(engine, xml, slot, want); r.sent = took(); return r; } catch (e) { error = e.message; throw e; } finally { tradeLog(slot, want.quick ? 'quick' : 'full', took(), r, error); }
+  try { r = await findInner(engine, xml, slot, want); r.sent = took(); return r; } catch (e) { error = e.message; throw e; } finally { afterBatch = null; tradeLog(slot, want.quick ? 'quick' : 'full', took(), r, error); }
 }
 module.exports = { limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent, room, spent5, BUDGET };

@@ -18,3 +18,4 @@ Update this file whenever a design rule or decision changes.
 - No game art, textures or logos in the repo. Everything is drawn here (CSS and inline SVG).
 - Item popups can be hovered and tabbed into so their links work. Under 821px they are a sheet at the bottom, or at the top for items low on the screen.
 - The passive tree has no colour legend; a node's tooltip names its weapon set.
+- While a search reads, the results area shows grey placeholder cards in the shape of a result (`.skel`); matches replace them as they are found, and two stay below the list until the search ends. The pulse stops under reduced motion.

@@ -8,7 +8,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node src/stonefist.js && node test/test.js && node test/memo.js && node test/limited.js",
+    "test": "node src/stonefist.js && node test/test.js && node test/memo.js && node test/limited.js && node test/stream.js",
     "predist": "powershell -ExecutionPolicy Bypass -File setup.ps1",
     "dist": "powershell -ExecutionPolicy Bypass -File installer/build.ps1"
   },

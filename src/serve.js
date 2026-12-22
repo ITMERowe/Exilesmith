@@ -120,7 +120,7 @@ module.exports = http.createServer(async (req, res) => {
       return send(res, 200, all.length ? { ok: true, results: all } : { ok: false, error: (out.find((r) => r && r.error) || {}).error || 'Path of Building could not read this item.' });
     }
     if (req.method === 'POST' && req.url === '/api/find') {
-      const { xml, slot, filters } = JSON.parse(await readBody(req));
+      const { xml, slot, filters, stream } = JSON.parse(await readBody(req));
       const m = String(slot).match(/^(Weapon [12])( Swap| Set 3)$/);
       if (!SLOTS.includes(m ? m[1] : slot)) return send(res, 200, { ok: false, error: 'No search for that slot.' });
       // a weapon is judged in its own set, with that set's skill and passives
@@ -129,6 +129,12 @@ module.exports = http.createServer(async (req, res) => {
         const s = await ask({ cmd: 'pick', xml: build, set: m ? (m[2] === ' Swap' ? 2 : 3) : 1 });
         if (!s.ok) return send(res, 200, s);
         build = inSet(build, s);
+      }
+      if (stream) { // matches go to the page as they are read, one JSON line each, then the whole answer as the last line
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+        const line = (o) => res.write(JSON.stringify(o) + '\n');
+        line({ done: await inTurn(() => find(finder, build, slot, { ...(filters || {}), progress: (fresh) => line({ fresh }) })).catch((e) => ({ ok: false, error: String(e.message || e) })) });
+        return res.end();
       }
       return send(res, 200, await inTurn(() => find(finder, build, slot, filters || {})));
     }
