@@ -21,3 +21,8 @@ global.fetch = async (url, o) => (reqs.push(url), {
   assert(memo.size > 4000 && recall('x5000') === 5000, 'the oldest go, the newest stay');
   console.log('ok'); process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// the shared budget: 28 requests in five minutes, the 29th waits until the oldest leaves the window
+{ const { room, spent5, BUDGET } = require('../src/find.js'); const now = Date.now(); spent5.length = 0;
+  for (let i = 0; i < BUDGET; i++) spent5.push(now - 200000 + i);
+  const w = room(now); assert(w > 99000 && w <= 100000, 'waits for the oldest request to leave the five minutes'); spent5.shift(); assert(room(now) === 0, 'room again'); spent5.length = 0; }

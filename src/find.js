@@ -26,6 +26,12 @@ const hold = {}; // search and fetch are limited separately
 // The site also cuts off with no warning headers after some two dozen requests in half a minute, so stay well under
 const BURST = 15, SPAN = 60000, sent = [];
 const paced = (now) => (sent.length < BURST ? 0 : sent[sent.length - BURST] + SPAN - now);
+// One budget for searches and fetches together: on 2026-12-22 the site refused the 31st search-or-fetch inside five minutes, with no header that warns of it.
+// spent5 holds when each request went in the last five minutes: ours, and other programs' on this connection as far as the site's counters show them.
+const BUDGET = 28, WINDOW = 300000, spent5 = [], others = {};
+const room = (now) => { while (spent5.length && spent5[0] <= now - WINDOW) spent5.shift(); return spent5.length < BUDGET ? 0 : spent5[spent5.length - BUDGET] + WINDOW - now; };
+const trail = {}; // when each kind was sent in the last five minutes, to set beside the site's own count
+const tally = { search: 0, fetch: 0, data: 0, memo: 0 }; // requests sent by kind, and answers taken from memory
 let calls = 0, waiting = null; // requests sent so far; the wait now in progress
 let blocked = 0; // nothing is sent while the site has told us to stay away
 // The holds survive a restart (a restart that forgot a block would send again and lengthen it). Only when the app gives a folder.
@@ -36,24 +42,37 @@ if (STATE) try {
   sent.push(...(Array.isArray(s.sent) ? s.sent : []).filter((t) => t > now - SPAN).slice(-BURST));
   for (const k of ['search', 'fetch', 'data']) if (Number(s.hold?.[k]) > now) hold[k] = Number(s.hold[k]);
   last = Math.max(0, ...sent);
+  spent5.push(...(Array.isArray(s.spent5) ? s.spent5 : []).filter((t) => t > now - WINDOW));
+  for (const [into, from] of [[trail, s.trail], [others, s.others]]) for (const k of Object.keys(from || {})) into[k] = (from[k] || []).filter((t) => t > now - WINDOW);
 } catch (_) { /* no saved state yet */ }
-const save = () => { if (STATE) try { fs.mkdirSync(require('path').dirname(STATE), { recursive: true }); fs.writeFileSync(STATE, JSON.stringify({ blocked, sent, hold })); } catch (_) { /* best effort */ } };
+const save = () => { if (STATE) try { fs.mkdirSync(require('path').dirname(STATE), { recursive: true }); fs.writeFileSync(STATE, JSON.stringify({ blocked, sent, hold, spent5, trail, others })); } catch (_) { /* best effort */ } };
 // one request at a time, spaced out; anything but success stops the search (no retries, no working around a block)
 async function call(path, body) {
   const slow = (s) => new Error(`The trade site asks to slow down. Try again in ${s} seconds.`);
   if (blocked > Date.now()) throw slow(Math.ceil((blocked - Date.now()) / 1000));
   const kind = path.split('/')[1];
-  const now = Date.now(), gap = last + 1500 - now, lim = (hold[kind] || 0) - now, pace = paced(now), ms = Math.max(0, gap, lim, pace);
-  waiting = ms > 1500 ? { until: now + ms, why: lim >= pace ? 'limit' : 'pace' } : null;
+  const now = Date.now(), gap = last + 1500 - now, lim = (hold[kind] || 0) - now, pace = paced(now), budget = kind === 'data' ? 0 : room(now), ms = Math.max(0, gap, lim, pace, budget);
+  waiting = ms > 1500 ? { until: now + ms, why: budget >= Math.max(lim, pace) ? 'budget' : lim >= pace ? 'limit' : 'pace' } : null;
   await new Promise((r) => setTimeout(r, ms));
   waiting = null;
   last = Date.now();
   if (sent.push(last) > BURST) sent.shift();
-  calls++;
+  if (kind !== 'data') spent5.push(last); // the stat list is left out: the refusal came after 30 searches and fetches plus one stat list
+  calls++; tally[kind] = (tally[kind] || 0) + 1;
+  (trail[kind] = (trail[kind] || []).filter((t) => t > last - SPAN * 5)).push(last);
   save(); // before sending too: a restart during the request must not forget it
   const r = await fetch(API + path, { method: body ? 'POST' : 'GET', headers: { 'User-Agent': 'poe-build-viewer', ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
   hold[kind] = Date.now() + waitFor(r.headers);
+  // the site's five-minute count for this kind against ours: the rest is another program on this connection, and it spends the same budget
+  const site5 = Number(((r.headers.get('x-rate-limit-ip-state') || '').split(',').find((w) => w.split(':')[1] === '300') || '').split(':')[0]);
+  if (site5) {
+    const seen5 = (others[kind] = (others[kind] || []).filter((t) => t > last - WINDOW));
+    for (let n = site5 - trail[kind].filter((t) => t > last - WINDOW).length - seen5.length; n > 0; n--) { seen5.push(last); spent5.push(last); }
+  }
   const j = await r.json().catch(() => null);
+  // the site's counter against ours: if the site's is higher, something else on this connection is spending the same budget
+  const mine = (sec) => trail[kind].filter((t) => t > last - sec * 1000).length;
+  note(`${new Date(last).toISOString()} | ${kind} | ${r.status} | site counts ${r.headers.get('x-rate-limit-ip-state')} of limits ${r.headers.get('x-rate-limit-ip')} | this app sent ${mine(10)}/10s ${mine(60)}/60s ${mine(300)}/300s${r.status === 429 || r.status === 403 ? ` | refused: retry-after ${r.headers.get('retry-after')}, ${JSON.stringify(j && j.error)}` : ''}`);
   if (r.status === 429) { const s = Number(r.headers.get('retry-after')) || 60; blocked = Date.now() + s * 1000; save(); throw slow(s); }
   save();
   if (j && j.error && /complex/i.test(j.error.message)) return { tooComplex: true };
@@ -64,7 +83,7 @@ async function call(path, body) {
 const status = () => { const now = Date.now(); return { blocked: Math.max(0, Math.ceil((blocked - now) / 1000)), wait: waiting ? Math.max(0, Math.ceil((waiting.until - now) / 1000)) : 0, why: waiting && waiting.why }; };
 // Searches (by their body) and listings (by id) are remembered for ten minutes, so asking again costs no request
 const TTL = 600000, memo = new Map();
-const recall = (k) => { const m = memo.get(k); if (m && m.at > Date.now() - TTL) return m.v; memo.delete(k); };
+const recall = (k) => { const m = memo.get(k); if (m && m.at > Date.now() - TTL) { tally.memo++; return m.v; } memo.delete(k); };
 const keep10 = (k, v) => { if (memo.size > 5000) for (const old of [...memo.keys()].slice(0, 500)) memo.delete(old); memo.set(k, { at: Date.now(), v }); return v; };
 const search = async (body) => {
   const k = 's' + JSON.stringify(body);
@@ -301,7 +320,7 @@ async function everyMatch(query, seen, raw) {
 
 // n of the list, evenly from first to last
 const spread = (a, n) => (a.length <= n ? a : Array.from({ length: n }, (_, i) => a[Math.round((i * (a.length - 1)) / (n - 1))]));
-async function find(engine, xml, slot, want = {}) {
+async function findInner(engine, xml, slot, want = {}) {
   const calls0 = calls;
   // how far under the form's minimums a roll may be, in percent (the form's slider)
   const slack = Number.isFinite(Number(want.slack ?? 20)) ? Math.min(50, Math.max(0, Number(want.slack ?? 20))) : 20;
@@ -428,4 +447,19 @@ async function find(engine, xml, slot, want = {}) {
     .sort((a, b) => a.breaks.length - b.breaks.length || b.score - a.score);
   return { ok: true, auto, url, total: Math.max(matched, raw.length), stopped, read: results.length, fetched: items.length, spent: calls - calls0, results }; // all of them: the page shows the upgrades, so none may be cut before that
 }
-module.exports = { limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent };
+// One line per search in trade-log.txt beside the saved state (and on the console): how many requests it really sent
+const LOG = STATE && require('path').join(require('path').dirname(STATE), 'trade-log.txt');
+function note(line) {
+  console.log(line);
+  if (LOG) try { fs.appendFileSync(LOG, line + '\n'); } catch (_) { /* best effort */ }
+}
+function tradeLog(slot, mode, n, r, error) {
+  const line = `${new Date().toISOString()} | ${slot} | ${mode} | ${n.search} searches, ${n.fetch} fetches, ${n.data} stat lists, ${n.memo} answered from memory | ${r ? `${r.fetched} listings read of ${r.total} matching, ${r.read} judged` : 'failed: ' + error}`;
+  note(line);
+}
+async function find(engine, xml, slot, want = {}) {
+  const t0 = { ...tally }, took = () => Object.fromEntries(Object.keys(tally).map((k) => [k, tally[k] - t0[k]]));
+  let r, error = '';
+  try { r = await findInner(engine, xml, slot, want); r.sent = took(); return r; } catch (e) { error = e.message; throw e; } finally { tradeLog(slot, want.quick ? 'quick' : 'full', took(), r, error); }
+}
+module.exports = { limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent, room, spent5, BUDGET };

@@ -2,7 +2,7 @@
   "name": "exilesmith",
   "productName": "Exilesmith",
   "version": "0.2.1",
-  "hotfix": 0,
+  "hotfix": 1,
   "description": "Path of Exile 2 build viewer and upgrade finder",
   "license": "GPL-3.0-only",
   "main": "src/main.js",

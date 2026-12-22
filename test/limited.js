@@ -38,7 +38,8 @@ global.fetch = async (url, o) => {
 const engine = { loadBuild: async () => ({ stats: {} }), makeQuery: async () => ({ query: { query: { filters: {}, stats: [] } }, modWeights: [{ id: 'explicit.stat_1', weight: 1, mean: 10 }] }), evalItems: async () => [] };
 const hasNot = (b) => JSON.stringify(b).includes('"not"');
 (async () => {
-  assert((await find(engine, xml, 'Weapon 1', { quick: true })).ok);
+  const first = await find(engine, xml, 'Weapon 1', { quick: true });
+  assert(first.ok && first.sent.search === bodies.length && first.sent.data === 1, 'the count of searches sent is what was sent');
   assert(bodies.length > 0 && bodies.every(hasNot) && JSON.stringify(bodies[0]).includes('rune.stat_3398787959'), 'every search carries the group');
   bodies.length = 0; global.refuse = true;
   assert((await find(engine, xml, 'Weapon 1', { quick: true, price: 5 })).ok);
