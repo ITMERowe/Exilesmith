@@ -375,6 +375,8 @@ main,#msg{max-width:none}main{padding:12px 20px}
 /* tooltip grows from the item it belongs to */
 .slot .tip{transform-origin:left top;transition:opacity .15s var(--ease-out),scale .15s var(--ease-out)}
 @starting-style{.slot:hover .tip,.slot:focus-visible .tip{opacity:0;scale:.97}}
+/* the item's details belong to the item, not its Upgrade button; the short delay lets the pointer cross the button to reach an open popup */
+.slot:has(>.bestup:hover) .tip{display:none;transition:display .2s allow-discrete}
 /* press feedback */
 button{transition:background-color .15s ease,border-color .15s ease,color .15s ease,scale .12s var(--ease-out)}
 button:active:not(:disabled):not(.slot *){scale:.97}
@@ -769,8 +771,8 @@ html body #gear:is(.btn,#_){width:var(--h);padding:0}
 .v-about[open]{display:flex;flex-direction:column;gap:16px}
 /* settings: a sheet from the right, clear of the desktop window buttons */
 .v-about{position:fixed;inset:var(--bar,53px) 0 0 auto;margin:0;box-sizing:border-box;width:min(420px,100%);height:auto;max-width:100%;max-height:none;overflow:auto;padding:16px;border:0;border-left:1px solid var(--line);background:var(--bg);color:inherit;translate:100%;transition:translate .25s cubic-bezier(.32,.72,0,1),display .25s allow-discrete,overlay .25s allow-discrete;-webkit-app-region:no-drag}
-.v-about[open]{translate:0}@starting-style{.v-about[open]{translate:100%}}.v-about::backdrop{top:var(--bar,53px);background:#0009}
-@media(prefers-reduced-motion:reduce){.v-about{transition:none}}
+.v-about[open]{translate:0}@starting-style{.v-about[open]{translate:100%}}.v-about::backdrop{top:var(--bar,53px);background:#0009;opacity:0;transition:opacity .25s,display .25s allow-discrete,overlay .25s allow-discrete}.v-about[open]::backdrop{opacity:1}@starting-style{.v-about[open]::backdrop{opacity:0}}
+@media(prefers-reduced-motion:reduce){.v-about,.v-about::backdrop{transition:none}}
 .v-about .panel{flex:none;width:100%;height:auto;box-sizing:border-box}
 .v-about .prefs{margin:0}.v-about .acts{display:flex;flex-wrap:wrap;gap:8px}html body .v-about .acts .btn:is(.btn,#_){font-size:14px;font-weight:600}#updstate:empty{display:none}
 .who{display:flex;align-items:center;gap:12px;margin-bottom:14px}
@@ -785,8 +787,7 @@ html body select:is(select,#_){display:flex;align-items:center;justify-content:s
 html body select:is(select,#_):is(:hover,:open){border-color:var(--gold)}
 select::picker-icon{content:"";flex:none;box-sizing:content-box;width:6px;height:6px;margin:-4px 2px 0 8px;border:solid var(--muted);border-width:0 2px 2px 0;rotate:45deg}
 select:open::picker-icon{rotate:225deg;margin-top:4px}
-::picker(select){box-sizing:border-box;min-width:anchor-size(width);margin:4px 0;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);box-shadow:0 12px 32px #0008;opacity:1;transition:opacity .12s}
-@starting-style{::picker(select):popover-open{opacity:0}}
+::picker(select){box-sizing:border-box;min-width:anchor-size(width);margin:4px 0;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);box-shadow:0 12px 32px #0008}
 select option{display:flex;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;font-size:13px;color:var(--muted);cursor:pointer}
 select option:is(:hover,:focus-visible){background:var(--panel-2);color:var(--text);outline:0}
 select option:checked{color:var(--text);font-weight:600}
@@ -794,13 +795,27 @@ select option::checkmark{content:"";order:1;box-sizing:border-box;width:6px;heig
 /* small text fold-outs carry the same chevron as every other dropdown, never the browser's triangle */
 :is(.mods,.hit details,.notes)>summary{list-style:none;cursor:pointer}:is(.mods,.hit details,.notes)>summary::-webkit-details-marker{display:none}
 :is(.mods,.hit details,.notes)>summary::after{content:"";display:inline-block;box-sizing:border-box;width:7px;height:7px;margin:0 4px 3px 8px;border:solid var(--muted);border-width:0 2px 2px 0;rotate:45deg}:is(.mods,.hit details,.notes)[open]>summary::after{rotate:225deg;margin-bottom:-1px}
-html body .nl .ng>summary:is(summary,#_){font-size:14px;letter-spacing:0;text-transform:none;color:var(--text)}html body .nl .ng>summary:is(summary,#_)::before{content:"";order:9;box-sizing:border-box;width:8px;height:8px;margin:-4px 4px 0 12px;border:solid var(--muted);border-width:0 2px 2px 0;transform:none;rotate:45deg;transition:none}html body .nl .ng[open]>summary:is(summary,#_)::before{rotate:225deg;margin-top:4px}
+html body .nl .ng>summary:is(summary,#_){font-size:14px;letter-spacing:0;text-transform:none;color:var(--text)}html body .nl .ng>summary:is(summary,#_)::before{content:"";order:9;box-sizing:border-box;width:8px;height:8px;margin:-4px 4px 0 12px;border:solid var(--muted);border-width:0 2px 2px 0;transform:none;rotate:45deg}html body .nl .ng[open]>summary:is(summary,#_)::before{rotate:225deg;margin-top:4px}
 /* every card that opens over the page has the same edge and shadow */
 html body .fbox:is(.fbox,#_){border-color:var(--line);box-shadow:0 12px 32px #0008}
 /* the one hover hint: any element with data-n gets it, in the element's own accent when it has one */
 #hint{--hc:var(--line-hi);position:fixed;inset:auto;margin:0;box-sizing:border-box;width:max-content;max-width:min(320px,100vw - 16px);padding:4px 12px;border:1px solid var(--hc);border-radius:14px;background:color-mix(in srgb,var(--hc) 16%,var(--panel-2));color:var(--ht,var(--text));font-size:12px;line-height:1.5;text-align:center;text-wrap:balance;overflow:visible;pointer-events:none;opacity:1;transition:opacity .12s}
 @starting-style{#hint:popover-open{opacity:0}}
-@media(prefers-reduced-motion:reduce){#hint,::picker(select){transition:none}}
+/* popovers and dropdown lists ease out of their button and back; a little quicker on the way out */
+.fbox,.gems,::picker(select){--off:-4px;transition:opacity .12s var(--ease-out),translate .12s var(--ease-out),display .12s allow-discrete,overlay .12s allow-discrete}
+.gems[style*="top: auto"]{--off:4px}
+.fbox[open],.gems:popover-open,::picker(select):popover-open{transition-duration:.16s}
+.fbox:not([open]),.gems:not(:popover-open),::picker(select):not(:popover-open){opacity:0;translate:0 var(--off)}
+@starting-style{.fbox[open],.gems:popover-open,::picker(select):popover-open{opacity:0;translate:0 var(--off)}}
+/* fold-outs grow and shrink, so what is below glides instead of jumping */
+:root{interpolate-size:allow-keywords}
+details::details-content{height:0;overflow-y:clip;overflow-clip-margin:4px;transition:height .2s var(--ease-out),content-visibility .2s allow-discrete}
+details[open]::details-content{height:auto}
+/* what a button reveals in place */
+.partsbtn+*,:has(+.morebtn){transition:opacity .18s var(--ease-out)}@starting-style{.partsbtn+*,:has(+.morebtn){opacity:0}}
+/* every chevron turns over */
+select::picker-icon,.partsbtn::after,.v-skills .sk>summary::after,:is(.mods,.hit details,.notes)>summary::after,html body .nl .ng>summary:is(summary,#_)::before{transition:rotate .18s var(--ease-out),margin .18s var(--ease-out)}
+@media(prefers-reduced-motion:reduce){#hint,::picker(select),::picker-icon,::details-content,::before,::after{transition:none!important}}
 html[data-theme=light]{color-scheme:light;--bg:#f2f2f2;--panel:#fff;--panel-2:#f2f2f2;--line:#d9d9d9;--line-hi:#8a8a8a;
   --gold:#0f0f0f;--gold-dim:#606060;--text:#0f0f0f;--muted:#606060;--rare:#383300;--magic:#2c2ca8;--unique:#6f3000;--normal:#3a3a3a;
   --fire:#b8320f;--cold:#0b62a8;--light:#7a5c00;--chaos:#8b2590;
@@ -1521,7 +1536,7 @@ function slotHtml(n,pos,it,side,i){
   if(!it)return `<div class="slot${side}" data-slot="${esc(n)}" style="${pos}"><span class="lbl">${n}</span></div>`;
   const t=tip(it);
   const im=t.icon?`<img src="${t.icon.img}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.remove('hasimg');this.remove()">`:'';
-  return `<div class="slot full${side}${t.icon?' hasimg':''}" tabindex="0" aria-label="${esc(t.name)}" data-slot="${esc(n)}"${window.PICK===n?' aria-current="true"':''} style="${pos};--c:${COL[t.rar]||COL.NORMAL};--i:${i}">${im}<span class="id"><span class="sname">${esc(n)}</span><span class="nm">${esc(t.name)}</span></span><div class="tip" role="tooltip">${t.html}</div>${window.XML&&/^(Weapon [12]|Helmet|Body Armour|Gloves|Boots|Belt|Amulet|Ring [12])$/.test(n)?`<button type="button" class="btn primary bestup" data-slot="${esc(n+(SETS[swap[n]]||''))}" aria-label="Find upgrades for ${esc(n)}" data-n="Find upgrades">Upgrade</button>`:''}</div>`;
+  return `<div class="slot full${side}${t.icon?' hasimg':''}" tabindex="0" aria-label="${esc(t.name)}" data-slot="${esc(n)}"${window.PICK===n?' aria-current="true"':''} style="${pos};--c:${COL[t.rar]||COL.NORMAL};--i:${i}">${im}<span class="id"><span class="sname">${esc(n)}</span><span class="nm">${esc(t.name)}</span></span><div class="tip" role="tooltip">${t.html}</div>${window.XML&&/^(Weapon [12]|Helmet|Body Armour|Gloves|Boots|Belt|Amulet|Ring [12])$/.test(n)?`<button type="button" class="btn primary bestup" data-slot="${esc(n+(SETS[swap[n]]||''))}" aria-label="Find upgrades for ${esc(n)}">Upgrade</button>`:''}</div>`;
 }
 function drawInv(){
   let i=0; const eq=EQ;

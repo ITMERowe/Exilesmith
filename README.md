@@ -38,7 +38,7 @@ Run `setup.ps1` again after updating Path of Building.
 
 The installer asks where to install and whether to add a desktop shortcut, then shows the install, and asks whether to launch the app. The uninstaller asks whether to remove your saved build and settings too.
 
-An installed copy checks GitHub for a newer release each time it starts. If there is one, it downloads the installer, checks it against GitHub's checksum and updates itself. A portable copy cannot replace itself, so it opens the download page instead.
+A small window opens first and checks GitHub for a newer release. If there is none, the app opens. If there is one, an installed copy downloads the installer, checks it against GitHub's checksum and updates itself; Skip opens the app without updating. A portable copy cannot replace itself, so it opens the download page instead.
 
 ## Layout
 

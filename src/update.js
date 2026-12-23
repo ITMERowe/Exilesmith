@@ -11,8 +11,8 @@ function installer(release) {
 }
 
 // writes the file to `dest`, reporting 0..1; a file that does not match its checksum is deleted
-async function download(file, dest, progress = () => {}) {
-  const r = await fetch(file.url, { headers: { 'User-Agent': 'Exilesmith' }, signal: AbortSignal.timeout(20 * 60000) });
+async function download(file, dest, progress = () => {}, stop = new AbortController().signal) {
+  const r = await fetch(file.url, { headers: { 'User-Agent': 'Exilesmith' }, signal: AbortSignal.any([stop, AbortSignal.timeout(20 * 60000)]) });
   if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
   const hash = createHash('sha256'), out = fs.openSync(dest, 'w');
   let got = 0;

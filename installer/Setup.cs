@@ -97,7 +97,7 @@ class Anvil : Control
     // the same shapes as tools/build-icon.py draws
     static readonly PointF[] Blade = Pts(56, 62, 392, 62, 350, 150, 336, 300, 336, 790, 272, 968, 212, 800, 176, 700, 170, 250, 132, 148);
     static readonly PointF[] Face = At(112, 452, 330, 452, 330, 430, 892, 430, 892, 540, 760, 552, 668, 620, 656, 690, 418, 690, 408, 610, 356, 560, 244, 540);
-    static readonly PointF[] Waist = At(418, 670, 656, 670, 668, 762, 406, 762);
+    static readonly PointF[] Waist = At(418, 670, 656, 670, 668, 762, 668, 790, 406, 790, 406, 762); // runs on into the foot: merely touching it leaves a hairline when a blow squashes the anvil
     class Spark { public float X, Y, Vx, Vy, Born; }
 
     readonly Stopwatch clock = Stopwatch.StartNew();
@@ -248,12 +248,12 @@ class Anvil : Control
     {
         using (var bone = new SolidBrush(Color.FromArgb(alpha, 233, 226, 208)))
         {
-            g.FillPolygon(bone, Face); g.FillPolygon(bone, Waist);
-            using (var foot = new System.Drawing.Drawing2D.GraphicsPath())
+            using (var body = new System.Drawing.Drawing2D.GraphicsPath(System.Drawing.Drawing2D.FillMode.Winding)) // one shape, so no seams, and overlaps do not show while it fades
             {
+                body.AddPolygon(Face); body.AddPolygon(Waist);
                 float x = 251.3f, y = 646.2f, w = 521.4f, h = 96.8f, d = 52;
-                foot.AddArc(x, y, d, d, 180, 90); foot.AddArc(x + w - d, y, d, d, 270, 90); foot.AddArc(x + w - d, y + h - d, d, d, 0, 90); foot.AddArc(x, y + h - d, d, d, 90, 90); foot.CloseFigure();
-                g.FillPath(bone, foot);
+                body.AddArc(x, y, d, d, 180, 90); body.AddArc(x + w - d, y, d, d, 270, 90); body.AddArc(x + w - d, y + h - d, d, d, 0, 90); body.AddArc(x, y + h - d, d, d, 90, 90); body.CloseFigure();
+                g.FillPath(bone, body);
             }
         }
     }
@@ -395,8 +395,9 @@ public class SetupForm : Form
         FormBorderStyle = FormBorderStyle.None; StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(360, 436); BackColor = Bg; Font = new Font("Segoe UI", 9.5f); ShowInTaskbar = true;
 
-        logo.Bounds = new Rectangle(80, 6, 200, 190);
-        heading.Bounds = new Rectangle(0, 200, 360, 30); message.Bounds = new Rectangle(28, 234, 304, 34);
+        int low = updating != null ? 90 : 0; // an update takes over from the app's updater window (src/updater.html), so the logo is already in the middle
+        logo.Bounds = new Rectangle(80, 6 + low, 200, 190);
+        heading.Bounds = new Rectangle(0, 200 + low, 360, 30); message.Bounds = new Rectangle(28, 234 + low, 304, 34);
         wipe.Bounds = new Rectangle(28, 278, 304, 24);
         secondary.Bounds = new Rectangle(76, 374, 100, 34); primary.Bounds = new Rectangle(184, 374, 100, 34);
         secondary.Click += (s, e) => Close(); primary.Click += async (s, e) => await Go();

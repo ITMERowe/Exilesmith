@@ -62,9 +62,9 @@ Use these. Do not make a second version of any of them, and never leave a browse
 - Buttons: primary is the red accent, one per area; the rest are `--panel-2`. Text is the action ("Load build", "Upgrade", "Search").
 - Dropdowns are real `<select>`s styled with `appearance:base-select`: the field looks like the inputs, the list is a card like the popovers, with a tick on the chosen row. A new `<select>` gets this by itself.
 - Fold-outs (`<details>`) show a chevron that points down when closed and up when open, never the browser's triangle. The same chevron marks dropdowns and skill rows.
-- Hover hints: never a browser `title`. Put the text in `data-n` (templates: `hintAttr(text)`, which also describes it to screen readers) and the shared `#hint` pill shows it on hover and keyboard focus, above the element or below when there is no room, in the element's `--ac` colour or neutral.
+- Hover hints: never a browser `title`. Put the text in `data-n` (templates: `hintAttr(text)`, which also describes it to screen readers) and the shared `#hint` pill shows it on hover and keyboard focus, above the element or below when there is no room, in the element's `--ac` colour or neutral. A button whose own text already says what it does gets no hint.
 - Popovers (Upgrade filters, Load build, better supports, dropdown lists): `--panel`, a 1 px `--line` edge, shadow `0 12px 32px #0008`, opening 4 to 8 px from their button. Outside click and Escape close them; Escape closes the innermost one first.
-- Item popups are the one richer hover card, drawn like the game's item box.
+- Item popups are the one richer hover card, drawn like the game's item box. They show for the item, not while the pointer is on its Upgrade button.
 - Item popups can be hovered and tabbed into so their links work. Under 821px they are a sheet at the bottom, or at the top for items low on the screen.
 - Scrollbars are hidden until used: a bar shows while its area scrolls, for a second after, and under the pointer so it can be dragged. Its space is always kept, so nothing shifts. They are 6 px, rounded, with no track, and never touch a card's edge or corners. A bar sits 16 px inside its card with 8 px between it and the content.
 - The settings sheet opens from the right, below the top bar; no close button, click outside closes.
@@ -73,12 +73,18 @@ Use these. Do not make a second version of any of them, and never leave a browse
 ## Motion
 
 - Motion: new content rises in over about 0.3 s (verdict cards stagger, the portrait, the pasted item card, an opened node dropdown); icons grow a few percent on hover; switching weapon set slides the gold highlight to the new numeral while the weapons come in 12 px from that side and the row colours blend (0.22 s, second row 40 ms later); every moving part is switched off by the reduced-motion rule.
-- Only `transform`, `opacity` and colours move. Hover and hints 0.12 to 0.15 s, everything else under 0.3 s, easing out. The settings sheet takes 0.25 s.
+- Popovers and dropdown lists fade and slide 4 px out of their button (0.16 s) and back (0.12 s). Fold-outs grow and shrink over 0.2 s so the rows below glide. Chevrons turn over with them. New ones get this from the shared rules by the `#hint` styles; pseudo-elements need naming in the reduced-motion rule there.
+- Only `transform`, `opacity` and colours move; the one exception is a fold-out's height. Hover and hints 0.12 to 0.15 s, everything else under 0.3 s, easing out. The settings sheet takes 0.25 s.
 
 ## Loading
 
 - While a search reads, the results area shows grey placeholder cards in the shape of a result (`.skel`); matches replace them as they are found, and one full row of them, as many as the width fits, stays below the list until the search ends. The pulse stops under reduced motion.
 - While Path of Building calculates a newly loaded build, each skill that will get numbers is its own real row with grey blocks over the icon, name, damage and supports (`.sk.wait`), so nothing moves size when they arrive; rows already final, such as spirit skills, show at once. A row that is waiting cannot be opened.
+
+## Updater window
+- `src/updater.html` opens first on every start and matches the installer (`installer/Setup.cs`): 360 x 436, always dark, same logo, heading and message places, so an update looks like one window. Change both together.
+- The hammer runs while it checks, downloads and loads. When the app is ready the two spikes drop in, then the app opens. With an update the hammer carries on into the installer.
+- One heading, one line of text only while downloading, one bar. Skip shows only while downloading. With reduced motion the finished logo stands still.
 
 ## Wording
 

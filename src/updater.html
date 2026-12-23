@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Exilesmith</title>
+<!-- same size, places and colours as installer/Setup.cs, which takes over this spot when there is an update -->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#111110;color:#e7e5e0;font:12.67px/1.4 "Segoe UI",sans-serif;text-align:center;user-select:none;cursor:default;-webkit-app-region:drag}
+body>*{position:absolute;margin:0}
+canvas{left:80px;top:96px;width:200px;height:190px}
+h1{left:0;right:0;top:290px;font-size:17.3px;line-height:30px;font-weight:700}
+p{left:28px;right:28px;top:324px;color:#a5a29a;font-variant-numeric:tabular-nums}
+#bar{left:92px;width:176px;top:356px;height:4px;border-radius:2px;background:#31302e;overflow:hidden}
+#bar i{display:block;height:100%;border-radius:2px;background:#a3272b;transform-origin:left}
+#bar:not([aria-valuenow]) i{width:40%;animation:slide 1.2s cubic-bezier(.77,0,.175,1) infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+@media(prefers-reduced-motion:reduce){#bar:not([aria-valuenow]) i{animation:none;width:100%;opacity:.5}}
+button{left:130px;width:100px;top:380px;height:34px;border:1px solid #31302e;border-radius:8px;background:#191918;color:inherit;font:inherit;cursor:pointer;-webkit-app-region:no-drag}
+button:hover{border-color:#a5a29a}button:focus-visible{outline:2px solid #e7e5e0;outline-offset:2px}
+</style>
+<canvas aria-hidden="true"></canvas>
+<h1 role="status">Checking for updates</h1><p></p>
+<div id="bar" role="progressbar" aria-label="Progress"><i></i></div>
+<button type="button" hidden onclick="window.open('exilesmith:skip')">Skip</button>
+<script>
+// main.js calls this; without `done` (0 to 1) the bar only shows that something is happening
+function say(head, text, done) {
+  const h = document.querySelector('h1'), bar = document.getElementById('bar'), known = done != null;
+  if (h.textContent !== head) h.textContent = head;
+  document.querySelector('p').textContent = text;
+  document.querySelector('button').hidden = !known;
+  if (known) bar.setAttribute('aria-valuenow', Math.round(done * 100)); else bar.removeAttribute('aria-valuenow');
+  bar.firstElementChild.style.transform = known ? `scaleX(${done})` : '';
+}
+
+// the installer's animation (class Anvil in installer/Setup.cs): the anvil is hammered, then the two spikes drop in
+const HIT = 0.32, PERIOD = 0.8, still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const canvas = document.querySelector('canvas'), g = canvas.getContext('2d'), RED = '#a3272b';
+const at = (...v) => v.map((n, i) => 512 + (n - (i % 2 ? 640 : 537)) * 1.1);
+const SPIKE = [56, 62, 392, 62, 350, 150, 336, 300, 336, 790, 272, 968, 212, 800, 176, 700, 170, 250, 132, 148];
+const FACE = at(112, 452, 330, 452, 330, 430, 892, 430, 892, 540, 760, 552, 668, 620, 656, 690, 418, 690, 408, 610, 356, 560, 244, 540);
+const NECK = at(418, 670, 656, 670, 668, 762, 668, 790, 406, 790, 406, 762);
+const clamp = (u) => Math.max(0, Math.min(1, u)), rnd = (a, b) => a + Math.random() * (b - a), now = () => performance.now() / 1000 - t0;
+const t0 = performance.now() / 1000;
+let settleAt = still ? -9 : Infinity, from = 0, blow = -9, cycle = -1, landed = false, sparks = [];
+function shape(p, dx = 0, dy = 0, flip = 1) { g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(dx + flip * p[i], p[i + 1] + dy); g.fill(); }
+function raised(t) { const p = (t % PERIOD) / PERIOD; return p < HIT ? 1 - (p / HIT) ** 3 : 1 - (1 - (p - HIT) / (1 - HIT)) ** 3; } // down fast, up easily
+function draw() {
+  const t = now(), s = t - settleAt, c = Math.floor(t / PERIOD);
+  if (s < 0 && t % PERIOD >= HIT * PERIOD && c !== cycle) {
+    cycle = c; blow = t;
+    for (let i = 0; i < 9; i++) sparks.push({ x: rnd(472, 552), vx: rnd(-520, 520), vy: -rnd(350, 900), born: t });
+  }
+  if (s > 0.77 && !landed) { landed = true; blow = still ? -9 : t; } // the anvil takes the spikes' landing too
+  const px = devicePixelRatio, k = 0.14 * px;
+  if (canvas.width !== Math.round(200 * px)) { canvas.width = Math.round(200 * px); canvas.height = Math.round(190 * px); }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
+  g.setTransform(k, 0, 0, k, 28 * px, 40 * px);
+  if (s > 0) for (const side of [0, 1]) {
+    const v = clamp((s - 0.15 - 0.1 * side) / 0.5) - 1, lift = (2.2 * v ** 3 + 1.2 * v * v) * 1500; // overshoots a little, then settles
+    g.fillStyle = RED; shape(SPIKE, side ? 979 : 45, lift, side ? -1 : 1);
+  }
+  const squash = 0.06 * clamp(1 - (t - blow) / 0.14);
+  g.save(); g.translate(512, 850); g.scale(1 + squash / 2, 1 - squash); g.translate(-512, -850);
+  g.fillStyle = '#e9e2d0'; shape(FACE); shape(NECK); g.beginPath(); g.roundRect(251.3, 646.2, 521.4, 96.8, 26); g.fill(); g.restore();
+  const fade = 1 - clamp(s / 0.25);
+  if (fade > 0) {
+    g.save(); g.globalAlpha = fade; g.translate(840, 40);
+    g.rotate((143.7 + 55 * (s > 0 ? from + (1 - from) * (1 - fade) : raised(t))) * Math.PI / 180);
+    g.fillStyle = RED; g.beginPath(); g.rect(0, -24, 367, 48); g.rect(267, -120, 140, 240); g.fill(); g.restore();
+  }
+  sparks = sparks.filter((p) => t - p.born < 0.45);
+  for (const p of sparks) {
+    const a = t - p.born; g.fillStyle = `rgba(240,192,80,${1 - a / 0.45})`;
+    g.beginPath(); g.arc(p.x + p.vx * a, 281 + p.vy * a + 900 * a * a, 9, 0, 7); g.fill();
+  }
+  if (!still) requestAnimationFrame(draw);
+}
+draw();
+// main.js waits for this before it shows the app: at least one blow, then the spikes land. On timers, which run even when the window is covered
+async function settle() {
+  if (still) return;
+  const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
+  await wait(Math.max(0, HIT * PERIOD + 0.15 - now()));
+  from = raised(now()); settleAt = now();
+  await wait(0.77 + 0.45);
+}
+</script>
+</html>
