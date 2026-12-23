@@ -64,7 +64,9 @@ main{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr) auto;g
 
 .sw{display:flex;gap:6px;align-items:center}
 .sw button{width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--muted);cursor:pointer;font:inherit}
-.sw button[aria-pressed=true]{background:#3a2d1c;color:var(--gold);border-color:var(--gold-dim)}
+.sw button[aria-pressed=true]{position:relative;z-index:1;color:var(--gold)}
+/* the highlight is its own layer so pickSet can slide it from the last set */
+.sw button[aria-pressed=true]::before{content:"";position:absolute;inset:-1px;z-index:-1;border:1px solid var(--gold-dim);border-radius:inherit;background:#3a2d1c}
 .sw.r{justify-self:end}
 .charms{grid-column:3/span 4;grid-row:8;display:flex;justify-content:center;gap:var(--gap)}
 .charms .slot{width:var(--s);height:var(--s)}
@@ -229,8 +231,7 @@ main>section{height:100%}.v-build{height:100%}
 .gi{--ac:var(--line-hi);position:absolute;left:12px;top:12px;width:44px;height:44px;box-sizing:border-box;object-fit:cover;border:2px solid var(--ac);border-radius:50%}.skills .gi.a-str{--ac:#ff8a7a}.skills .gi.a-dex{--ac:#7fd88f}.skills .gi.a-int{--ac:#7fb4ff}html[data-theme=light] .skills .gi.a-str{--ac:#b3301f}html[data-theme=light] .skills .gi.a-dex{--ac:#23702f}html[data-theme=light] .skills .gi.a-int{--ac:#2356b0}@media(min-width:900px){.gi{top:50%;transform:translateY(-50%)}}@media(max-width:899px){html body .v-skills .sk .sn.gi-on>.chips:is(.chips,#_){padding-left:54px}}.sk summary,.sk .sum{position:relative}.sn.gi-on>:is(.main,.lv,.also){padding-left:54px}.gc{width:24px;height:24px;object-fit:contain;display:block}.skills .chips i.gcp{--ac:var(--line-hi);position:relative;display:inline-flex;padding:2px!important;line-height:0!important;cursor:default;border:2px solid var(--ac)!important;border-radius:50%!important;background:transparent!important}
 .skills .chips i.gcp.a-str{--ac:#ff8a7a}.skills .chips i.gcp.a-dex{--ac:#7fd88f}.skills .chips i.gcp.a-int{--ac:#7fb4ff}
 html[data-theme=light] .skills .chips i.gcp.a-str{--ac:#b3301f}html[data-theme=light] .skills .chips i.gcp.a-dex{--ac:#23702f}html[data-theme=light] .skills .chips i.gcp.a-int{--ac:#2356b0}
-.skills .chips i.gcp::after{content:attr(data-n);position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);white-space:nowrap;z-index:20;padding:4px 12px;border:1px solid var(--ac);border-radius:999px;background:color-mix(in srgb,var(--ac) 16%,var(--panel-2));color:var(--ac);font-size:12px;line-height:1.3;opacity:0;pointer-events:none}
-.skills .chips i.gcp:is(:hover,:focus-visible)::after{opacity:1}.sk .main{display:flex;align-items:center}
+.sk .main{display:flex;align-items:center}
 .sk .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.sk .chips i{font-style:normal;font-size:12px;color:#9cc4ea;background:#9cc4ea14;border:1px solid #9cc4ea22;border-radius:999px;padding:2px 8px}
 
 .sk.plain .sum{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:12px 16px}
@@ -296,7 +297,7 @@ header.top{background:var(--panel);padding:8px 20px}
 
 main,#msg{max-width:none}main{padding:12px 20px}
 
-.v-build{grid-template-columns:320px minmax(0,1fr) 290px;gap:16px;align-items:stretch}
+.v-build{grid-template-columns:320px minmax(0,1fr) 320px;gap:16px;align-items:stretch}
 .v-build>.panel{height:100%;min-height:0}
 .v-build>.eq{overflow:visible;z-index:5}
 .v-build .eq h2{margin-bottom:12px}
@@ -388,6 +389,15 @@ button:active:not(:disabled):not(.slot *){scale:.97}
 /* while a search reads: grey blocks in the shape of a result card; the reduced-motion rule below stops the pulse */
 .skels{display:grid;grid-column:1/-1;grid-template-columns:subgrid;grid-template-rows:auto;grid-auto-rows:0;row-gap:0;overflow:hidden}.skel i{display:block;height:12px;border-radius:4px;background:var(--line);animation:skel 1.4s ease-in-out infinite}.skel .art i{width:72px;height:96px;border-radius:8px}.skel .hh2 i{margin:2px 0 6px}.skel .hh2 .pay i{margin:0}.skel .s-t{width:92px;height:16px}.skel .s-s{width:58px;height:12px}.skel .s-p{width:69px;height:18px}.skel .s-g{width:63px;height:22px}.skel .gl{display:flex;flex-direction:column;gap:4px}.skel .gl>div{display:flex;flex-direction:column;gap:6px}.skel .s-f{border-top:1px solid var(--line);padding-top:10px;margin-top:8px;grid-column:2;display:flex;flex-direction:row;justify-content:space-between;align-items:center}.skel .s-b{width:95px;height:36px;border-radius:8px}.skel .s-h{width:70px}.skel .s-h{width:110px;height:14px}.skel .s-l{width:100%}.skel .s-d{width:140px;height:14px;margin-top:4px}
 @keyframes skel{50%{opacity:.45}}
+/* a skill still being calculated: its own row, with grey blocks in place of what it will say. The short delay keeps a saved answer from flashing them */
+@keyframes show{from{opacity:0}}
+.sk.wait .sn>*,.sk.wait .big{animation:show .2s .15s both,skel 1.4s .35s ease-in-out infinite}
+.sk.wait :is(.main>span,.wpn,.lv,.chips>i){color:transparent!important;background:var(--line) content-box!important;border-color:transparent!important;border-radius:4px;justify-self:start}
+.sk.wait :is(.wpn,.chips>i){background-clip:border-box!important;border-radius:16px!important}
+.sk.wait .chips>i.gembtn{box-sizing:border-box;flex:none;width:28px;height:28px}
+.sk.wait .gi{object-position:-99px;background:var(--line);border-color:transparent!important}.sk.wait .gc{visibility:hidden}
+.sk.wait .main>span{clip-path:inset(6px 0 round 4px)}.sk.wait .lv{clip-path:inset(3px 0)}
+.sk.wait .big{color:transparent!important;background:linear-gradient(var(--line),var(--line)) right center/30px 12px no-repeat content-box!important}.sk.wait .big::before{background:var(--line)!important;z-index:0}.sk.wait .big::after{display:none}.sk.wait .big small{color:transparent!important}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 .vr{animation:rise .3s var(--ease-out) backwards;animation-delay:calc(var(--i,0)*50ms)}.v-check .tip.pv{animation:rise .25s var(--ease-out) backwards}
 .bwho img{animation:rise .4s var(--ease-out) backwards}.nl .ng[open] ul{animation:rise .2s var(--ease-out)}
@@ -427,8 +437,13 @@ html body .v-skills .gh{font-size:18px;margin:0 0 12px}
 /* thin scrollbars, no track, everywhere */
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
-::-webkit-scrollbar-thumb{background:var(--line-hi);border-radius:4px}
+/* the thumb shows only while its area scrolls, or under the pointer so it can be dragged */
+::-webkit-scrollbar-thumb{background-color:transparent;border-radius:4px}
+.scrolling::-webkit-scrollbar-thumb,::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:var(--line-hi)}
 ::-webkit-scrollbar-button{display:none}
+/* every scrollbar sits 16px inside its card with 8px to the content. Stats: only the numbers scroll, under the portrait. Skills: the panel scrolls, so the thumb is inset by a clear border */
+@media(min-width:1101px){html body .v-build>.st:is(.st,#_){display:flex;flex-direction:column;overflow:hidden}.st>:not(.stats){flex:none}html body .st>.stats:is(.stats,#_){flex:1;min-height:0;overflow:auto;columns:auto;scrollbar-gutter:stable;padding-right:8px}}
+@media(min-width:1001px){html body .v-skills>.panel:is(.panel,#_){scrollbar-gutter:stable;padding-right:8px}.v-skills>.panel::-webkit-scrollbar{width:22px}.v-skills>.panel::-webkit-scrollbar-track{margin-block:16px}.v-skills>.panel::-webkit-scrollbar-thumb{border:solid transparent;border-width:0 16px 0 0;border-radius:4px 20px 20px 4px/4px;background-clip:padding-box}}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--line-hi) transparent}}
 .flt .grid.key{grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 0 12px;border-bottom:1px solid var(--line)}
 /* result cards: small picture beside the name, text on the full width, comparison pinned to the foot */
@@ -562,14 +577,14 @@ html body .skills button.partsbtn:is(.partsbtn,#_){display:flex;align-items:cent
 .parts em{font-style:normal;margin-right:6px;font-size:10px;color:var(--muted)}
 .parts thead th{vertical-align:bottom;white-space:nowrap}.parts thead em{display:block;margin:0}.parts .nil{color:var(--muted);opacity:.6}
 html body .skills button.morebtn:is(.morebtn,#_){min-height:24px;margin-left:72px;padding:0;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.morebtn:is(:hover,:focus-visible){color:var(--text)}
-.parts td.up{color:#6fcf8f}.parts td.down{color:var(--muted)}html[data-theme=light] .parts td.up{color:#1d6b3a}
+.parts td.up{color:#6fcf8f}.parts td.down{color:var(--muted)}
 .parts .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px 24px;margin-top:16px;align-items:start}.parts .steps:empty+.cols,.parts .part>h4+.cols{margin-top:0}.parts .col>section:first-child h5{margin-top:0}.parts .steps section{min-width:0}@media(max-width:899px){html body .v-skills .skills:is(.skills,#_){grid-template-columns:minmax(0,1fr)}}html body .v-skills .dmg p.sub:is(.sub,#_){margin:8px 0 0}
 .parts .tips{margin-top:24px}.parts .tips h4 small{margin-left:8px;font-size:12px;font-weight:400;color:var(--muted)}
 .parts .tips ul{display:flex;flex-wrap:wrap;gap:8px;margin:0}
 html body .parts .tips li:is(li,#_){display:flex;align-items:baseline;gap:8px;padding:4px 12px;border:1px solid transparent;border-radius:999px;background:color-mix(in srgb,var(--text) 6%,transparent)}
 .parts .tips li b{font-size:13px;font-variant-numeric:tabular-nums}
 html body .parts .tips li.top:is(li,#_){border-color:color-mix(in srgb,#6fcf8f 45%,transparent);background:color-mix(in srgb,#6fcf8f 10%,transparent)}.parts .tips li.top b{color:#6fcf8f}
-.parts .tips li.skip{color:var(--muted)}html[data-theme=light] .parts .tips li.top b{color:#1d6b3a}
+.parts .tips li.skip{color:var(--muted)}
 .parts .tips p{margin:8px 0 0;font-size:12px;color:var(--muted)}
 .parts .part{margin-top:24px}.parts ul[hidden]{display:none}
 
@@ -593,7 +608,7 @@ html body .v-skills .sk[open]>summary:is(summary,#_)::after{rotate:225deg}
 html body .skills button.gembtn:is(.gembtn,#_):is(:hover,:focus-visible){border-style:solid;border-color:var(--gold);color:var(--gold)}
 /* one rhythm: every row the same height, the same four columns, the list no wider than it reads */
 @media(min-width:900px){
-html body .v-skills .sk summary:is(summary,#_),html body .v-skills .sk.plain .sum:is(.sum,#_){box-sizing:border-box;min-height:64px;padding:8px 16px;column-gap:16px;grid-template-columns:minmax(0,1fr) 240px 208px 12px}
+html body .v-skills .sk summary:is(summary,#_),html body .v-skills .sk.plain .sum:is(.sum,#_){box-sizing:border-box;min-height:64px;padding:8px 16px;column-gap:32px;grid-template-columns:minmax(0,1fr) 88px 220px 12px}
 html body .v-skills .skills:is(.skills,#_){width:100%;max-width:1040px;margin-inline:auto}
 html body .v-skills .grp:is(.grp,#_)>.gh{margin:0 0 8px;font-size:16px}
 /* number, bar and chevron sit on the row's middle, like the icons either side */
@@ -603,36 +618,38 @@ html body .v-skills .sk summary:is(summary,#_)::after{grid-row:1/span 3;align-se
 html body .v-skills .sk>.dmg:is(.dmg,#_){padding:12px}
 }
 @media(min-width:1200px) and (orientation:landscape){
-html body .v-skills .sk summary:is(summary,#_),html body .v-skills .sk.plain .sum:is(.sum,#_){column-gap:12px;grid-template-columns:minmax(0,1fr) 140px 240px 12px}html body .v-skills .sk .big:is(.big,#_){width:140px}
-html body .v-skills .skills:is(.skills,#_){max-width:1600px}
+html body .v-skills .skills:is(.skills,#_){max-width:1848px}
 }
 @media(min-width:900px){
-/* numbers end on one line, the bar starts 8px after it and runs on a faint track to the column's edge */
-html body .v-skills .sk .big:is(.big,#_){box-sizing:border-box;text-align:right;padding:0 160px 0 0}
-html body .v-skills .sk .big:is(.big,#_)::after{left:88px;width:max(6px,calc((100% - 88px) * var(--w,0)))}
-html body .v-skills .sk .big:is(.big,#_)[style]::before{content:"";position:absolute;left:88px;right:0;top:calc(50% - 3px);height:6px;border-radius:4px;background:var(--line)}
+/* the bar sits under its number, on a faint track as wide as the column */
+html body .v-skills .sk .big:is(.big,#_){box-sizing:border-box;width:88px;text-align:left;line-height:24px;padding:0 0 8px}
+html body .v-skills .sk .big:is(.big,#_)::after{left:0;top:auto;bottom:0;height:4px;width:max(4px,calc(100% * var(--w,0)))}
+html body .v-skills .sk .big:is(.big,#_)[style]::before{content:"";position:absolute;inset:auto 0 0;height:4px;border-radius:4px;background:var(--line)}
+html body .v-skills .sk.wait .big:is(.big,#_){background-position:left center!important}
+html body .v-skills .sk .chips:is(.chips,#_){column-gap:6px}
 }
 @media(min-width:1200px) and (orientation:landscape){
-html body .v-skills .sk summary:is(summary,#_),html body .v-skills .sk.plain .sum:is(.sum,#_){column-gap:16px;grid-template-columns:minmax(0,1fr) 152px 208px 12px}
-html body .v-skills .sk .big:is(.big,#_){width:152px;padding-right:104px}
-html body .v-skills .sk .big:is(.big,#_)::after{left:56px;width:max(6px,calc((100% - 56px) * var(--w,0)))}
-html body .v-skills .sk .big:is(.big,#_)::before{left:56px!important}
+html body .v-skills .sk summary:is(summary,#_),html body .v-skills .sk.plain .sum:is(.sum,#_){column-gap:clamp(16px,6vw - 56px,40px)}
 html body .v-skills .sk .big small{display:none}
 }
-html body .skills button.gembtn:is(.gembtn,#_){flex:none;display:grid;place-items:center;width:28px;height:28px;min-height:0;align-self:center;padding:0;border:1px dashed var(--muted);border-radius:50%;background:transparent;color:var(--text);cursor:pointer}
+html body .skills button.gembtn:is(.gembtn,#_){flex:none;display:grid;place-items:center;width:28px;height:28px;min-height:0;align-self:center;padding:0;border:1px dashed var(--muted);border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;position:relative;--ac:var(--gold)}
 html body .v-skills .sk .chips:is(.chips,#_){flex-wrap:nowrap}
 .gems ul{margin:0;padding:0;list-style:none}.gems li{border-top:1px solid var(--line)}
 .gems .opt i{font-style:normal;color:#6fcf8f}.gems .opt em{font-style:normal;color:var(--gold)}
 .gems p{margin:8px 0 0;font-size:12px}
 .bench .bar [data-filters]{min-width:84px}.bench .bar [data-filters]:disabled{cursor:default;opacity:.7;font-variant-numeric:tabular-nums}.stopped{font-variant-numeric:tabular-nums;margin-left:12px;padding:2px 10px;border:1px solid #8a6d2a;border-radius:999px;color:#e8c46a;font-size:12px;font-weight:400;line-height:1.5;letter-spacing:0;text-transform:none;white-space:nowrap}
 /* active skills get 60% of the width, spirit and granted skills 40%, open or closed */
-@media(min-width:1200px) and (orientation:landscape){html body .v-skills .skills:is(.skills,#_){grid-template-columns:minmax(0,3fr) minmax(0,2fr)}html body .v-skills .grp:not(:first-child) .sk summary:is(summary,#_),html body .v-skills .grp:not(:first-child) .sk.plain .sum:is(.sum,#_){grid-template-columns:minmax(0,1fr) auto 208px 12px}}
+@media(min-width:1200px) and (orientation:landscape){html body .v-skills .skills:is(.skills,#_){grid-template-columns:minmax(0,3fr) minmax(0,2fr)}html body .v-skills .grp:not(:first-child) .sk summary:is(summary,#_),html body .v-skills .grp:not(:first-child) .sk.plain .sum:is(.sum,#_){column-gap:16px;grid-template-columns:minmax(0,1fr) auto clamp(146px,22vw - 122px,208px) 12px}}
+/* the narrow spirit column has no room for a pill that rules nothing out */
+@media(min-width:1200px) and (max-width:1479px) and (orientation:landscape){.v-skills .grp:not(:first-child) .w-any{display:none}}
+/* stacked rows have no column for the bar */
+@media(max-width:899px){html body .v-skills .sk .big:is(.big,#_)::after{display:none}html body .v-skills .sk .big:is(.big,#_){padding:0}html body .v-skills .sk summary:is(summary,#_)::after{box-sizing:content-box;flex:none;padding:0;margin:0 4px 4px 12px}}
 .parts .part{container-type:inline-size}
 
 @container (min-width:660px){.parts .steps:has(>section+section){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (min-width:828px){.parts .steps:has(>section:only-child){grid-template-columns:repeat(3,minmax(0,1fr));column-gap:24px}.parts .steps>section:only-child{grid-column:span 2}}
 @container (max-width:899px){.parts .steps>section:is(section,#_){padding:12px 8px}.parts .steps :is(th,td){padding-left:4px}}
-.parts .top{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:40px;row-gap:12px}.parts .top .tips{margin-top:12px;flex:1 1 560px}
+
 .advbtns{margin-left:auto;display:flex;gap:8px}
 .v-tree .trow{justify-content:flex-start}
 .v-tree #adv{grid-column:2;grid-row:4;min-height:0;overflow:auto;display:none;padding-right:6px}
@@ -696,7 +713,7 @@ html body .bench .pane:not([hidden]):not(.all){display:flex;flex-direction:colum
 html body .bench .pane:not(.all):is(.pane,#_){position:relative;overflow:visible}
 html body .bench .pane .bar{position:absolute;z-index:30;top:-48px;right:0;overflow:visible;padding:0}
 #sheettitle{min-height:36px;display:flex;align-items:center}
-html body .bench .pane .res:is(.res,#_){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));grid-auto-rows:1px;gap:0 12px;align-content:start;flex:1;min-height:0;overflow:auto;padding:0 8px 2px 0}
+html body .bench .pane .res:is(.res,#_){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));grid-auto-rows:1px;grid-auto-flow:dense;gap:0 12px;align-content:start;flex:1;min-height:0;overflow:auto;padding:0 8px 2px 0}
 html body .bench .pane .res>.sub{grid-column:1/-1;margin:0;order:0}
 html body .bench .pane .res:empty::before{content:"Press Upgrade to search for upgrades.";color:var(--muted);font-size:14px}
 html body .res .hit:is(.hit,#_){grid-template-columns:72px minmax(0,1fr);grid-template-rows:auto auto auto auto;margin:0}
@@ -762,38 +779,74 @@ html body .v-about .who h2:is(h2,#_){margin:0;min-height:0;font-size:20px}.who s
 .v-about .fine{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 
 /* ---- themes (Settings): dark is the base above ---- */
-html[data-theme=light]{color-scheme:light;--bg:#efebe3;--panel:#fbf9f5;--panel-2:#f1ede4;--line:#ddd5c5;--line-hi:#b3a890;
-  --gold:#3d3119;--gold-dim:#55472a;--text:#23201a;--muted:#453f33;--rare:#7a5c00;--magic:#3d3dc0;--unique:#914208;--normal:#2e2e2e;
-  --fire:#c23a1c;--cold:#0f6fb5;--light:#8a6d00;--chaos:#8b2f9e}
+/* dropdowns: a real select, drawn by us, list included */
+html body select:is(select,#_),::picker(select){appearance:base-select}
+html body select:is(select,#_){display:flex;align-items:center;justify-content:space-between;cursor:pointer;text-transform:capitalize;transition:border-color .15s}
+html body select:is(select,#_):is(:hover,:open){border-color:var(--gold)}
+select::picker-icon{content:"";flex:none;box-sizing:content-box;width:6px;height:6px;margin:-4px 2px 0 8px;border:solid var(--muted);border-width:0 2px 2px 0;rotate:45deg}
+select:open::picker-icon{rotate:225deg;margin-top:4px}
+::picker(select){box-sizing:border-box;min-width:anchor-size(width);margin:4px 0;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);box-shadow:0 12px 32px #0008;opacity:1;transition:opacity .12s}
+@starting-style{::picker(select):popover-open{opacity:0}}
+select option{display:flex;align-items:center;min-height:32px;padding:0 8px;border-radius:6px;font-size:13px;color:var(--muted);cursor:pointer}
+select option:is(:hover,:focus-visible){background:var(--panel-2);color:var(--text);outline:0}
+select option:checked{color:var(--text);font-weight:600}
+select option::checkmark{content:"";order:1;box-sizing:border-box;width:6px;height:10px;margin:-3px 4px 0 auto;border:solid var(--gold);border-width:0 2px 2px 0;rotate:45deg}
+/* small text fold-outs carry the same chevron as every other dropdown, never the browser's triangle */
+:is(.mods,.hit details,.notes)>summary{list-style:none;cursor:pointer}:is(.mods,.hit details,.notes)>summary::-webkit-details-marker{display:none}
+:is(.mods,.hit details,.notes)>summary::after{content:"";display:inline-block;box-sizing:border-box;width:7px;height:7px;margin:0 4px 3px 8px;border:solid var(--muted);border-width:0 2px 2px 0;rotate:45deg}:is(.mods,.hit details,.notes)[open]>summary::after{rotate:225deg;margin-bottom:-1px}
+html body .nl .ng>summary:is(summary,#_){font-size:14px;letter-spacing:0;text-transform:none;color:var(--text)}html body .nl .ng>summary:is(summary,#_)::before{content:"";order:9;box-sizing:border-box;width:8px;height:8px;margin:-4px 4px 0 12px;border:solid var(--muted);border-width:0 2px 2px 0;transform:none;rotate:45deg;transition:none}html body .nl .ng[open]>summary:is(summary,#_)::before{rotate:225deg;margin-top:4px}
+/* every card that opens over the page has the same edge and shadow */
+html body .fbox:is(.fbox,#_){border-color:var(--line);box-shadow:0 12px 32px #0008}
+/* the one hover hint: any element with data-n gets it, in the element's own accent when it has one */
+#hint{--hc:var(--line-hi);position:fixed;inset:auto;margin:0;box-sizing:border-box;width:max-content;max-width:min(320px,100vw - 16px);padding:4px 12px;border:1px solid var(--hc);border-radius:14px;background:color-mix(in srgb,var(--hc) 16%,var(--panel-2));color:var(--ht,var(--text));font-size:12px;line-height:1.5;text-align:center;text-wrap:balance;overflow:visible;pointer-events:none;opacity:1;transition:opacity .12s}
+@starting-style{#hint:popover-open{opacity:0}}
+@media(prefers-reduced-motion:reduce){#hint,::picker(select){transition:none}}
+html[data-theme=light]{color-scheme:light;--bg:#f2f2f2;--panel:#fff;--panel-2:#f2f2f2;--line:#d9d9d9;--line-hi:#8a8a8a;
+  --gold:#0f0f0f;--gold-dim:#606060;--text:#0f0f0f;--muted:#606060;--rare:#383300;--magic:#2c2ca8;--unique:#6f3000;--normal:#3a3a3a;
+  --fire:#b8320f;--cold:#0b62a8;--light:#7a5c00;--chaos:#8b2590;
+  --good:#17602f;--good-bg:#d5efdc;--good-line:#3f9a5d;--bad:#a02416;--bad-bg:#fbdcd6;--bad-line:#cf5847;--warn:#6f4b00;--warn-bg:#fbe7b5;--warn-line:#b98516;
+  --c-str:#b8261a;--c-dex:#1d6b2a;--c-int:#1f56b8;--c-phys:#4a4a4a;--c-fire:#b8320f;--c-cold:#0b62a8;--c-light:#7a5c00;--c-chaos:#8b2590;
+  --b-phys:#7c8492;--b-fire:#e0502c;--b-cold:#2f86de;--b-light:#d9a400;--b-chaos:#b035b0}
 /* item popups and the passive tree keep their dark ground, where the rarity colours belong */
 html[data-theme=light] :is(.tip,.ntip,#tsvg){color-scheme:dark;--panel:#191918;--panel-2:#212120;--line:#31302e;--line-hi:#53504b;--gold:#e9e2d0;--gold-dim:#b5ae9c;--text:#e7e5e0;--muted:#a5a29a;--rare:#ffe36e;--magic:#9a9aff;--unique:#e07a35;--normal:#d0d0d0;--fire:#ff7a5c;--cold:#6cc0ff;--light:#ffe05c;--chaos:#d070e0;color:var(--text)}
-html[data-theme=light] :is(input[type=text],input[type=number],input[type=search],textarea,select,.flt input,.flt select,#citem){background:#fff;color:var(--text)}
-html[data-theme=light] .btn:not(.primary):hover{background:#e9e3d6}
-html[data-theme=light] :is(.seg button.on,.tabs button[aria-selected=true],.sw button[aria-pressed=true]){background:#e6dfd0}
-html[data-theme=light] .slot{background:#e9e4d9}html[data-theme=light] .slot .lbl{color:var(--muted)}
+html[data-theme=light] :is(input[type=text],input[type=number],input[type=search],textarea,select,.flt input,.flt select,#citem){background:#fff;color:var(--text);border-color:var(--line-hi)}
+html[data-theme=light] body .btn:not(.primary):is(.btn,#_){background:var(--panel-2);border-color:transparent}html[data-theme=light] body .btn:not(.primary):is(.btn,#_):hover{background:#e0e0e0}
+html[data-theme=light] body .res .hit a:is(.one,.btn,#_):is(a,#_):not(.primary){background:var(--panel-2);border-color:transparent}html[data-theme=light] body .res .hit a:is(.one,.btn,#_):is(a,#_):not(.primary):hover{background:#e0e0e0}
+/* what is selected is a solid black chip, what is not sits on grey */
+html[data-theme=light] body :is(.seg button.on,.tabs button[aria-selected=true]):is(button,#_){background:#0f0f0f;border-color:#0f0f0f;color:#fff}html[data-theme=light] .tabs button:not([aria-selected=true]):hover{background:var(--panel-2)}html[data-theme=light] .sw button[aria-pressed=true]{color:#fff}html[data-theme=light] .sw button[aria-pressed=true]::before{background:#0f0f0f;border-color:#0f0f0f}
+html[data-theme=light] .v-skills .sk{background:var(--panel)}html[data-theme=light] :is(.skel i){background:#e5e5e5}
+html[data-theme=light] .slot{background:var(--panel-2)}
+/* rarity on white: a bright fill and line per rarity, since text dark enough to read looks alike in yellow and orange */
+html[data-theme=light] .slot.full{--rl:#8a8a8a;background:var(--rf,var(--panel-2));border-color:var(--rl)}html[data-theme=light] .slot[style*="--rare"]{--rf:#f8f080;--rl:#a39a10}html[data-theme=light] .slot[style*="--unique"]{--rf:#e2ae84;--rl:#af6025}html[data-theme=light] .slot[style*="--magic"]{--rf:#c0c0ff;--rl:#6464e0}html[data-theme=light] .slot.full .sname{color:#333}
+html[data-theme=light] .slot .lbl{color:var(--muted)}
 html[data-theme=light] :is(.stat,.dr,.calc tbody tr){border-color:var(--line)}
-html[data-theme=light] :is(.sk .big){color:var(--text)}html[data-theme=light] .sk .main{color:#8a3b24}
+html[data-theme=light] :is(.sk .big,.sk .main){color:var(--text)}
 html[data-theme=light] :is(.sk ul,.sk .chips i){color:#1f5683}
 html[data-theme=light] :is(.verdict span,.hit small,.st1 span,.hit details summary,.flt label,.calc thead td,.score,.mods h5,.smod em){color:var(--muted)}
-html[data-theme=light] :is(.vr.good .vb,.verdict.good b,.gl .good h4,.hit.good .tag,.st1.good b,.calc tr.good td:last-child,.gems .opt i,.advl .chips .good,.advl .ch b.up){color:#1d6b3a}
-html[data-theme=light] :is(.vr.bad .vb,.verdict.bad b,.gl .bad h4,.hit.bad .tag,.st1.bad b,.calc tr.bad td:last-child,.brk,.brk li,.warns,#msg.err,.advl .chips .bad,.advl .ch b.down,.advl .back){color:#a8281c}
-html[data-theme=light] :is(.vr.warn .vb,.verdict.warn b,.hit.warn .tag,.stopped,.advl .chips em){color:#7a5600}
-html[data-theme=light] .advl .chips .good{background:#d9efdf}html[data-theme=light] .advl .chips .bad{background:#f6dcd9}html[data-theme=light] .advl .chips em{background:#f4e8c4}
-html[data-theme=light] .advl button[aria-pressed=true]{background:#e2f0e5}
-html[data-theme=light] :is(.hit .tag,.wpn,.smod em){background:#00000010}html[data-theme=light] .wpn{color:var(--text)}
+/* verdicts: one set of green, red and amber, each a text, a fill and a line */
+html[data-theme=light] .vr .gl .good li::marker{color:var(--good)}html[data-theme=light] .vr .gl .bad li::marker{color:var(--bad)}
+html[data-theme=light] :is(.vr.good .vb,.verdict.good b,.gl .good h4,.hit.good .tag,.st1.good b,.calc tr.good td:last-child,.gems .opt i,.advl .chips .good,.advl .ch b.up,.parts td.up,.parts .tips li.top b){color:var(--good)}
+html[data-theme=light] :is(.vr.bad .vb,.verdict.bad b,.gl .bad h4,.hit.bad .tag,.st1.bad b,.calc tr.bad td:last-child,.brk,.brk li,.warns,#msg.err,.advl .chips .bad,.advl .ch b.down,.advl .back){color:var(--bad)}
+html[data-theme=light] :is(.vr.warn .vb,.verdict.warn b,.hit.warn .tag,.stopped,.advl .chips em){color:var(--warn)}
+html[data-theme=light] .hit.good{border-color:var(--good-line)}html[data-theme=light] .hit.bad{border-color:var(--bad-line)}html[data-theme=light] .hit.warn{border-color:var(--warn-line)}
+html[data-theme=light] .smod em{background:#0000000f}html[data-theme=light] .hit .tag{background:var(--panel-2)}
+html[data-theme=light] :is(.hit.good .tag,.advl .chips .good){background:var(--good-bg)}html[data-theme=light] :is(.hit.bad .tag,.advl .chips .bad,.brk li){background:var(--bad-bg)}html[data-theme=light] :is(.hit.warn .tag,.advl .chips em,.stopped){background:var(--warn-bg)}
+html[data-theme=light] .stopped{border-color:var(--warn-line)}html[data-theme=light] .brk li{border-color:var(--bad-line)}
+html[data-theme=light] .advl button[aria-pressed=true]{background:var(--good-bg);border-color:var(--good-line)}
+html[data-theme=light] body .parts .tips li.top:is(li,#_){border-color:var(--good-line);background:var(--good-bg)}
+/* weapon pills keep a colour per weapon, as dark text on its own tint */
+html[data-theme=light] .wpn{--k:#454b57;color:var(--k);background:color-mix(in srgb,var(--k) 14%,#fff)}
+html[data-theme=light] .w-dagger{--k:#5a2fae}html[data-theme=light] .w-mace{--k:#8a4100}html[data-theme=light] :is(.w-axe,.w-flail){--k:#9c1b40}html[data-theme=light] :is(.w-bow,.w-crossbow){--k:#665200}html[data-theme=light] .w-spear{--k:#0a5f58}html[data-theme=light] .w-quarterstaff{--k:#125688}html[data-theme=light] .w-talisman{--k:#754212}
 html[data-theme=light] .skills .a-str{color:#b3301f!important}html[data-theme=light] .skills .a-dex{color:#23702f!important}html[data-theme=light] .skills .a-int{color:#2356b0!important}
 html[data-theme=light] img[src="icon-ui.png"]{content:url(icon-light.png)}
 html[data-theme=light] .tip:not(.pv) :is(.tn,.tb){filter:brightness(2.1)}
-html[data-theme=light] .v-tree li :is(b,.nt,.ks){filter:brightness(.55) saturate(1.3)}
-/* element and attribute colours are set on the text itself and are made for a dark ground */
-html[data-theme=light] [style*="color:"]:not(.tip,.tip *,.ntip *,svg *){filter:brightness(.52) saturate(1.5)}
+html[data-theme=light] .nl .nt{color:var(--rare)}html[data-theme=light] .nl .ks{color:var(--unique)}html[data-theme=light] .nl li.nd.n img{--ac:#b98516}html[data-theme=light] .nl li.nd.k img{--ac:#c9601a}
 html[data-theme=light] body .eq .inv>.slot>button.bestup:is(.bestup,#_){color:#eaf6ee}
-html[data-theme=light] [class*=" w-"],html[data-theme=light] [class^="w-"]{color:var(--text)}
 
 </style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){}</script></head><body>
 <header class="top">
-  <div class="brand"><img src="icon-ui.png" alt="" width="24" height="24"><div><h1><button type="button" id="gohome" title="Home">Exilesmith</button></h1></div></div>
+  <div class="brand"><img src="icon-ui.png" alt="" width="24" height="24"><div><h1><button type="button" id="gohome" data-n="Home">Exilesmith</button></h1></div></div>
   <nav class="tabs" role="tablist" aria-label="Views">
     <button type="button" role="tab" data-v="build">Build</button>
     <button type="button" role="tab" data-v="skills">Skills</button>
@@ -809,7 +862,7 @@ html[data-theme=light] [class*=" w-"],html[data-theme=light] [class^="w-"]{color
         <p class="note">From Path of Building or poe.ninja. poe.ninja skills text works too.</p>
       </form>
     </dialog>
-    <button type="button" class="btn" id="gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button type="button" class="btn" id="gear" aria-label="Settings" data-n="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
   </div>
 </header>
 <div id="msg" role="status"></div>
@@ -891,7 +944,7 @@ const iconFor=(n,b)=>{const t=(n+' '+b).toLowerCase().replace(/[^a-z0-9]/g,'');c
 const MM=typeof MODS_MAP!=='undefined'?MODS_MAP:{};
 const modNorm=t=>t.replace(/\(\s*[\d.]+\s*[\u2014\u2013-]\s*[\d.]+\s*\)/g,'#').replace(/[+-]?\d+(?:\.\d+)?/g,'#').toLowerCase().replace(/[^a-z#%]+/g,' ').trim();
 const clean=s=>s.replace(/\{[^}]*\}/g,'').replace(/\[([^\]|]*\|)?([^\]]*)\]/g,'$2').trim();
-const META=/^(Rarity|Unique ID|Item Level|LevelReq|Quality|Sockets|Rune|Implicits|Prefix|Suffix|Variant|Selected Variant|Catalyst|Armour|Evasion|Energy Shield|Radius|Limited to|Has Alt Variant|Crafted|Cluster|League|Source|Requires|Corrupted|Mirrored|Talisman|Charm Slots)\b/i;
+const META=/^(Rarity|Unique ID|Item Level|LevelReq|Quality|Sockets|Rune|Implicits|Prefix|Suffix|Variant|Version|Base Type Id|Base Variant|Selected [A-Za-z ]*Variants?|Catalyst|CatalystQuality|Armour|Evasion|Energy Shield|Radius|Limited to|Has Alt Variant|Crafted|Cluster|League|Source|Requires|Corrupted|Mirrored|Talisman|Charm Slots)\b/i;
 
 function setMsg(t,err){const m=$('msg');m.textContent=t||'';m.className=err?'err':''}
 async function toXml(t){
@@ -901,6 +954,27 @@ async function toXml(t){
   const u=Uint8Array.from(b,c=>c.charCodeAt(0));
   return new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate'))).text();
 }
+// a scrollbar shows while its area scrolls and for a second after
+const scrollOff=new WeakMap();
+document.addEventListener('scroll',e=>{const el=e.target===document?document.documentElement:e.target; el.classList.add('scrolling'); clearTimeout(scrollOff.get(el)); scrollOff.set(el,setTimeout(()=>el.classList.remove('scrolling'),1000))},{capture:true,passive:true});
+// hover and focus hints: one pill for the whole page, in the top layer so nothing clips it
+const hintAttr=t=>t?` data-n="${t}" aria-description="${t}"`:'';
+const hintEl=document.createElement('div'); hintEl.id='hint'; hintEl.popover='manual'; hintEl.ariaHidden='true'; document.body.append(hintEl);
+let hintOn=null;
+function hint(el){
+  hintOn=el; hintEl.hidePopover(); if(!el)return;
+  const ac=getComputedStyle(el).getPropertyValue('--ac'); for(const v of ['--hc','--ht'])ac?hintEl.style.setProperty(v,ac):hintEl.style.removeProperty(v);
+  hintEl.textContent=el.dataset.n; hintEl.showPopover();
+  const r=el.getBoundingClientRect(), w=hintEl.offsetWidth, h=hintEl.offsetHeight;
+  hintEl.style.left=Math.max(8,Math.min(r.left+r.width/2-w/2,document.documentElement.clientWidth-w-8))+'px';
+  hintEl.style.top=(r.top-h-6<8?r.bottom+6:r.top-h-6)+'px';
+}
+const hintFor=t=>t.closest?.('[data-n]:not([data-n=""])')||null;
+document.addEventListener('pointerover',e=>{const el=hintFor(e.target); if(el!==hintOn)hint(el)});
+document.addEventListener('pointerleave',()=>hint(null));
+document.addEventListener('focusin',e=>hint(e.target.matches(':focus-visible')?hintFor(e.target):null));
+document.addEventListener('focusout',()=>hint(null));
+for(const ev of ['pointerdown','scroll','keydown'])document.addEventListener(ev,()=>hintOn&&hint(null),true);
 // a build can hold several item and skill sets: the one Path of Building has selected
 const inUse=(d,holder,attr,tag)=>d.querySelector(`${tag}[id="${d.querySelector(holder)?.getAttribute(attr)}"]`)||d.querySelector(tag);
 async function load(t){
@@ -912,7 +986,7 @@ async function load(t){
   try{
     const d=new DOMParser().parseFromString(await toXml(t),'text/xml');
     if(!d.querySelector('Build'))throw new Error('No build found in that data.');
-    window.XML=await toXml(t); document.body.classList.add('has-build'); try{localStorage.setItem('build',window.XML)}catch(e){} window.ENG=null; $('cres').innerHTML=CHINT; window.PICK=null; $('sheettitle').textContent='Upgrades'; $('sheetbody').innerHTML='<p class="hint">Press Upgrade on an item.</p>'; render(d); setMsg('');
+    window.XML=await toXml(t); document.body.classList.add('has-build'); try{localStorage.setItem('build',window.XML)}catch(e){} window.ENG=null; $('cres').innerHTML=CHINT; window.PICK=null; $('sheettitle').textContent='Upgrades'; $('sheetbody').innerHTML='<p class="hint">Press Upgrade on an item.</p>'; window.WAIT=/^https?:/.test(location.protocol); render(d); setMsg('');
     runEngine(window.XML,d);
   }catch(e){setMsg("Couldn't read that build: "+e.message+" Check you copied the full import code.",true)}
 }
@@ -938,7 +1012,7 @@ function itemLink(x){
 function glHtml(v,lost=[]){
   const g=gainLose(v); lost.forEach(x=>g.down.push(x));
   const col=(t,c,l)=>`<div class="${c}"><h4>${t}</h4><ul>${l.length?l.map(x=>`<li>${esc(x)}</li>`).join(''):'<li>Nothing</li>'}</ul></div>`;
-  return `<div class="gl">${col('You gain','good',g.up)}${col('You lose','bad',g.down)}</div>`+(v.breaks.length?`<ul class="brk">${v.breaks.map(b=>{const m=b.match(/^Not enough (Str|Dex|Int)/);return `<li title="${esc(b)}">${esc(m?m[0]:b)}</li>`}).join('')}</ul>`:'');
+  return `<div class="gl">${col('You gain','good',g.up)}${col('You lose','bad',g.down)}</div>`+(v.breaks.length?`<ul class="brk">${v.breaks.map(b=>{const m=b.match(/^Not enough (Str|Dex|Int)/);return `<li${hintAttr(esc(b))}>${esc(m?m[0]:b)}</li>`}).join('')}</ul>`:'');
 }
 // the pasted item drawn as its card, so you can see it was read right; in-game text has no Implicits line, so its mods all show as explicit
 const CHINT='<p class="sub">Paste an item to see the verdict.</p>';
@@ -1044,7 +1118,7 @@ function getPane(slot){
 // why a slot's search stopped early, as a pill beside its heading; the full sentence is its tooltip
 function stopPill(pane){
   const h=$('sheettitle'); h.querySelector('.stopped')?.remove(); if(!pane.dataset.why)return;
-  const p=document.createElement('span'); p.className='stopped'; p.setAttribute('role','note'); p.title=pane.dataset.why; h.append(p); tickCool();
+  const p=document.createElement('span'); p.className='stopped'; p.setAttribute('role','note'); p.dataset.n=p.ariaDescription=pane.dataset.why; h.append(p); tickCool();
 }
 function setStopped(pane,why){
   pane.dataset.why=why||''; if(!pane.hidden)stopPill(pane);
@@ -1054,7 +1128,7 @@ let coolUntil=0, coolTimer=0;
 function tickCool(){
   clearTimeout(coolTimer);
   const s=Math.ceil((coolUntil-Date.now())/1000), t=s>0?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'';
-  document.querySelectorAll('.bench .bar [data-filters]').forEach(b=>{b.textContent=t||'Upgrade';b.disabled=!!t;b.title=t?'The trade site asks to slow down':'';if(t)b.nextElementSibling.close()});
+  document.querySelectorAll('.bench .bar [data-filters]').forEach(b=>{b.textContent=t||'Upgrade';b.disabled=!!t;b.dataset.n=b.ariaDescription=t?'The trade site asks to slow down':'';if(t)b.nextElementSibling.close()});
   const p=$('sheettitle').querySelector('.stopped'); if(p)p.textContent=t?'Stopped early · retry in '+t:'Stopped early';
   if(t)coolTimer=setTimeout(tickCool,1000);
 }
@@ -1065,8 +1139,11 @@ async function cooldown(){
 cooldown();
 // each column stacks on its own: rows are 1px and every child spans its own height plus the 12px gap
 // every height is read before any is written, so a repaint lays out once and not once per card
-const mason=new ResizeObserver(es=>es.map(({target:el})=>[el,el.offsetHeight]).forEach(([el,h])=>{el.style.gridRowEnd=h?'span '+(h+12):''}));
-new MutationObserver(()=>document.querySelectorAll('#sheetbody .res>*').forEach(el=>mason.observe(el))).observe($('sheetbody'),{childList:true,subtree:true});
+const mason=new ResizeObserver(es=>{es.map(({target:el})=>[el,el.offsetHeight]).forEach(([el,h])=>{el.style.gridRowEnd=h?'span '+(h+12):''});deal()});
+// cards are dealt left to right, row by row, so the best ones read in order; left alone the grid would fill the shortest column first
+const deal=()=>document.querySelectorAll('#sheetbody .res').forEach(res=>{const cards=res.querySelectorAll(':scope>.hit'); cards.forEach(c=>{c.style.gridColumnStart=''}); // a leftover start would keep a column the narrower grid no longer has
+  const n=getComputedStyle(res).gridTemplateColumns.split(' ').length; cards.forEach((c,i)=>{c.style.gridColumnStart=i%n+1})});
+new MutationObserver(()=>{document.querySelectorAll('#sheetbody .res>*').forEach(el=>mason.observe(el));deal()}).observe($('sheetbody'),{childList:true,subtree:true});
 function openBench(slot,byKey){
   const body=$('sheetbody'); body.querySelector('.hint')?.remove();
   const pane=getPane(slot);
@@ -1082,7 +1159,7 @@ document.addEventListener('click',e=>{
 });
 // pointerdown, not click: the click that opens an item's search must not close its filters again
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('.bar'))document.querySelectorAll('.fbox[open]').forEach(d=>d.close())});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.fbox[open]').forEach(d=>d.close())});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('select:open'))document.querySelectorAll('.fbox[open]').forEach(d=>d.close())});
 // Enter or Space on an item opens its search; Esc goes back to the item
 document.addEventListener('keydown',e=>{
   const t=e.target;
@@ -1175,19 +1252,20 @@ async function runEngine(xml,d){
   try{
     setMsg('Calculating with Path of Building…');
     const r=await (await fetch('/api/calc',{method:'POST',body:JSON.stringify({xml})})).json();
+    if(window.LAST!==d)return; // another build was loaded meanwhile
     if(!r.ok)throw new Error(r.error||'engine error');
-    window.ENG={};for(const s of r.skills)window.ENG[s.name]={...s.out,group:s.group,parts:s.parts,hands:[['Main hand',s.MainHand],['Off hand',s.OffHand]].filter(h=>h[1]&&h[1].AverageDamage)};
-    if(window.LAST===d)render(d); setMsg('');
-  }catch(e){window.ENG=null;setMsg("Path of Building couldn't calculate this build, so these are the saved numbers. "+e.message,true)}
+    window.WAIT=false; window.ENG={};for(const s of r.skills)window.ENG[s.name]={...s.out,group:s.group,parts:s.parts,hands:[['Main hand',s.MainHand],['Off hand',s.OffHand]].filter(h=>h[1]&&h[1].AverageDamage)};
+    render(d); setMsg('');
+  }catch(e){if(window.LAST!==d)return; window.WAIT=false; window.ENG=null; render(d); setMsg("Path of Building couldn't calculate this build, so these are the saved numbers. "+e.message,true)}
 }
 // the bar under a skill's damage: how its hit splits by damage type
-const DTYPES=[['Physical','#c9ced6'],['Fire','#ff6b4a'],['Cold','#5aa9ff'],['Lightning','#ffd84d'],['Chaos','#d04ad0']];
+const DTYPES=[['Physical','var(--b-phys,#c9ced6)'],['Fire','var(--b-fire,#ff6b4a)'],['Cold','var(--b-cold,#5aa9ff)'],['Lightning','var(--b-light,#ffd84d)'],['Chaos','var(--b-chaos,#d04ad0)']];
 function typeBar(o){
   if(!o)return '';
   const v=DTYPES.map(([t])=>o[t+'StoredCombinedAvg']||0), sum=v.reduce((a,b)=>a+b,0); if(!sum)return '';
   let at=0; const stops=[], label=[];
   DTYPES.forEach(([t,c],i)=>{if(!v[i])return; const p=100*v[i]/sum; stops.push(`${c} ${at.toFixed(1)}% ${(at+=p).toFixed(1)}%`); label.push(`${t} ${Math.round(p)}%`)});
-  return ` style="--g:linear-gradient(90deg,${stops.join(',')})" title="${label.join(', ')}" aria-label="${label.join(', ')}"`;
+  return ` style="--g:linear-gradient(90deg,${stops.join(',')})" data-n="${label.join(', ')}" aria-label="${label.join(', ')}"`;
 }
 // under the numbers: every modifier Path of Building applies to this skill, by what it does
 // what one more 10 of each bonus would do, from the totals already in the breakdown; the advice reads that
@@ -1205,7 +1283,7 @@ const dpsTips=(o,hands)=>{
   if(c>0){g['crit chance']=(Math.min(1,c*(1+10/(100+cc)))-c)*bonus/per; g['crit damage']=c*bonus*10/(100+cd)/per}
   // a card per verdict: what to add, what comes after it, what has stopped paying
   const best=Object.entries(g).sort((a,b)=>b[1]-a[1]);
-  const card=(title,v,note,cls='')=>`<li class="${cls}" title="${note}"><span>${title}</span><b>+${f(v*100,1)}%</b></li>`;
+  const card=(title,v,note,cls='')=>`<li class="${cls}"${hintAttr(note)}><span>${title}</span><b>+${f(v*100,1)}%</b></li>`;
   const cards=[card('Add '+best[0][0],best[0][1],'DPS gained from 10% more','top'),card('Then '+best[1][0],best[1][1],'DPS gained from 10% more')], notes=[];
   if(g['increased damage']<.025){
     cards.push(card('Skip increased damage',g['increased damage'],`You already have +${f(inc)}% to ${main}`,'skip'));
@@ -1237,7 +1315,7 @@ const dpsParts=o=>{
     else if(p.unit==='more')total=`×${f(counted.reduce((a,r)=>a*(1+r.value/100),1),2)}`;
     const step={'Added damage':1,Converted:2,'Gained as extra':3,'Increased damage':4,'More damage':5}[p.label];
     const li=([r,v])=>{const full=r.name||r.kind, short=r.kind==='Item'?full.split(/, | - /)[0]:full;
-      return `<li><small${r.name?` class="k-${r.kind.toLowerCase()}"`:''}>${r.name?r.kind:''}</small><span title="${esc(full)}">${esc(short)}</span><b>${tint(v)}</b></li>`};
+      return `<li><small${r.name?` class="k-${r.kind.toLowerCase()}"`:''}>${r.name?r.kind:''}</small><span${hintAttr(esc(full))}>${esc(short)}</span><b>${tint(v)}</b></li>`};
     const more=rows.length>6?rows.length-5:0;
     return `<section><h5><span>${step?`<em>${step}</em>`:''}${p.label}</span><b>${total}</b></h5><ul>${rows.slice(0,more?5:rows.length).map(li).join('')}</ul>${more?`<ul hidden>${rows.slice(5).map(li).join('')}</ul><button type="button" class="morebtn" aria-expanded="false" data-more="${more}">${more} more</button>`:''}</section>`;
   };
@@ -1267,7 +1345,7 @@ const dpsParts=o=>{
 const engTable=o=>{const f=(v,n=0)=>Number(v).toLocaleString('en',{maximumFractionDigits:n});
   const row=(l,v)=>`<div class="dr"><span>${l}</span><span>${v}</span></div>`, hit=t=>o[t+'StoredCombinedAvg']>0?f(o[t+'StoredCombinedAvg']):'';
   // the three elements share one row, each in its colour and named on hover
-  const ele=[['Fire','fire'],['Cold','cold'],['Lightning','light']].filter(([t])=>hit(t)).map(([t,c])=>`<b style="color:var(--${c})" title="${t}" aria-label="${t} ${hit(t)}">${hit(t)}</b>`).join(' / ');
+  const ele=[['Fire','fire'],['Cold','cold'],['Lightning','light']].filter(([t])=>hit(t)).map(([t,c])=>`<b style="color:var(--${c})" data-n="${t}" aria-label="${t} ${hit(t)}">${hit(t)}</b>`).join(' / ');
   const hits=(hit('Physical')?row('Physical per hit',hit('Physical')):'')+(ele?row('Elemental per hit',ele):'')+(hit('Chaos')?row('Chaos per hit',`<b style="color:var(--chaos)">${hit('Chaos')}</b>`):'');
   // two rows of tiles, each filling the width: what a hit is made of, then how it lands and adds up
   return [(o.AverageHit?row('Average hit',f(o.AverageHit)):'')+hits,row('Attacks or casts per second',f(o.Speed,2))+row('Crit chance / multiplier',f(o.CritChance,1)+'% / '+f(o.CritMultiplier*100)+'%')+row('Hit chance',f(o.HitChance,0)+'%')+row('Total DPS',f(o.TotalDPS))].filter(Boolean).map(r=>`<div class="tiles">${r}</div>`).join('')};
@@ -1387,7 +1465,7 @@ function tip(lines){
   const gut=(m,aug)=>{
     if(aug)return '<span class="gut r">R</span>';
     const k=MM[modNorm(m.text)], t=tierOf(cls,m.text); if(!t&&!k)return '';
-    return `<span class="gut ${k||''}" title="${k==='P'?'Prefix':k==='S'?'Suffix':''}">${t?'T'+t.tier:k||''}${t?`<i style="width:${Math.round(t.roll*100)}%"></i>`:''}</span>`;
+    return `<span class="gut ${k||''}"${hintAttr(k==='P'?'Prefix':k==='S'?'Suffix':'')}>${t?'T'+t.tier:k||''}${t?`<i style="width:${Math.round(t.roll*100)}%"></i>`:''}</span>`;
   };
   const row=(cls2,list,isA)=>list.map(m=>`<div class="m ${cls2}">${gut(m,isA)}<span>${kw(m.text)}</span>${m.tag&&!isAug(m)?`<span class="badge">${m.tag}</span>`:''}</div>`).join('');
   const prop=(l,v,c)=>`<div class="pr"><span>${kw(l)}:</span> <b${c?` style="color:${c}"`:''}>${v}</b></div>`;
@@ -1425,13 +1503,25 @@ function swBtns(){
   return sets.length<2?'':`<div class="sw" style="grid-row:1;grid-column:4/span 2;justify-self:center">${sets.map(k=>`<button aria-label="Weapon set ${'I'.repeat(k+1)}" aria-pressed="${swap['Weapon 1']==k}" onclick="pickSet(${k});document.querySelectorAll('.sw button')[${sets.indexOf(k)}].focus()">${'I'.repeat(k+1)}</button>`).join('')}</div>`}
 
 // advice was measured for the set you are leaving, so it goes
-function pickSet(k){TV.all=false;swap['Weapon 1']=swap['Weapon 2']=k;ADV=null;drawInv();if(window.LAST)renderTree(window.LAST)}
+function pickSet(k){
+  const at=()=>{const b=document.querySelector('.sw [aria-pressed=true]');return b?b.getBoundingClientRect().left+(parseFloat(getComputedStyle(b,'::before').translate)||0):0};
+  const rows=()=>['Weapon 1','Weapon 2'].map(n=>document.querySelector(`.inv>.slot[data-slot="${n}"]`));
+  const look=e=>{const c=getComputedStyle(e);return {borderColor:c.borderColor,backgroundColor:c.backgroundColor}};
+  const from=at(),was=rows().map(e=>e&&look(e)),dir=Math.sign(k-swap['Weapon 1']);
+  TV.all=false;swap['Weapon 1']=swap['Weapon 2']=k;ADV=null;drawInv();if(window.LAST)renderTree(window.LAST);
+  if(!dir||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const o={duration:220,easing:'cubic-bezier(.23,1,.32,1)',fill:'backwards'};
+  document.querySelector('.sw [aria-pressed=true]')?.animate({translate:[from-at()+'px','0px']},{...o,pseudoElement:'::before'});
+  rows().forEach((e,i)=>{if(!e)return;
+    if(was[i])e.animate([was[i],look(e)],o);
+    e.querySelectorAll(':scope>:is(img,.id,.lbl)').forEach(x=>x.animate({opacity:[0,1],translate:[dir*12+'px','0px']},{...o,delay:i*40}))});
+}
 
 function slotHtml(n,pos,it,side,i){
   if(!it)return `<div class="slot${side}" data-slot="${esc(n)}" style="${pos}"><span class="lbl">${n}</span></div>`;
   const t=tip(it);
   const im=t.icon?`<img src="${t.icon.img}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.remove('hasimg');this.remove()">`:'';
-  return `<div class="slot full${side}${t.icon?' hasimg':''}" tabindex="0" aria-label="${esc(t.name)}" data-slot="${esc(n)}"${window.PICK===n?' aria-current="true"':''} style="${pos};--c:${COL[t.rar]||COL.NORMAL};--i:${i}">${im}<span class="id"><span class="sname">${esc(n)}</span><span class="nm">${esc(t.name)}</span></span><div class="tip" role="tooltip">${t.html}</div>${window.XML&&/^(Weapon [12]|Helmet|Body Armour|Gloves|Boots|Belt|Amulet|Ring [12])$/.test(n)?`<button type="button" class="btn primary bestup" data-slot="${esc(n+(SETS[swap[n]]||''))}" aria-label="Find upgrades for ${esc(n)}" title="Find upgrades">Upgrade</button>`:''}</div>`;
+  return `<div class="slot full${side}${t.icon?' hasimg':''}" tabindex="0" aria-label="${esc(t.name)}" data-slot="${esc(n)}"${window.PICK===n?' aria-current="true"':''} style="${pos};--c:${COL[t.rar]||COL.NORMAL};--i:${i}">${im}<span class="id"><span class="sname">${esc(n)}</span><span class="nm">${esc(t.name)}</span></span><div class="tip" role="tooltip">${t.html}</div>${window.XML&&/^(Weapon [12]|Helmet|Body Armour|Gloves|Boots|Belt|Amulet|Ring [12])$/.test(n)?`<button type="button" class="btn primary bestup" data-slot="${esc(n+(SETS[swap[n]]||''))}" aria-label="Find upgrades for ${esc(n)}" data-n="Find upgrades">Upgrade</button>`:''}</div>`;
 }
 function drawInv(){
   let i=0; const eq=EQ;
@@ -1449,7 +1539,7 @@ function drawInv(){
 }
 
 // ---- passive tree + ascendancy (data: tree.js, generated from Path of Building's tree) ----
-const ARCS=typeof TREE!=='undefined'&&TREE.arcs||{}, TN=typeof TREE!=='undefined'?TREE.nodes:{}, TV={vb:null};
+const ARCS=typeof TREE!=='undefined'&&TREE.arcs||{}, TN=typeof TREE!=='undefined'?TREE.nodes:{}, TV={vb:null,all:true};
 const KR=[28,48,70,40,34,60], ATTR={S:'#ff5a4a',D:'#4cd04c',I:'#4a9aff'};
 function treeInfo(d){
   const specs=[...d.querySelectorAll('Tree > Spec')], sp=specs[(+d.querySelector('Tree')?.getAttribute('activeSpec')||1)-1]||specs[0]; if(!sp)return null;
@@ -1519,7 +1609,6 @@ function renderTree(d){
     <button type="button" class="btn sm" id="treereset">Reset view</button><span class="advbtns"><button type="button" class="btn sm" data-adv="">Suggest</button><button type="button" class="btn sm" data-adv="1">Respec upgrade</button><button type="button" class="btn sm" data-adv="2">Suggest anointment</button></span></div>
     <div id="adv" role="status" aria-live="polite"></div>
     <p class="sub">${got.filter(n=>!n[4]&&!n[10]).length} passive points · ${cnt(1)} notables · ${cnt(2)} keystone${cnt(2)===1?'':'s'} · ${got.filter(n=>n[4]===ti.asc).length} ${esc(ti.asc||'ascendancy')} nodes.</p>
-    ${sets.length&&all?`<p class="sub">Suggestions are for set ${'I'.repeat(k+1)}.</p>`:''}
     <svg id="tsvg" viewBox="${b.join(' ')}" role="img" aria-label="Allocated passive tree">${mine.length?'<circle cx="7" cy="-10" r="1300" fill="#86703c" fill-opacity=".04" stroke="#5a4d36" stroke-width="14"/>':''}<path d="${dim.join('')}" stroke="#272d37" stroke-width="10" fill="none"/><path d="${lit.join('')}" stroke="#86703c" stroke-width="14" fill="none"/>${shown.map(n=>`<path d="${own[n].join('')}" stroke="${TONES[n]}" stroke-width="22" stroke-opacity=".6" fill="none"/>`).join('')}${dots.join('')}</svg>
     <h3 class="gh">Nodes<span>${list.length}</span></h3>
     <div class="nl">${groups.filter(g=>g[1].length).map(([t,l])=>`<details class="ng"${t==='Notables'?'':' open'}><summary>${t}<span>${l.length}</span></summary><ul>${l.map(nodeLi).join('')}</ul></details>`).join('')}</div></div>`;
@@ -1598,9 +1687,9 @@ async function advise(respec){
       if(cost>0)lines.push(`Mana: ${num(Math.round(back))}/s comes back against ${num(Math.round(cost))}/s spent attacking nonstop at your current speed${back>=cost?', so you keep up.':x.mana?', and this makes it worse.':', no worse than now.'}`);
       return `<span class="why"><strong>Why it works for you</strong><span class="syn">Checking what it works with…</span><strong>What changes</strong>${lines.map(l=>`<span>${l}</span>`).join('')}${ch}${lost.length?`<strong>You give up</strong><span>${tally(lost)}</span>`:''}</span>`};
     const roman='I'.repeat(r.set||1), head=`<div class="advh"><h3>${respec?'Respec upgrades':'Next to take'}</h3><button type="button" class="btn sm" data-close>Close</button></div>`
-      +(r.spare?`<p class="sub">You have about ${r.spare} unspent passive point${r.spare===1?'':'s'}. ${respec?'Spend them before swapping: see Next to take.':'What they can already buy is listed first.'}</p>`:'')
-      +(hasSet(1)||hasSet(2)||r.free?`<p class="sub">Measured with weapon set ${roman}${r.skill?` and ${esc(r.skill)}`:''}.${r.nodmg?' Your main skill does no damage with these weapons, so only effective HP is judged.':''} Press again after switching set. Handing back a common point changes every set.${r.free?` You have ${r.free} unused weapon set point${r.free===1?'':'s'} in set ${roman}: spend them on these first.`:''}</p>`:'');
-    ADV={xml,set:r.set,list,title:respec,html:head+(list.length?`<p class="sub">${respec?'Each is one swap on its own. Green is gained, red is lost.':'Best gain per point first.'} Main skill damage and effective HP only; keystones left out.${respec?' Swaps that would leave you short of mana are not shown.':''}</p>
+      +(r.spare?`<p class="sub">About ${r.spare} unspent passive point${r.spare===1?'':'s'}.</p>`:'')
+      +(hasSet(1)||hasSet(2)||r.free?`<p class="sub">Weapon set ${roman}${r.skill?`, ${esc(r.skill)}`:''}.${r.nodmg?' No damage with these weapons, so only effective HP counts.':''}${r.free?` ${r.free} unused weapon set point${r.free===1?'':'s'}.`:''}</p>`:'');
+    ADV={xml,set:r.set,list,title:respec,html:head+(list.length?`
       <ul class="advl">${list.map((x,i)=>`<li><button type="button" data-i="${i}" aria-pressed="false"><span class="top"><b>${esc(x.name)}</b><span class="pts">${x.points} pt${x.points===1?'':'s'}</span></span>
       <span class="chips">${pc('damage',x.dps)}${pc('eff. HP',x.ehp)}${respec?'':[[x.dps,'damage'],[x.ehp,'eff. HP']].filter(v=>v[0]>0).map(v=>`<span class="perpt">${Math.round(v[0]/x.points*10)/10}% ${v[1]} per point</span>`).join('')}${x.unmet?'<em>Attribute requirement not met</em>':''}${x.mana?'<em>Harder on your mana</em>':''}${x.leech?'<em>Less life leech or regeneration</em>':''}</span>
       <span class="what">${[].concat(x.stats||[]).map(t=>`<span>${esc(t)}</span>`).join('')}</span>
@@ -1619,7 +1708,7 @@ async function anoint(){
     const have=r.now?`Your amulet has ${esc(r.now)}. Changes are against it.`:r.noAmulet?'No amulet equipped, so a plain one was used.':'Your amulet has no anointment.';
     const w=r.nowWorth||{}, worth=[w.dps?`${w.dps}% damage`:'',w.ehp?`${w.ehp}% effective HP`:''].filter(Boolean).join(' and ');
     const back=r.now&&r.nowStats?`<span class="back"><strong>You give up</strong> ${esc(r.now)}: ${[].concat(r.nowStats).map(esc).join(', ')}${worth?` (worth ${worth} to you)`:''}</span>`:'';
-    ADV={xml,set:r.set,list,html:`<div class="advh"><h3>Anointments</h3><button type="button" class="btn sm" data-close>Close</button></div><p class="sub">${have}${(hasSet(1)||hasSet(2))&&r.skill?` Measured with weapon set ${'I'.repeat(r.set||1)} and ${esc(r.skill)}.`:''}${r.checked<r.total?` Time ran out after ${r.checked} of ${r.total}.`:''}</p>`
+    ADV={xml,set:r.set,list,html:`<div class="advh"><h3>Anointments</h3><button type="button" class="btn sm" data-close>Close</button></div><p class="sub">${have}${(hasSet(1)||hasSet(2))&&r.skill?` Weapon set ${'I'.repeat(r.set||1)}, ${esc(r.skill)}.`:''}${r.checked<r.total?` Time ran out after ${r.checked} of ${r.total}.`:''}</p>`
       +(list.length?`<ul class="advl">${list.map((x,i)=>`<li><button type="button" data-i="${i}" aria-pressed="false"><span class="top"><b>${esc(x.name)}</b></span>
       <span class="chips">${pc('damage',x.dps)}${pc('eff. HP',x.ehp)}${pc('mana',x.mana)}${pc('spirit',x.spirit)}</span>
       <span class="what">${[].concat(x.stats||[]).map(t=>`<span>${esc(t)}</span>`).join('')}</span>${back}</button></li>`).join('')}</ul>`
@@ -1645,7 +1734,7 @@ function render(d){
 
   EQ=eq; drawInv();
   const ps={}; d.querySelectorAll('PlayerStat').forEach(p=>ps[p.getAttribute('stat')]=+p.getAttribute('value'));
-  const C={str:'#ff5a4a',dex:'#4cd04c',int:'#4a9aff',phys:'#b8b8b8',fire:'#ff6a5c',cold:'#4a8ad6',light:'#ffd23f',chaos:'#e46ab4'};
+  const C={str:'var(--c-str,#ff5a4a)',dex:'var(--c-dex,#4cd04c)',int:'var(--c-int,#4a9aff)',phys:'var(--c-phys,#b8b8b8)',fire:'var(--c-fire,#ff6a5c)',cold:'var(--c-cold,#4a8ad6)',light:'var(--c-light,#ffd23f)',chaos:'var(--c-chaos,#e46ab4)'};
   const has=k=>ps[k]!=null, n0=v=>Math.round(v).toLocaleString(), kk=v=>(v/1000).toFixed(1)+'k';
   const sp=(c,t)=>`<span style="color:${c}">${t}</span>`, join=a=>a.join('<span class="sl"> / </span>');
   const row=(l,v)=>`<div class="stat"><span>${l}</span><span>${v}</span></div>`;
@@ -1711,32 +1800,32 @@ function render(d){
   const groups={'Active skills':[],'Spirit skills':[],'Granted by ascendancy':[],'Granted by items':[]};
   for(const c of cards){
     const name=gemName(c.main), en=(window.ENG||{})[name], sd=SD[name], info=GM[c.id]||[0,1], spirit=info[0], isMain=c.isMain;
-    const eng=en&&en.TotalDPS>0;
+    const eng=en&&en.TotalDPS>0, wait=window.WAIT&&name!==c.id&&info[1]&&!spirit; // its numbers are still being calculated: the row is drawn as a skeleton
     const dps=eng?en.TotalDPS:sd&&sd.dps?num(sd.dps):isMain&&ps.TotalDPS!=null?ps.TotalDPS:-1;
     const hasData=dps>=0||isMain, canOpen=hasData||(info[1]&&!spirit);
     const lvl=esc(c.main.getAttribute('level')||'');
     const from=c.src?(/^Tree:/.test(c.src)?'ascendancy':c.fromOld):'';
-    const sub=eng?`${en.Speed.toFixed(1)}/s · ${Math.round(en.CritChance)}% / ${Math.round(en.CritMultiplier*100)}% crit · ${Math.round(en.HitChance)}% hit`:sd?esc(sd.sum):isMain&&sum?esc(sum):spirit?`Level ${lvl} · ${spirit} Spirit`:`Level ${lvl}`+(from?' · '+esc(from):'');
-    const big=eng?k(en.TotalDPS):sd&&sd.dps?esc(sd.dps):isMain&&ps.TotalDPS!=null?k(ps.TotalDPS):'';
+    const sub=wait?'0.0/s · 00% / 000% crit · 100% hit':eng?`${en.Speed.toFixed(1)}/s · ${Math.round(en.CritChance)}% / ${Math.round(en.CritMultiplier*100)}% crit · ${Math.round(en.HitChance)}% hit`:sd?esc(sd.sum):isMain&&sum?esc(sum):spirit?`Level ${lvl} · ${spirit} Spirit`:`Level ${lvl}`+(from?' · '+esc(from):'');
+    const big=wait?'00k':eng?k(en.TotalDPS):sd&&sd.dps?esc(sd.dps):isMain&&ps.TotalDPS!=null?k(ps.TotalDPS):'';
     const supGems=[...c.act.slice(1),...c.sup], sups=supGems.map(gemName);
     // gems are split by attribute: red Strength, green Dexterity, blue Intelligence
     const attr=gid=>['','str','dex','int'][(GM[gid]||[])[2]]||'', ATTR={str:'Strength',dex:'Dexterity',int:'Intelligence'};
-    const tint=g=>{const a=attr(g.getAttribute('skillId'));return a?` class="a-${a}" title="${ATTR[a]}"`:''};
+    const tint=g=>{const a=attr(g.getAttribute('skillId'));return a?` class="a-${a}"${hintAttr(ATTR[a])}`:''};
     const weapon=(GM[c.id]||[])[3]||'', wpn=weapon?`<b class="wpn w-${weapon.split(' ')[0].toLowerCase()}">${esc(weapon)}</b>`:'';
     // a support shows its icon alone and its name when hovered or focused; one without an icon keeps its name
     const chip=g=>{const n=gemName(g), im=gemImg(n,'gc',"const p=this.parentNode;p.classList.remove('gcp');p.textContent=p.dataset.n"), a=attr(g.getAttribute('skillId')), cl=((im?'gcp ':'')+(a?'a-'+a:'')).trim();
-      return `<i${cl?` class="${cl}"`:''}${im?` tabindex="0" role="img" data-n="${esc(n)}" aria-label="${esc(n)}"`:a?` title="${ATTR[a]}"`:''}>${im||esc(n)}</i>`};
+      return `<i${cl?` class="${cl}"`:''}${im?` tabindex="0" role="img" data-n="${esc(n)}" aria-label="${esc(n)}"`:a?hintAttr(ATTR[a]):''}>${im||esc(n)}</i>`};
     // the button sits with the support icons it would change
-    const better=eng&&!spirit?`<button type="button" class="gembtn" data-group="${en.group}" popovertarget="gems-${en.group}" aria-label="Find better supports" title="Find better supports"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l7-6 7 6M5 19l7-6 7 6"/></svg></button>`:'';
+    const better=wait?'<i class="gembtn"></i>':eng&&!spirit?`<button type="button" class="gembtn" data-group="${en.group}" popovertarget="gems-${en.group}" aria-label="Find better supports" data-n="Find better supports"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l7-6 7 6M5 19l7-6 7 6"/></svg></button>`:'';
     const chips=sups.length||better?`<span class="chips">${sups.length?supGems.map(chip).join(''):''}${better}</span>`:'';
-    const ic=gemImg(name,'gi'+(attr(c.main.getAttribute('skillId'))?' a-'+attr(c.main.getAttribute('skillId')):''),"this.closest('.sn').classList.remove('gi-on');this.remove()"), head=`<span class="sn${ic?' gi-on':''}"><span class="main">${ic}<span${tint(c.main)}>${esc(name)}</span>${wpn}</span><span class="lv">${sub}</span>${chips}</span>${big?`<span class="big"${typeBar(eng?en:null)}>${big}${eng?'<small> DPS</small>':''}</span>`:''}`;
+    const ic=gemImg(name,'gi'+(attr(c.main.getAttribute('skillId'))?' a-'+attr(c.main.getAttribute('skillId')):''),"this.closest('.sn').classList.remove('gi-on');this.remove()"), head=`<span class="sn${ic?' gi-on':''}"><span class="main">${ic}<span${tint(c.main)}>${esc(name)}</span>${wpn}</span><span class="lv">${sub}</span>${chips}</span>${big?`<span class="big"${wait?' style="--g:none"':typeBar(eng?en:null)}>${big}${eng?'<small> DPS</small>':''}</span>`:''}`;
     const dmg=eng?engTable(en)+dpsParts(en):sd&&sd.rows.length?sdTable(sd):isMain?mk(c.main.getAttribute('level')||''):`<div class="dr"><span>Gem level</span><span>${lvl}</span></div><p class="sub">No damage numbers. Paste poe.ninja&rsquo;s Main skills text in Load build.</p>`;
     // the chips already list the supports, so opening a skill goes straight to the numbers
     const body=`<div class="dmg">${dmg}</div>`;
     // the recommendations drop down from the button; outside the row, which may be closed
-    if(better)pops+=`<div popover id="gems-${en.group}" class="gems" aria-label="Better supports for ${esc(name)}"><h4>Better supports for ${esc(name)}</h4><div role="status"></div></div>`;
+    if(better&&!wait)pops+=`<div popover id="gems-${en.group}" class="gems" aria-label="Better supports for ${esc(name)}"><h4>Better supports for ${esc(name)}</h4><div role="status"></div></div>`;
     const g=spirit?'Spirit skills':c.src&&/^Tree:/.test(c.src)?'Granted by ascendancy':c.src?'Granted by items':'Active skills';
-    groups[g].push({dps,n:eng?dps:0,html:canOpen?`<details class="sk"><summary>${head}</summary>${body}</details>`:`<div class="sk plain"><div class="sum">${head}</div></div>`});
+    groups[g].push({dps,n:eng?dps:0,html:canOpen?`<details class="sk${wait?' wait" inert aria-hidden="true':''}"><summary>${head}</summary>${body}</details>`:`<div class="sk plain"><div class="sum">${head}</div></div>`});
   }
   const top=Math.max(1,...Object.values(groups).flat().map(x=>x.dps));
   const sk=Object.entries(groups).filter(([,l])=>l.length).map(([g,l])=>`<div class="grp"><h3 class="gh">${g}</h3>`+l.sort((x,y)=>y.dps-x.dps).map(x=>x.html.replace('style="--g:',`style="--w:${(x.n/top).toFixed(3)};--g:`)).join('')+'</div>').join('');

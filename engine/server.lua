@@ -92,6 +92,14 @@ local function parts(skill)
       local v = m.value
       if type(v) == "number" and v ~= 0 then
         local kind, name = origin(m.mod.source)
+        if kind == "Rage" then -- Path of Building folds what strengthens Rage, such as Berserk, into this one number: name it
+          local by = { tostring(build.calcsTab.mainOutput.Rage or "") }
+          for _, r in ipairs(mods:Tabulate("INC", nil, "RageEffect")) do
+            local _, from = origin(r.mod.source)
+            by[#by + 1] = string.format("%+d%% from %s", r.value, from)
+          end
+          name = table.concat(by, ", ")
+        end
         local stat = m.mod.name:gsub("(%l)(%u)", "%1 %2")
         local key = kind .. name .. stat
         if seen[key] then seen[key].value = seen[key].value + v
