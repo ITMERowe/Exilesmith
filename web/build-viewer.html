@@ -575,7 +575,7 @@ html body .skills button.partsbtn:is(.partsbtn,#_){display:flex;align-items:cent
 .parts thead th{vertical-align:bottom;white-space:nowrap}.parts thead em{display:block;margin:0}.parts .nil{color:var(--muted);opacity:.6}
 html body .skills button.morebtn:is(.morebtn,#_){min-height:24px;margin-left:72px;padding:0;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.morebtn:is(:hover,:focus-visible){color:var(--text)}
 .parts td.up{color:#6fcf8f}.parts td.down{color:var(--muted)}html[data-theme=light] .parts td.up{color:#1d6b3a}
-.parts .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px 32px;margin-top:16px;align-items:start}.parts .steps:empty+.cols,.parts .part>h4+.cols{margin-top:0}.parts .col>section:first-child h5{margin-top:0}.parts .steps section{min-width:0}@media(max-width:899px){html body .v-skills .skills:is(.skills,#_){grid-template-columns:minmax(0,1fr)}}html body .v-skills .dmg p.sub:is(.sub,#_){margin:8px 0 0}
+.parts .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px 24px;margin-top:16px;align-items:start}.parts .steps:empty+.cols,.parts .part>h4+.cols{margin-top:0}.parts .col>section:first-child h5{margin-top:0}.parts .steps section{min-width:0}@media(max-width:899px){html body .v-skills .skills:is(.skills,#_){grid-template-columns:minmax(0,1fr)}}html body .v-skills .dmg p.sub:is(.sub,#_){margin:8px 0 0}
 .parts .tips{margin-top:24px}.parts .tips h4 small{margin-left:8px;font-size:12px;font-weight:400;color:var(--muted)}
 .parts .tips ul{display:flex;flex-wrap:wrap;gap:8px;margin:0}
 html body .parts .tips li:is(li,#_){display:flex;align-items:baseline;gap:8px;padding:4px 12px;border:1px solid transparent;border-radius:999px;background:color-mix(in srgb,var(--text) 6%,transparent)}
@@ -637,6 +637,9 @@ html body .v-skills .sk .chips:is(.chips,#_){flex-wrap:nowrap}
 .gems .opt i{font-style:normal;color:#6fcf8f}.gems .opt em{font-style:normal;color:var(--gold)}
 .gems p{margin:8px 0 0;font-size:12px}
 .bench .bar [data-filters]{min-width:84px}.bench .bar [data-filters]:disabled{cursor:default;opacity:.7;font-variant-numeric:tabular-nums}.stopped{font-variant-numeric:tabular-nums;margin-left:12px;padding:2px 10px;border:1px solid #8a6d2a;border-radius:999px;color:#e8c46a;font-size:12px;font-weight:400;line-height:1.5;letter-spacing:0;text-transform:none;white-space:nowrap}
+/* active skills get 60% of the width, spirit and granted skills 40%, open or closed */
+@media(min-width:1500px){html body .v-skills .skills:is(.skills,#_){grid-template-columns:minmax(0,3fr) minmax(0,2fr)}html body .v-skills .grp:not(:first-child) .sk summary:is(summary,#_),html body .v-skills .grp:not(:first-child) .sk.plain .sum:is(.sum,#_){grid-template-columns:minmax(0,1fr) auto 208px 12px}}
+.parts .top{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:40px;row-gap:12px}.parts .top .tips{margin-top:12px;flex:1 1 480px}
 .advbtns{margin-left:auto;display:flex;gap:8px}
 .v-tree .trow{justify-content:flex-start}
 .v-tree #adv{grid-column:2;grid-row:4;min-height:0;overflow:auto;display:none;padding-right:6px}
@@ -1239,8 +1242,8 @@ const dpsParts=o=>{
     const step={'Added damage':1,Converted:2,'Gained as extra':3,'Increased damage':4,'More damage':5}[p.label];
     const li=([r,v])=>{const full=r.name||r.kind, short=r.kind==='Item'?full.split(/, | - /)[0]:full;
       return `<li><small${r.name?` class="k-${r.kind.toLowerCase()}"`:''}>${r.name?r.kind:''}</small><span title="${esc(full)}">${esc(short)}</span><b>${tint(v)}</b></li>`};
-    const more=rows.length>7?rows.length-6:0;
-    return `<section><h5><span>${step?`<em>${step}</em>`:''}${p.label}</span><b>${total}</b></h5><ul>${rows.slice(0,more?6:rows.length).map(li).join('')}</ul>${more?`<ul hidden>${rows.slice(6).map(li).join('')}</ul><button type="button" class="morebtn" aria-expanded="false" data-more="${more}">${more} more</button>`:''}</section>`;
+    const more=rows.length>6?rows.length-5:0;
+    return `<section><h5><span>${step?`<em>${step}</em>`:''}${p.label}</span><b>${total}</b></h5><ul>${rows.slice(0,more?5:rows.length).map(li).join('')}</ul>${more?`<ul hidden>${rows.slice(5).map(li).join('')}</ul><button type="button" class="morebtn" aria-expanded="false" data-more="${more}">${more} more</button>`:''}</section>`;
   };
   // modifiers by label, laid out in columns that follow the order they apply in
   const pick=(...labels)=>labels.map(l=>o.parts.find(p=>p.label===l)).filter(Boolean).map(group).join('');
@@ -1263,7 +1266,7 @@ const dpsParts=o=>{
   const sum=o.AverageDamage&&o.Speed?`<div class="eq">${fig(f(o.AverageDamage),hands.length>1?'damage per use, both hands averaged':'damage per use')}<i>×</i>${fig(f(o.Speed,2),'uses per second')}<i>=</i>${fig(f(o.TotalDPS),'DPS')}</div>`:'';
   const damage=how+cols(pick('Added damage','Converted','Gained as extra'),pick('Increased damage'),pick('More damage'));
   const rest=cols(pick('More speed','Increased speed'),pick('Added critical chance','Increased critical chance'),pick('Critical damage bonus','Increased critical damage'));
-  return `<div class="parts"><button type="button" class="partsbtn" aria-expanded="false">DPS breakdown</button><div hidden>${sum}${sum?dpsTips(o,hands):''}${part('Damage',damage)}${part('Speed and critical hits',rest)}</div></div>`;
+  return `<div class="parts"><button type="button" class="partsbtn" aria-expanded="false">DPS breakdown</button><div hidden><div class="top">${sum}${sum?dpsTips(o,hands):''}</div>${part('Damage',damage)}${part('Speed and critical hits',rest)}</div></div>`;
 };
 const engTable=o=>{const f=(v,n=0)=>Number(v).toLocaleString('en',{maximumFractionDigits:n});
   const row=(l,v)=>`<div class="dr"><span>${l}</span><span>${v}</span></div>`, hit=t=>o[t+'StoredCombinedAvg']>0?f(o[t+'StoredCombinedAvg']):'';
