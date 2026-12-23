@@ -562,6 +562,12 @@ public class SetupForm : Form
         {
             try { File.Delete(exe); } catch { throw new Exception("Close Exilesmith, then try again."); }
         }
+        // an update writes over the old copy, so clear what is made afresh: files dropped since would stay for good
+        if (Ours(target))
+            foreach (var old in new[] { "locales", @"resources\app\pob-bundle", @"resources\app\engine\pob", @"resources\app\upgrade-checker\vendor" })
+                try { Directory.Delete(Path.Combine(target, old), true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        if (Ours(target))
+            try { File.Delete(Path.Combine(target, "dxcompiler.dll")); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         using (var zip = new ZipArchive(Assembly.GetExecutingAssembly().GetManifestResourceStream("app.zip")))
             foreach (var e in zip.Entries)
             {

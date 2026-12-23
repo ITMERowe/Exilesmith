@@ -54,7 +54,7 @@ async function offerUpdate(win, auto) {
   const self = u.setup && !fs.existsSync(path.join(ROOT, 'portable'));
   const page = (js) => (win.isDestroyed() ? Promise.resolve(false) : win.webContents.executeJavaScript(js));
   const ask = (...text) => page(`(${card})(...${JSON.stringify(text)})`);
-  const text = [`Exilesmith ${u.version} is available`, `You have ${app.getVersion()}.${self ? ' Updating downloads about 150 MB, then restarts the app.' : ''}`, self ? 'Update now' : 'Open download page', 'Later'];
+  const text = [`Exilesmith ${u.version} is available`, `You have ${app.getVersion()}.${self ? ' Updating downloads about 140 MB, then restarts the app.' : ''}`, self ? 'Update now' : 'Open download page', 'Later'];
   // at startup an installed copy updates without asking; the card is not waited for, it turns into the download progress below
   if (auto && self) ask(...text).catch(() => {});
   else if (!await ask(...text)) return;

@@ -46,9 +46,16 @@ foreach ($dest in 'engine\pob', 'upgrade-checker\vendor\pob\src') {
   if ((Resolve-Path $dest).Path -eq $from) { continue }
   foreach ($p in $parts) { if (Test-Path -LiteralPath "$from\$p") { Copy-Item -LiteralPath "$from\$p" $dest -Recurse -Force } }
 }
+# tree and gem art are never shown (the engine runs headless); only these copies are touched, never the installed app
+Remove-Item 'engine\pob\Data\Skills\*.dds.zst', 'upgrade-checker\vendor\pob\src\Data\Skills\*.dds.zst'
+foreach ($t in 'engine\pob\TreeData', 'upgrade-checker\vendor\pob\src\TreeData') {
+  if (Test-Path -LiteralPath $t) { Get-ChildItem -LiteralPath $t -Recurse -File | Where-Object { $_.Extension -notin '.lua', '.json' } | Remove-Item }
+}
 Copy-Item engine\HeadlessWrapper.lua, engine\_SimpleGraphic.def.lua upgrade-checker\vendor\pob\src -Force
 $rt = 'upgrade-checker\vendor\pob\runtime'
 New-Item -ItemType Directory -Force "$rt\lua" | Out-Null
 Copy-Item engine\host\pobhost.exe, engine\host\*.dll $rt -Force
 Copy-Item -Path "engine\pob\lua\*" "$rt\lua" -Recurse -Force
+# the bundled copy has been taken into engine\pob above; keeping it would be a third copy on disk
+if (Test-Path -LiteralPath $bundle) { Remove-Item -LiteralPath $bundle -Recurse -Force }
 Write-Host 'Ready. Start with: node src/serve.js'

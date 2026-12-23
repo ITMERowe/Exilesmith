@@ -761,9 +761,12 @@ local function handle(req)
   return { ok = false, error = "unknown command" }
 end
 
+-- start the next garbage cycle at 1.5x the live heap, not 2x, and finish it between requests: about half the memory held
+collectgarbage("setpause", 150)
 for line in io.lines() do
   local req = json.decode(line)
   local ok, res = pcall(handle, req or {})
   if not ok then res = { ok = false, error = tostring(res) } end
   stdout:write("@@", json.encode(res), "\n"); stdout:flush()
+  req, res = nil, nil; collectgarbage("collect")
 end

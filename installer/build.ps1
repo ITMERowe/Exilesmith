@@ -37,6 +37,13 @@ foreach ($p in 'Classes','Data','Modules','TreeData','lua','GameVersions.lua','L
 }
 foreach ($d in 'lua51.dll', 'lua-utf8.dll', 'vcruntime140.dll', 'msvcr100.dll') { Copy-Item "engine\host\$d" $pob }
 Copy-Item installer\lua-utf8-LICENSE.txt $pob
+# Path of Building's tree and gem art: the engine runs headless and the app draws its own tree
+Get-ChildItem "$pob\TreeData" -Recurse -File | Where-Object { $_.Extension -notin '.lua', '.json' } | Remove-Item
+Remove-Item "$pob\Data\Skills\*.dds.zst"
+# the app is English only; Chromium ships dozens of other languages
+Get-ChildItem "$app\locales" -Filter *.pak | Where-Object Name -ne 'en-US.pak' | Remove-Item
+# the WebGPU shader compiler; the page uses no WebGPU
+Remove-Item "$app\dxcompiler.dll" -ErrorAction SilentlyContinue
 if (-not (Test-Path "$pob\manifest.xml") -or -not (Test-Path "$pob\LICENSE.md")) { throw 'Path of Building files are missing. Run setup.ps1 again.' }
 
 & $csc /nologo /target:winexe /win32icon:web\icon.ico /platform:x64 /out:$app\Uninstall.exe $refs installer\Setup.cs

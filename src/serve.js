@@ -23,6 +23,9 @@ const ITEM_SLOTS = [[/^Helmets?$/i, ['Helmet']], [/^Body Armours?$/i, ['Body Arm
 // Way of the Stonefist rewrites the gloves before Path of Building sees the build
 const stone = require('./stonefist.js'), worn = (xml) => stone.convertBuild(xml);
 
+// reopening on the same build needs no engine at all
+const lastCalc = require('./calccache.js')(process.env.PBV_STATE && path.join(process.env.PBV_STATE, 'last-calc.json'), ENGINE);
+
 // calc engine: one persistent PoB process speaking JSON lines (engine/server.lua)
 let calc = null, calcBuf = '', calcWait = null, calcErr = '', chain = Promise.resolve();
 const settle = (r) => { const w = calcWait; calcWait = null; if (w) w(r); };
@@ -74,13 +77,30 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok, no) => { let n = 0; const b = []; req.on('data', (c) => { n += c.length; if (n > 20e6) { no(new Error('too large')); req.destroy(); } else b.push(c); }); req.on('end', () => ok(Buffer.concat(b).toString())); });
 
+// both engines hold hundreds of MB and keep nothing a later request needs: let them go after 5 idle minutes
+const ENGINE_URL = /^\/api\/(calc|gems|tree|why|verdict|find|anoint)$/;
+let busy = 0, rest = null;
+function engineUse(res) {
+  clearTimeout(rest); busy++;
+  res.on('close', () => {
+    if (--busy) return;
+    // in turn behind the running job, which outlives a page that stopped waiting
+    rest = setTimeout(() => { chain.then(() => { if (!busy && calc) calc.kill(); }); turn.then(() => { if (!busy) finder.stop(); }); }, 5 * 60000);
+    rest.unref();
+  });
+}
+
 // only this app's own page may call: any website can reach 127.0.0.1 from the browser
 const ours = (req) => [`127.0.0.1:${PORT}`, `localhost:${PORT}`].includes(req.headers.host) && (!req.headers.origin || req.headers.origin === `http://${req.headers.host}`);
 
 module.exports = http.createServer(async (req, res) => {
   try {
     if (!ours(req)) return send(res, 403, 'Forbidden', 'text/plain');
-    if (req.method === 'POST' && req.url === '/api/calc') return send(res, 200, await ask({ cmd: 'load', xml: worn(JSON.parse(await readBody(req)).xml) }));
+    if (ENGINE_URL.test(req.url)) engineUse(res);
+    if (req.method === 'POST' && req.url === '/api/calc') {
+      const xml = worn(JSON.parse(await readBody(req)).xml);
+      return send(res, 200, await lastCalc(xml, () => ask({ cmd: 'load', xml })));
+    }
     if (req.method === 'POST' && req.url === '/api/gems') {
       const { xml, group } = JSON.parse(await readBody(req));
       return send(res, 200, await ask({ cmd: 'gems', xml: worn(xml), group: Number(group) }));
