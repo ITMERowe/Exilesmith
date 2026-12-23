@@ -14,6 +14,8 @@ for nid in t["nodes"].keys():
     kind = 4 if n["isAttribute"] else 2 if n["isKeystone"] else 1 if n["isNotable"] else 3 if n["isJewelSocket"] else 5 if (n["classesStart"] or n["isAscendancyStart"]) else 0
     stats = [n["stats"][i] for i in n["stats"].keys()] if n["stats"] else []
     nodes[nid] = [round(g["x"] + math.sin(a) * r), round(g["y"] - math.cos(a) * r), kind, n["name"], n["ascendancyName"] or "", stats, [], n["group"], o, re.sub(r"^Art/2DArt/SkillIcons/|\.png$", "", n["icon"] or "")]
+    # a quest reward is picked from a list, not bought with a point: flagged so it is not counted as one
+    if n["isQuestReward"]: nodes[nid].append(1)
     info[nid] = (g["x"] + math.sin(a) * r, g["y"] - math.cos(a) * r, g["x"], g["y"], n["group"], o, r)
     for i in n["connections"].keys():
         c = n["connections"][i]; edges.add((nid, c["id"])); conns[(nid, c["id"])] = c["orbit"] or 0

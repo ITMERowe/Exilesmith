@@ -311,6 +311,7 @@ local function treeAdvice(respec, ws)
   local ATTR = { Strength = true, Dexterity = true, Intelligence = true }
   local function rewarded(n)
     local name, was = n.dn or "", spec.tree.nodes[n.id]
+    if n.isQuestReward then return true end
     for _, part in ipairs(REWARD_PARTS) do if name:find(part, 1, true) then return true end end
     return REWARD[name] or (spec.hashOverrides[n.id] ~= nil and not ATTR[name] and was ~= nil and was.dn ~= name)
   end

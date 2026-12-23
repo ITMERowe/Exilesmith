@@ -39,9 +39,12 @@ foreach ($d in 'vcruntime140.dll', 'msvcr100.dll') { if (Test-Path -LiteralPath 
 
 # working copies of PoB's files; the installed app is never changed
 $parts = 'Classes','Data','Modules','TreeData','lua','GameVersions.lua','Launch.lua','LaunchServer.lua','UpdateApply.lua','UpdateCheck.lua','manifest.xml','changelog.txt','help.txt','LICENSE.md'
+# a release may carry a newer copy than the installed Path of Building; never copy an older one over it
+$from = if ((Get-PobVersion 'engine\pob') -gt (Get-PobVersion $PoB)) { (Resolve-Path 'engine\pob').Path } else { $PoB }
 foreach ($dest in 'engine\pob', 'upgrade-checker\vendor\pob\src') {
   New-Item -ItemType Directory -Force $dest | Out-Null
-  foreach ($p in $parts) { if (Test-Path -LiteralPath "$PoB\$p") { Copy-Item -LiteralPath "$PoB\$p" $dest -Recurse -Force } }
+  if ((Resolve-Path $dest).Path -eq $from) { continue }
+  foreach ($p in $parts) { if (Test-Path -LiteralPath "$from\$p") { Copy-Item -LiteralPath "$from\$p" $dest -Recurse -Force } }
 }
 Copy-Item engine\HeadlessWrapper.lua, engine\_SimpleGraphic.def.lua upgrade-checker\vendor\pob\src -Force
 $rt = 'upgrade-checker\vendor\pob\runtime'
