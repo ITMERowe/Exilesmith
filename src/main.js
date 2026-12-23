@@ -87,16 +87,24 @@ function open() {
   const server = require('./serve.js');
   server.on('error', (e) => fail(`Could not start: ${e.message}`));
   server.on('listening', () => {
-    const win = new BrowserWindow({ icon: path.join(ROOT, 'web', 'icon.ico'), width: 1600, height: 950, autoHideMenuBar: true, backgroundColor: '#141413',
+    const win = new BrowserWindow({ icon: path.join(ROOT, 'web', 'icon.ico'), width: 1600, height: 950, minWidth: 832, autoHideMenuBar: true, backgroundColor: '#141413',
       titleBarStyle: 'hidden', titleBarOverlay: { color: '#191918', symbolColor: '#e7e5e0', height: 44 } });
     win.webContents.on('dom-ready', () => win.webContents.insertCSS(BAR));
+    // below 1280 wide everything shrinks together, title bar buttons included, instead of the layout breaking
+    const fit = () => {
+      const z = Math.min(1, Math.max(0.65, win.getContentBounds().width / 1280));
+      win.webContents.setZoomFactor(z);
+      win.setTitleBarOverlay({ height: Math.round(44 * z) });
+    };
+    win.on('resize', fit);
+    win.webContents.on('dom-ready', fit);
     const home = `http://127.0.0.1:${PORT}/`;
     // trade and wiki links belong in the real browser
     const outside = (url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); };
     // the Settings page asks for the update card by "opening" this address
     let offering = false;
     const offer = (auto) => { if (!offering) { offering = true; offerUpdate(win, auto === true).finally(() => { offering = false; }); } };
-    win.webContents.setWindowOpenHandler(({ url }) => { const bar = BARS[url.replace('exilesmith:theme/', '')]; if (bar) win.setTitleBarOverlay({ color: bar[0], symbolColor: bar[1], height: 44 }); else if (url === 'exilesmith:update') offer(); else outside(url); return { action: 'deny' }; });
+    win.webContents.setWindowOpenHandler(({ url }) => { const bar = BARS[url.replace('exilesmith:theme/', '')]; if (bar) win.setTitleBarOverlay({ color: bar[0], symbolColor: bar[1] }); else if (url === 'exilesmith:update') offer(); else outside(url); return { action: 'deny' }; });
     win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(home)) { e.preventDefault(); outside(url); } });
     win.loadURL(home + 'build-viewer.html').then(() => offer(true));
   });

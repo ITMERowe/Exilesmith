@@ -11,6 +11,7 @@ Exilesmith is a fan project. It is not affiliated with or endorsed by Grinding G
 - Searches the official trade site for gear upgrades (signed out, no login cookie).
 - With Way of the Stonefist, converts gloves into the Fists of Stone they become (table from poe2db) and searches and compares on that.
 - Two themes: dark and light.
+- Breaks down a skill's DPS: each weapon's damage step by step, and what adds to damage, speed and critical hits.
 - Suggests better support gems, leaving out retired gems and ones that add a cooldown or condition.
 - Suggests the next major passive, and respec swaps that show what you gain and lose.
 - Checks a single item you paste (copied in game or from trade): shows its item card and a verdict for each slot it could replace.

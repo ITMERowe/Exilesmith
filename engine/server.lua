@@ -21,6 +21,103 @@ local function nums(t)
   return o
 end
 
+local TYPES = { "Physical", "Lightning", "Cold", "Fire", "Chaos" }
+-- what each type's base is once conversion has moved it, before anything is gained on top
+local function converted(skill, o)
+  local conv = skill and skill.conversionTable
+  if not conv or not o then return end
+  local function base(t) return ((o[t .. "MinBase"] or 0) + (o[t .. "MaxBase"] or 0)) / 2 end
+  for _, t in ipairs(TYPES) do
+    local v = base(t) * (conv[t] and conv[t].mult or 1)
+    for _, from in ipairs(TYPES) do v = v + base(from) * (conv[from] and conv[from][t] or 0) end
+    o[t .. "Converted"] = v
+  end
+end
+
+-- Where a modifier comes from, as a kind and a name the player knows.
+local function origin(src)
+  local kind, rest = tostring(src or ""):match("^([^:]*):?(.*)$")
+  if kind == "Tree" then
+    local node = build.spec.nodes[tonumber(rest)]
+    node = node or build.spec.tree.nodes[tonumber(rest)]
+    if not node then -- a class's own version of a node keeps the slot's key but has its own id
+      local want = tonumber(rest)
+      for _, n in pairs(build.spec.allocNodes) do if n.id == want then node = n break end end
+      if not node then
+        for _, n in pairs(build.spec.tree.nodes) do
+          for _, o in pairs(n.options or {}) do if o.id == want then node = { dn = o.name } end end
+          if node then break end
+        end
+      end
+    end
+    return "Passive", node and (node.dn or node.name) or "Unnamed node"
+  elseif kind == "Item" then
+    return "Item", (rest:gsub("^-?%d+:", ""))
+  elseif kind == "Skill" or kind == "Gem" then
+    local skill = data.skills[rest]
+    return (skill and skill.support) and "Support" or "Skill", skill and skill.name or rest
+  end
+  return kind ~= "" and kind or "Other", rest
+end
+
+-- What goes into the selected skill's damage: every modifier Path of Building applies to it, by part.
+local function parts(skill)
+  local mods, cfg = skill.skillModList, skill.weapon1Cfg or skill.skillCfg
+  if not mods or not cfg then return nil end
+  local inc, gain, flat, conv = { "Damage", "ElementalDamage" }, {}, {}, {}
+  for _, t in ipairs(TYPES) do
+    inc[#inc + 1] = t .. "Damage"
+    for _, side in ipairs({ "Min", "Max" }) do flat[#flat + 1] = t .. side end
+    for _, to in ipairs(TYPES) do
+      if t ~= to then
+        gain[#gain + 1] = t .. "DamageGainAs" .. to
+        conv[#conv + 1] = t .. "DamageConvertTo" .. to
+      end
+    end
+    gain[#gain + 1] = "DamageGainAs" .. t
+    gain[#gain + 1] = "ElementalDamageGainAs" .. t
+    -- conversions and gains worded over several types at once (Original Sin and the like)
+    conv[#conv + 1] = "ElementalDamageConvertTo" .. t
+    gain[#gain + 1] = "NonChaosDamageGainAs" .. t
+  end
+  local out = {}
+  local function add(label, unit, modType, names)
+    local rows, seen = {}, {}
+    local found = {}
+    -- a query takes at most 8 names
+    for i = 1, #names, 8 do
+      for _, m in ipairs(mods:Tabulate(modType, cfg, unpack(names, i, math.min(i + 7, #names)))) do found[#found + 1] = m end
+    end
+    for _, m in ipairs(found) do
+      local v = m.value
+      if type(v) == "number" and v ~= 0 then
+        local kind, name = origin(m.mod.source)
+        local stat = m.mod.name:gsub("(%l)(%u)", "%1 %2")
+        local key = kind .. name .. stat
+        if seen[key] then seen[key].value = seen[key].value + v
+        else
+          seen[key] = { kind = kind, name = name, stat = stat, value = v }
+          rows[#rows + 1] = seen[key]
+        end
+      end
+    end
+    table.sort(rows, function(a, b) if a.value ~= b.value then return a.value > b.value end return a.name < b.name end)
+    if #rows > 0 then out[#out + 1] = { label = label, unit = unit, rows = rows } end
+  end
+  add("Added damage", "flat", "BASE", flat)
+  add("Converted", "%", "BASE", conv)
+  add("Gained as extra", "%", "BASE", gain)
+  add("Increased damage", "%", "INC", inc)
+  add("More damage", "more", "MORE", inc)
+  add("Increased speed", "%", "INC", { "Speed" })
+  add("More speed", "more", "MORE", { "Speed" })
+  add("Added critical chance", "%", "BASE", { "CritChance" })
+  add("Increased critical chance", "%", "INC", { "CritChance" })
+  add("Critical damage bonus", "%", "BASE", { "CritMultiplier" })
+  add("Increased critical damage", "%", "INC", { "CritMultiplier" })
+  return out
+end
+
 local function snapshot(i, group)
   build.mainSocketGroup = i
   build.modFlag = true; build.buildFlag = true
@@ -28,7 +125,13 @@ local function snapshot(i, group)
   local out = build.calcsTab.mainOutput
   local eff = group.displaySkillList and group.displaySkillList[group.mainActiveSkill]
   local name = eff and eff.activeEffect and eff.activeEffect.grantedEffect and eff.activeEffect.grantedEffect.name or ("group " .. i)
-  return { group = i, name = name, out = nums(out), MainHand = nums(out.MainHand), OffHand = nums(out.OffHand) }
+  local env = build.calcsTab.mainEnv
+  local main = env and env.player and env.player.mainSkill
+  -- a breakdown that fails must not take the numbers with it
+  local ok, why = pcall(function() return main and not main.minion and parts(main) or nil end)
+  if not ok then print("breakdown: " .. tostring(why)) end
+  pcall(function() for _, o in ipairs({ out, out.MainHand, out.OffHand }) do converted(main, o) end end)
+  return { group = i, name = name, out = nums(out), MainHand = nums(out.MainHand), OffHand = nums(out.OffHand), parts = ok and why or nil }
 end
 
 -- Try every support that can work with a socket group's skill, one socket at a time, in this build
@@ -122,6 +225,7 @@ local function bestSupports(i)
     local inst = group.gemList[pos]
     local added = inst == nil
     local current = inst and inst.gemData.name
+    local currentId = inst and inst.gemData.grantedEffectId
     -- the same support twice (any tier) is not allowed on one skill
     local taken = {}
     for _, n in ipairs(supports) do if n ~= pos then taken[stem(group.gemList[n].gemData.name)] = true end end
@@ -139,7 +243,7 @@ local function bestSupports(i)
         if ok then
           local gain = (dps(out) - now) / now * 100
           if gain >= 1 then
-            found[#found + 1] = { name = gem.name, gain = math.floor(gain * 10 + 0.5) / 10, used = elsewhere[gem.name] or false,
+            found[#found + 1] = { name = gem.name, id = gem.grantedEffectId, gain = math.floor(gain * 10 + 0.5) / 10, used = elsewhere[gem.name] or false,
               lineage = (gem.tags and gem.tags.lineage) and true or false,
               mana = math.floor((out.ManaCost or 0) - (base.ManaCost or 0) + 0.5) }
           end
@@ -154,7 +258,7 @@ local function bestSupports(i)
     if #plain > 0 then found = plain end
     table.sort(found, function(x, y) return x.gain > y.gain end)
     while #found > 3 do table.remove(found) end
-    if #found > 0 then sockets[#sockets + 1] = { add = added or nil, current = current or false, options = found } end
+    if #found > 0 then sockets[#sockets + 1] = { add = added or nil, current = current or false, currentId = currentId, options = found } end
   end
   table.sort(sockets, function(x, y) return x.options[1].gain > y.options[1].gain end)
   build.mainSocketGroup = orig; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
@@ -223,6 +327,14 @@ local function treeAdvice(respec, ws)
   local calcFunc, base = build.calcsTab:GetMiscCalculator(build)
   local function dps(o) return (o.Minion and o.Minion.CombinedDPS) or o.CombinedDPS or 0 end
   local d0, e0 = dps(base), base.TotalEHP or 0
+  -- passive points not spent yet: by level, with the quest points of the acts that level has passed
+  local spare = 0
+  if not build.characterLevelAutoMode then -- an automatic level is worked out from the points spent, so says nothing
+    local total, _, _, _, s1, s2, s3 = spec:CountAllocNodes()
+    local quest = 0
+    for _, act in ipairs(build.acts) do if build.characterLevel >= act.level then quest = act.questPoints end end
+    spare = math.max(0, build.characterLevel - 1 + quest + (base.ExtraPoints or 0) - (total - (s1 + s2 + s3 - math.max(s1, s2, s3))))
+  end
   local function short(o)
     local n = 0
     for _, a in ipairs({ "Str", "Dex", "Int" }) do n = n + math.max(0, (o["Req" .. a] or 0) - (o[a] or 0)) end
@@ -307,8 +419,10 @@ local function treeAdvice(respec, ws)
   if spec.treeVersion ~= latestTreeVersion then return { ok = false, error = "this build uses an older passive tree; update it in Path of Building first" } end
   if not respec then
     local out = {}
+    -- what the spare points can already buy comes first
+    table.sort(adds, function(a, b) local x, y = #a.node.path <= spare, #b.node.path <= spare if x ~= y then return x end return a.per > b.per end)
     for i = 1, math.min(5, #adds) do out[i] = describe(adds[i]) end
-    return { ok = true, list = out, set = ws, free = free, nodmg = d0 <= 0 }
+    return { ok = true, list = out, set = ws, free = free, spare = spare, nodmg = d0 <= 0 }
   end
 
   -- which allocated nodes still reach the class start, for the common tree and for each weapon set.
@@ -467,7 +581,7 @@ local function treeAdvice(respec, ws)
   pick(2, "score", function(m) return m.score >= 0.5 and m.dps >= -1 and m.ehp >= -1 end) -- nothing lost
   pick(2, "dps", function(m) return m.dps >= 1 and m.ehp >= -15 end) -- more damage
   pick(1, "ehp", function(m) return m.ehp >= 2 and m.dps >= -10 end) -- more defense
-  return { ok = true, list = out, set = ws, free = free, nodmg = d0 <= 0 }
+  return { ok = true, list = out, set = ws, free = free, spare = spare, nodmg = d0 <= 0 }
 end
 
 -- Why is a node good here? Take one thing away (an item, a support, another notable, an assumption), measure
