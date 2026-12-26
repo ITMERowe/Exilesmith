@@ -73,6 +73,19 @@ main{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr) auto;g
 .extra{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .extra h3{width:100%;margin:8px 0 0;font:inherit;font-size:13px;color:var(--muted)}
 .extra .slot{width:var(--s);height:var(--s)}
+/* a long name keeps its words together; the pills drop to the next line instead of running into the figures */
+html body .v-skills .sk .sn>.main:is(.main,#_){flex-wrap:wrap;row-gap:4px;min-width:0}
+/* in the narrow column a row with no figure keeps no room for one: the name and its pills get it */
+@media(min-width:1200px) and (orientation:landscape){html body .v-skills .grp:not(:first-child) .sk:not(:has(.big)) :is(summary,.sum):is(summary,.sum):is(#_,*):is(:not(#_),#_){grid-template-columns:minmax(0,1fr) 0 auto 12px}}
+.extra .slot[data-slot^="Squire "]{cursor:pointer}.extra .slot[data-slot^="Squire "] .lbl{font-size:9px;line-height:1.1;text-align:center}
+.sqbox{width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 32px);box-sizing:border-box;padding:16px;border:1px solid var(--line-hi);border-radius:12px;background:var(--panel);color:var(--text)}
+.sqbox::backdrop{background:#0009}.sqbox h3{margin:0 0 8px;font-size:16px}.sqbox h4{margin:8px 0 4px;font-size:12px;color:var(--muted)}
+.sqbox textarea{width:100%;box-sizing:border-box;padding:8px;border:1px solid var(--line-hi);border-radius:8px;background:var(--panel-2);color:var(--text);font:inherit;font-size:13px}
+.sqbox .err{min-height:1em;margin:4px 0;color:#e8c46a;font-size:13px}.sqbox .cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
+html body .sqbox .tip{position:static;display:block;visibility:visible;opacity:1;width:auto;max-width:none;pointer-events:auto;transform:none}
+.sqbox fieldset{margin:12px 0 0;border:0;padding:0;font-size:13px}.sqbox legend{padding:0;color:var(--muted)}.sqbox fieldset label{display:block;margin:4px 0}
+.sqbox .hint{margin:8px 0;font-size:12px}.sqbox .go{display:flex;flex-wrap:wrap;gap:8px}.sqbox .go a{text-decoration:none}
+html[data-theme=light] .sqbox .err{color:#7a5a00}
 .slot.full .nm{font-size:clamp(9px,1.4vw,13px)}
 .slot.hasimg{padding:4px}.slot.hasimg img{width:100%;height:100%;object-fit:contain;pointer-events:none}.slot.hasimg .nm{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .tip{padding:0;overflow:hidden;text-align:center}
@@ -323,6 +336,15 @@ main,#msg{max-width:none}main{padding:12px 20px}
 /* bench */
 .bench{display:flex;flex-direction:column;overflow:hidden}
 .bench h2{margin-bottom:10px}
+.ehead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}.ehead h2{margin:0}
+body:not(.has-build) #rate{display:none}
+html body .bench .pane.rating:not([hidden]):is(.pane,#_){display:block;overflow:auto}
+.rating ol{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+.rating li{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:8px;padding:12px}
+.rating li>div{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.rating li small{flex-basis:100%;font-size:12px;color:var(--muted)}
+.rating .tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--panel-2)}.rating .tag.good{background:#6fcf8f26;color:#6fcf8f}.rating .tag.bad{background:#ff7a6b26;color:#ff7a6b}.rating .tag.warn{background:#e8b96a26;color:#e8b96a}
+html[data-theme=light] .rating .tag.good{background:var(--good-bg);color:var(--good)}html[data-theme=light] .rating .tag.bad{background:var(--bad-bg);color:var(--bad)}html[data-theme=light] .rating .tag.warn{background:var(--warn-bg);color:var(--warn)}
 #sheetbody{flex:1;min-height:0}
 .pane{display:grid;grid-template-columns:290px minmax(0,1fr);gap:16px;height:100%;min-height:0}
 .pane[hidden]{display:none}
@@ -901,7 +923,7 @@ html[data-theme=light] body .eq .inv>.slot>button.bestup:is(.bestup,#_){color:#e
 
 <main data-view="build">
   <section class="v-build">
-    <div class="panel eq"><h2 id="title">Equipment</h2>
+    <div class="panel eq"><div class="ehead"><h2 id="title">Equipment</h2><button type="button" class="btn" id="rate">Rate gear</button></div>
       <div class="inv" id="inv"></div><div class="extra" id="extra"></div></div>
     <div class="panel bench" id="bench" aria-labelledby="sheettitle"><h2 id="sheettitle">Upgrades</h2><div id="sheetbody"><p class="hint">Press Upgrade on an item.</p></div></div>
     <div class="panel st"><h2>Stats</h2><div class="bwho" id="bwho" hidden></div><div class="stats" id="stats"><span class="sub">Nothing loaded yet.</span></div></div>
@@ -938,6 +960,7 @@ html[data-theme=light] body .eq .inv>.slot>button.bestup:is(.bestup,#_){color:#e
 <script src="icons.js"></script>
 <script src="mods.js"></script>
 <script src="bases.js"></script>
+<script src="squire.js"></script>
 <script src="tiers.js"></script>
 <script src="tree.js"></script>
 <script src="tradestats.js"></script>
@@ -1058,7 +1081,7 @@ $('cgo').onclick=async()=>{
     if(!r.ok)throw new Error(r.error);
     if($('citem').value.trim()!==item)return; // the box was changed or cleared while this ran
     out.innerHTML=r.results.map((v,i)=>{const [lab,cls]=VERD[v.verdict]||[v.verdict,''], cur=[].concat(EQ[v.slot]||[]).length?tip(EQ[v.slot]):null, now=cur?cur.name:'';
-      return `<article class="vr ${cls}" style="--i:${i}"><div class="vh"><b class="vb">${lab}</b><span>${esc(v.slot.replace(' Swap',', set II').replace(' Set 3',', set III'))}${v.skill?' ('+esc(v.skill)+')':''}${v.bare?', both without anointments':''}</span></div>${cur?`<div class="vnow">${cur.icon?`<img src="${cur.icon.img}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span>replacing <b>${esc(now)}</b></span></div>`:''}`+glHtml(v)+'</article>'}).join('');
+      return `<article class="vr ${cls}" style="--i:${i}"><div class="vh"><b class="vb">${lab}</b><span>${esc((v.label||v.slot).replace(' Swap',', set II').replace(' Set 3',', set III'))}${v.skill?' ('+esc(v.skill)+')':''}${v.bare?', both without anointments':''}</span></div>${cur?`<div class="vnow">${cur.icon?`<img src="${cur.icon.img}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<span>replacing <b>${esc(now)}</b></span></div>`:''}`+glHtml(v)+'</article>'}).join('');
   }catch(e){out.innerHTML=`<p class="sub">${esc(e.message)}</p>`}
 };
 // Find upgrades: the server searches the trade site, then Path of Building judges every listing in your build
@@ -1106,10 +1129,45 @@ function filterForm(slot){
   const field=([k,l])=>`<label>${k==='life'?`<span class="opt"><input type="checkbox" name="lifeOn" aria-label="Require minimum life">${l}</span>`:l}<input name="${k}" type="number" min="0" step="any" value="${k==='price'?d[k]||50:d[k]??''}" aria-label="${l}"></label>`;
   // the three always in view: damage for a weapon, defences for armour, life and resistances for jewellery
   const key=weapon?['dps','pdps','edps']:/^(Belt|Amulet|Ring)/.test(slot)?['life','eleRes','chaosRes']:['ev','es','ar'];
-  return `<div class="bar"><button type="button" class="btn primary" data-filters>Upgrade</button><dialog class="fbox" aria-label="${esc(slot)} filters"><form class="flt" data-slot="${esc(slot)}"><div class="go">${field(FIELDS[0])}<label>Currency<select name="currency"><option>exalted</option><option>chaos</option><option selected>divine</option></select></label></div>
+  return `<div class="bar"><button type="button" class="btn primary" data-filters>Upgrade</button><dialog class="fbox" aria-label="${esc(slotName(slot))} filters"><form class="flt" data-slot="${esc(slot)}"><div class="go">${field(FIELDS[0])}<label>Currency<select name="currency"><option>exalted</option><option>chaos</option><option selected>divine</option></select></label></div>
     <div class="grid key">${key.map(k=>field(FIELDS.find(f=>f[0]===k))).join('')}</div><details class="mods"><summary>Required stats</summary><div class="grid">${FIELDS.slice(1).filter(f=>!hide.includes(f[0])&&!key.includes(f[0])).map(field).join('')}</div><div class="modbody"></div></details><p class="note">An empty max price means no limit.</p><button class="btn primary find" type="submit">Search</button></form></dialog></div><div class="res"></div>`;
 }
 
+// which item to replace first: each worn item against a well-rolled one of its base, in Path of Building (no trade searches)
+const RATED=['Weapon 1','Weapon 2','Helmet','Body Armour','Gloves','Boots','Belt','Amulet','Ring 1','Ring 2'];
+const rankOf=s=>s>=12?['Upgrade first','bad']:s>=5?['Worth upgrading','warn']:s>=2?['Small gain','']:['Good already','good'];
+function showRating(){
+  const xml=window.XML; if(!xml)return;
+  const body=$('sheetbody'); body.querySelector('.hint')?.remove();
+  let pane=[...body.children].find(p=>p.dataset.pane==='rating');
+  if(!pane){pane=document.createElement('div');pane.className='pane rating';pane.dataset.pane='rating';body.append(pane)}
+  [...body.children].forEach(p=>p.hidden=p!==pane);
+  $('sheettitle').textContent='Gear rating'; window.PICK=null; drawInv();
+  const slots=RATED.map(n=>n+(SETS[swap[n]]||'')), key=slots.join();
+  if(pane.dataset.key!==key){pane.dataset.key=key; rateSlots(pane,xml,slots)}
+}
+async function rateSlots(pane,xml,slots){
+  const rows=[], notes=[], key=pane.dataset.key, live=()=>pane.isConnected&&pane.dataset.key===key;
+  const pc=x=>(x>0?'+':'')+Math.round(x||0)+'%';
+  const paint=left=>{pane.innerHTML=`<p class="sub" role="status">${left?`Rating your gear in Path of Building… ${left} to go.`:'Biggest gain first: what better modifiers on the same base would add.'}</p><ol>`+
+    rows.sort((a,b)=>b.score-a.score).map(r=>{const [lab,cls]=r.empty?['Empty','bad']:rankOf(r.score);
+      return `<li><div><b>${esc(r.slot.replace(' Swap',' (set II)').replace(' Set 3',' (set III)'))}</b><span class="tag ${cls}">${lab}</span>`+
+        (r.empty?'<small>Anything here is a gain.</small>':(r.mods.length?`<small>Damage ${pc(r.dps)} · Effective HP ${pc(r.ehp)}${r.res?` · Resistance ${r.res>0?'+':''}${r.res}`:''}</small><small>Look for: ${esc(r.mods.join(', '))}</small>`+(r.drop.length?`<small>In place of: ${esc(r.drop.join(', '))}</small>`:r.unique?'<small>A rare on the same base, instead of your unique.</small>':''):'<small>No ordinary modifier would improve it.</small>'))+
+        `</div><button type="button" class="btn bestup" data-slot="${esc(r.slot)}" aria-label="Find upgrades for ${esc(r.slot)}">Upgrade</button></li>`}).join('')+
+    '</ol>'+notes.map(n=>`<p class="sub">${esc(n)}</p>`).join('');tickCool()};
+  let left=slots.length;
+  for(const slot of slots){
+    if(!live())return;
+    paint(left--);
+    if(!EQ[slot]){if(!/^Weapon/.test(slot))rows.push({slot,empty:true,score:Infinity});continue}
+    let r;
+    try{r=await (await fetch('/api/rate',{method:'POST',body:JSON.stringify({xml,slot})})).json()}
+    catch(e){pane.dataset.key='';if(live())pane.innerHTML='<p class="sub">Couldn\'t rate: the local server isn’t running.</p>';return}
+    if(r.ok)rows.push({slot,...r}); else {notes.push(slot+': '+r.error); if(/slow down/.test(r.error)){pane.dataset.key='';break}}
+  }
+  if(live())paint(0);
+}
+$('rate').onclick=showRating;
 document.addEventListener('click',e=>{
   const a=e.target.closest('.bestup'); if(!a)return; e.preventDefault();
   openBench(a.dataset.slot,e.detail===0);
@@ -1163,7 +1221,7 @@ function openBench(slot,byKey){
   const body=$('sheetbody'); body.querySelector('.hint')?.remove();
   const pane=getPane(slot);
   [...body.children].forEach(p=>p.hidden=p!==pane);
-  $('sheettitle').textContent=slot.replace(' Swap',' (set II)').replace(' Set 3',' (set III)')+' upgrades'; window.PICK=slot; drawInv(); stopPill(pane); tickCool();
+  $('sheettitle').textContent=slotName(slot).replace(' Swap',' (set II)').replace(' Set 3',' (set III)')+' upgrades'; window.PICK=slot; drawInv(); stopPill(pane); tickCool();
   if(byKey)document.querySelector(`.eq .bestup[data-slot="${slot}"]`)?.focus();   // drawInv replaced the button
   if(!finding&&Date.now()>=coolUntil&&!pane.querySelector('.res').childElementCount)pane.querySelector('.fbox').show();
 }
@@ -1363,7 +1421,7 @@ const engTable=o=>{const f=(v,n=0)=>Number(v).toLocaleString('en',{maximumFracti
   const ele=[['Fire','fire'],['Cold','cold'],['Lightning','light']].filter(([t])=>hit(t)).map(([t,c])=>`<b style="color:var(--${c})" data-n="${t}" aria-label="${t} ${hit(t)}">${hit(t)}</b>`).join(' / ');
   const hits=(hit('Physical')?row('Physical per hit',hit('Physical')):'')+(ele?row('Elemental per hit',ele):'')+(hit('Chaos')?row('Chaos per hit',`<b style="color:var(--chaos)">${hit('Chaos')}</b>`):'');
   // two rows of tiles, each filling the width: what a hit is made of, then how it lands and adds up
-  return [(o.AverageHit?row('Average hit',f(o.AverageHit)):'')+hits,row('Attacks or casts per second',f(o.Speed,2))+row('Crit chance / multiplier',f(o.CritChance,1)+'% / '+f(o.CritMultiplier*100)+'%')+row('Hit chance',f(o.HitChance,0)+'%')+row('Total DPS',f(o.TotalDPS))].filter(Boolean).map(r=>`<div class="tiles">${r}</div>`).join('')};
+  return [(o.AverageHit?row('Average hit',f(o.AverageHit)):'')+hits,(o.TotalDPS?row('Attacks or casts per second',f(o.Speed,2)):'')+row('Crit chance / multiplier',f(o.CritChance,1)+'% / '+f(o.CritMultiplier*100)+'%')+row('Hit chance',f(o.HitChance,0)+'%')+(o.TotalDPS?row('Total DPS',f(o.TotalDPS)):'')].filter(Boolean).map(r=>`<div class="tiles">${r}</div>`).join('')};
 
 // Parses text copied from poe.ninja's "Main skills" section: name, "3.3/s · 34% / 260% crit · 96% hit", dps, then label/value lines.
 function parseSkills(t){
@@ -1532,11 +1590,13 @@ function pickSet(k){
     e.querySelectorAll(':scope>:is(img,.id,.lbl)').forEach(x=>x.animate({opacity:[0,1],translate:[dir*12+'px','0px']},{...o,delay:i*40}))});
 }
 
+// a jewel's slot is keyed by its tree node, which means nothing to read
+const slotName=n=>n.replace(/^Jewel \d+$/,'Jewel').replace(/^Squire /,'');
 function slotHtml(n,pos,it,side,i){
-  if(!it)return `<div class="slot${side}" data-slot="${esc(n)}" style="${pos}"><span class="lbl">${n}</span></div>`;
+  if(!it)return `<div class="slot${side}" data-slot="${esc(n)}"${/^Squire /.test(n)?` tabindex="0" role="button" aria-label="${esc(n)}: add item"`:''} style="${pos}"><span class="lbl">${slotName(n)}</span></div>`;
   const t=tip(it);
   const im=t.icon?`<img src="${t.icon.img}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.remove('hasimg');this.remove()">`:'';
-  return `<div class="slot full${side}${t.icon?' hasimg':''}" tabindex="0" aria-label="${esc(t.name)}" data-slot="${esc(n)}"${window.PICK===n?' aria-current="true"':''} style="${pos};--c:${COL[t.rar]||COL.NORMAL};--i:${i}">${im}<span class="id"><span class="sname">${esc(n)}</span><span class="nm">${esc(t.name)}</span></span><div class="tip" role="tooltip">${t.html}</div>${window.XML&&/^(Weapon [12]|Helmet|Body Armour|Gloves|Boots|Belt|Amulet|Ring [12])$/.test(n)?`<button type="button" class="btn primary bestup" data-slot="${esc(n+(SETS[swap[n]]||''))}" aria-label="Find upgrades for ${esc(n)}">Upgrade</button>`:''}</div>`;
+  return `<div class="slot full${side}${t.icon?' hasimg':''}" tabindex="0" aria-label="${esc(t.name)}" data-slot="${esc(n)}"${window.PICK===n?' aria-current="true"':''} style="${pos};--c:${COL[t.rar]||COL.NORMAL};--i:${i}">${im}<span class="id"><span class="sname">${esc(slotName(n))}</span><span class="nm">${esc(t.name)}</span></span><div class="tip" role="tooltip">${t.html}</div>${window.XML&&/^(Weapon [12]|Helmet|Body Armour|Gloves|Boots|Belt|Amulet|Ring [12]|Jewel \d+)$/.test(n)?`<button type="button" class="btn primary bestup" data-slot="${esc(n+(SETS[swap[n]]||''))}" aria-label="Find upgrades for ${esc(slotName(n))}">Upgrade</button>`:''}</div>`;
 }
 function drawInv(){
   let i=0; const eq=EQ;
@@ -1550,7 +1610,8 @@ function drawInv(){
   const grp=k=>/Coin/.test(k)?'Coins':/Jewel/i.test(k)?'Jewels':'Other';
   const groups={}; rest.forEach(k=>(groups[grp(k)]=groups[grp(k)]||[]).push(k));
   $('inv').innerHTML=h;
-  $('extra').innerHTML=Object.entries(groups).map(([g,ks])=>`<h3>${g}</h3>`+ks.map(k=>slotHtml(k,'',eq[k],'',i++)).join('')).join('');
+  const sq=squireGear(); if(Object.keys(sq).length)groups.Squire=Object.keys(sq);
+  $('extra').innerHTML=Object.entries(groups).map(([g,ks])=>`<h3>${g}</h3>`+ks.map(k=>slotHtml(k,'',k in sq?sq[k]:eq[k],'',i++)).join('')).join('');
 }
 
 // ---- passive tree + ascendancy (data: tree.js, generated from Path of Building's tree) ----
@@ -1747,6 +1808,10 @@ function render(d){
   const set=inUse(d,'Items','activeItemSet','ItemSet'), eq={};
   if(set)set.querySelectorAll('Slot').forEach(s=>{const id=s.getAttribute('itemId'); if(id!=='0'&&items[id])eq[s.getAttribute('name')]=items[id]});
 
+  // jewels sit in the tree's sockets, not the item set: list the ones in allocated sockets of the tree in use
+  const tree=[...d.querySelectorAll('Tree > Spec')][(+d.querySelector('Tree')?.getAttribute('activeSpec')||1)-1]||d.querySelector('Spec');
+  const taken=new Set((tree?.getAttribute('nodes')||'').split(','));
+  tree?.querySelectorAll('Sockets > Socket').forEach(k=>{const n=k.getAttribute('nodeId'), it=items[k.getAttribute('itemId')]; if(it&&taken.has(n))eq['Jewel '+n]=it});
   EQ=eq; drawInv();
   const ps={}; d.querySelectorAll('PlayerStat').forEach(p=>ps[p.getAttribute('stat')]=+p.getAttribute('value'));
   const C={str:'var(--c-str,#ff5a4a)',dex:'var(--c-dex,#4cd04c)',int:'var(--c-int,#4a9aff)',phys:'var(--c-phys,#b8b8b8)',fire:'var(--c-fire,#ff6a5c)',cold:'var(--c-cold,#4a8ad6)',light:'var(--c-light,#ffd23f)',chaos:'var(--c-chaos,#e46ab4)'};
@@ -1812,34 +1877,40 @@ function render(d){
     cards.push({id,src,fromOld:from,main,act,sup,isMain:n===mainIdx,also:[]});
   });
   let pops='';
-  const groups={'Active skills':[],'Spirit skills':[],'Granted by ascendancy':[],'Granted by items':[]};
+  const groups={'Active skills':[],'Passive and Spirit skills':[]}; // where a skill comes from does not matter here: items and ascendancy grant both kinds
   for(const c of cards){
-    const name=gemName(c.main), en=(window.ENG||{})[name], sd=SD[name], info=GM[c.id]||[0,1], spirit=info[0], isMain=c.isMain;
-    const eng=en&&en.TotalDPS>0, wait=window.WAIT&&name!==c.id&&info[1]&&!spirit; // its numbers are still being calculated: the row is drawn as a skeleton
-    const dps=eng?en.TotalDPS:sd&&sd.dps?num(sd.dps):isMain&&ps.TotalDPS!=null?ps.TotalDPS:-1;
+    // Path of Building would work out the Squire's socketed skill as if you used it, so that row shows no numbers
+    const squire=c.id==='SquireCompanionPlayer';
+    const name=gemName(c.main), en=squire?undefined:(window.ENG||{})[name], sd=SD[name], info=GM[c.id]||[0,1], spirit=info[0], isMain=c.isMain&&!squire;
+    // a triggered skill has no rate of its own, so it shows what one hit does instead of damage per second
+    const perHit=!!en&&!en.TotalDPS&&en.CombinedDPS>0&&en.AverageDamage>0;
+    const eng=en&&(en.TotalDPS>0||perHit), wait=window.WAIT&&name!==c.id&&info[1]&&!spirit; // its numbers are still being calculated: the row is drawn as a skeleton
+    const dps=perHit?0:eng?en.TotalDPS:sd&&sd.dps?num(sd.dps):isMain&&ps.TotalDPS!=null?ps.TotalDPS:-1;
     const hasData=dps>=0||isMain, canOpen=hasData||(info[1]&&!spirit);
     const lvl=esc(c.main.getAttribute('level')||'');
-    const from=c.src?(/^Tree:/.test(c.src)?'ascendancy':c.fromOld):'';
-    const sub=wait?'0.0/s · 00% / 000% crit · 100% hit':eng?`${en.Speed.toFixed(1)}/s · ${Math.round(en.CritChance)}% / ${Math.round(en.CritMultiplier*100)}% crit · ${Math.round(en.HitChance)}% hit`:sd?esc(sd.sum):isMain&&sum?esc(sum):spirit?`Level ${lvl} · ${spirit} Spirit`:`Level ${lvl}`+(from?' · '+esc(from):'');
-    const big=wait?'00k':eng?k(en.TotalDPS):sd&&sd.dps?esc(sd.dps):isMain&&ps.TotalDPS!=null?k(ps.TotalDPS):'';
+    // who grants it: the item, or the passive node (source="Tree:<node id>")
+    const from=c.src?(/^Tree:/.test(c.src)?(TN[c.src.slice(5)]||[])[3]||'ascendancy':c.fromOld):'';
+    const sub=wait?'0.0/s · 00% / 000% crit · 100% hit':perHit?`Per hit · ${Math.round(en.CritChance)}% / ${Math.round(en.CritMultiplier*100)}% crit`:eng?`${en.Speed.toFixed(1)}/s · ${Math.round(en.CritChance)}% / ${Math.round(en.CritMultiplier*100)}% crit · ${Math.round(en.HitChance)}% hit`:sd?esc(sd.sum):isMain&&sum?esc(sum):spirit?`Level ${lvl} · ${spirit} Spirit`:`Level ${lvl}`;
+    const big=wait?'00k':eng?k(perHit?en.AverageDamage:en.TotalDPS):sd&&sd.dps?esc(sd.dps):isMain&&ps.TotalDPS!=null?k(ps.TotalDPS):'';
     const supGems=[...c.act.slice(1),...c.sup], sups=supGems.map(gemName);
     // gems are split by attribute: red Strength, green Dexterity, blue Intelligence
     const attr=gid=>['','str','dex','int'][(GM[gid]||[])[2]]||'', ATTR={str:'Strength',dex:'Dexterity',int:'Intelligence'};
     const tint=g=>{const a=attr(g.getAttribute('skillId'));return a?` class="a-${a}"${hintAttr(ATTR[a])}`:''};
-    const weapon=(GM[c.id]||[])[3]||'', wpn=weapon?`<b class="wpn w-${weapon.split(' ')[0].toLowerCase()}">${esc(weapon)}</b>`:'';
+    const weapon=(GM[c.id]||[])[3]||'', wpn=(weapon?`<b class="wpn w-${weapon.split(' ')[0].toLowerCase()}">${esc(weapon)}</b>`:'')+(from?`<b class="wpn">from ${esc(from)}</b>`:'');
     // a support shows its icon alone and its name when hovered or focused; one without an icon keeps its name
     const chip=g=>{const n=gemName(g), im=gemImg(n,'gc',"const p=this.parentNode;p.classList.remove('gcp');p.textContent=p.dataset.n"), a=attr(g.getAttribute('skillId')), cl=((im?'gcp ':'')+(a?'a-'+a:'')).trim();
       return `<i${cl?` class="${cl}"`:''}${im?` tabindex="0" role="img" data-n="${esc(n)}" aria-label="${esc(n)}"`:a?hintAttr(ATTR[a]):''}>${im||esc(n)}</i>`};
     // the button sits with the support icons it would change
     const better=wait?'<i class="gembtn"></i>':eng&&!spirit?`<button type="button" class="gembtn" data-group="${en.group}" popovertarget="gems-${en.group}" aria-label="Find better supports" data-n="Find better supports"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l7-6 7 6M5 19l7-6 7 6"/></svg></button>`:'';
     const chips=sups.length||better?`<span class="chips">${sups.length?supGems.map(chip).join(''):''}${better}</span>`:'';
-    const ic=gemImg(name,'gi'+(attr(c.main.getAttribute('skillId'))?' a-'+attr(c.main.getAttribute('skillId')):''),"this.closest('.sn').classList.remove('gi-on');this.remove()"), head=`<span class="sn${ic?' gi-on':''}"><span class="main">${ic}<span${tint(c.main)}>${esc(name)}</span>${wpn}</span><span class="lv">${sub}</span>${chips}</span>${big?`<span class="big"${wait?' style="--g:none"':typeBar(eng?en:null)}>${big}${eng?'<small> DPS</small>':''}</span>`:''}`;
+    const ic=gemImg(name,'gi'+(attr(c.main.getAttribute('skillId'))?' a-'+attr(c.main.getAttribute('skillId')):''),"this.closest('.sn').classList.remove('gi-on');this.remove()"), head=`<span class="sn${ic?' gi-on':''}"><span class="main">${ic}<span${tint(c.main)}>${esc(name)}</span>${wpn}</span><span class="lv">${sub}</span>${chips}</span>${big?`<span class="big"${wait?' style="--g:none"':typeBar(eng?en:null)}>${big}${eng?`<small> ${perHit?'per hit':'DPS'}</small>`:''}</span>`:''}`;
     const dmg=eng?engTable(en)+dpsParts(en):sd&&sd.rows.length?sdTable(sd):isMain?mk(c.main.getAttribute('level')||''):`<div class="dr"><span>Gem level</span><span>${lvl}</span></div><p class="sub">No damage numbers. Paste poe.ninja&rsquo;s Main skills text in Load build.</p>`;
     // the chips already list the supports, so opening a skill goes straight to the numbers
     const body=`<div class="dmg">${dmg}</div>`;
     // the recommendations drop down from the button; outside the row, which may be closed
     if(better&&!wait)pops+=`<div popover id="gems-${en.group}" class="gems" aria-label="Better supports for ${esc(name)}"><h4>Better supports for ${esc(name)}</h4><div role="status"></div></div>`;
-    const g=spirit?'Spirit skills':c.src&&/^Tree:/.test(c.src)?'Granted by ascendancy':c.src?'Granted by items':'Active skills';
+    // the Squire is a companion that stays out, so it sits with the passives though it reserves no Spirit
+    const g=spirit||squire?'Passive and Spirit skills':'Active skills';
     groups[g].push({dps,n:eng?dps:0,html:canOpen?`<details class="sk${wait?' wait" inert aria-hidden="true':''}"><summary>${head}</summary>${body}</details>`:`<div class="sk plain"><div class="sum">${head}</div></div>`});
   }
   const top=Math.max(1,...Object.values(groups).flat().map(x=>x.dps));
@@ -1908,9 +1979,9 @@ document.addEventListener('click',async e=>{
     const gem=(n,id)=>{const at=['','str','dex','int'][((typeof GEMS!=='undefined'&&GEMS[id])||[])[2]]||'', key=String(n).toLowerCase().replace(/[^a-z0-9]/g,''), p=typeof GEMICONS!=='undefined'&&GEMICONS[key];
       return `<span class="gic${at?' a-'+at:''}" aria-hidden="true">${p?`<img src="https://cdn.poe2db.tw/image/${esc(p)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</span>`};
     const opt=(o,best)=>{const meta=[o.mana>0?`+${o.mana} mana per use`:'',o.lineage?'Lineage':'',o.used?'<em>Used on another skill</em>':''].filter(Boolean).map(t=>`<small>${t}</small>`).join('');
-      return `<span class="opt${best?' best':''}">${gem(o.name,o.id)}<span class="nm">${esc(o.name)}${meta}</span><i>+${o.gain}%</i></span>`};
+      return `<span class="opt${best?' best':''}">${gem(o.name,o.id)}<span class="nm">${esc(o.name)}${meta}</span><i>${o.estimate?`<span${hintAttr('Estimate: Path of Building does not count the two ancestral spirits that echo a boosted Strike. Assumes both hit the same target for full damage, so it is the most they can add.')}>about </span>`:''}+${o.gain}%</i></span>`};
     const list=(Array.isArray(r.sockets)?[...r.sockets].sort((a,b)=>!!a.add-!!b.add):[]).map(s=>`<li><span class="opt was">${gem(s.current||'',s.currentId)}<span class="nm">${s.current?esc(s.current):'Add a socket'}</span></span>${opt(s.options[0],true)}<span class="alts">${s.options.slice(1).map(o=>opt(o)).join('')}</span></li>`).join('');
-    out.innerHTML=list?`<div class="ghead" aria-hidden="true"><span>Replace</span><span>Best swap</span><span>Also good</span></div><ul>${list}</ul><p>Gains are damage only, one swap at a time.${r.limited?` ${r.limited} supports that add a use condition or cooldown are left out.`:''}</p>`:r.dps?'No support adds 1% damage or more.':'Path of Building shows no damage for this skill, so supports cannot be compared.';
+    out.innerHTML=list?`<div class="ghead" aria-hidden="true"><span>Replace</span><span>Best swap</span><span>Also good</span></div><ul>${list}</ul><p>Gains are ${r.perHit?'damage per hit only (how often it hits is not counted)':'damage only'}, one swap at a time.${r.limited?` ${r.limited} supports that add a use condition or cooldown are left out.`:''}</p>`:r.dps?'No support adds 1% damage or more.':'Path of Building shows no damage for this skill, so supports cannot be compared.';
     out.innerHTML+=notes(r.assumed,r.skipped);
   }catch(err){out.textContent="Couldn't check supports: "+err.message;delete pop.dataset.done} // a failure may be asked again
 });

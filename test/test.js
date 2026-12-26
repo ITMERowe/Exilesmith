@@ -1,5 +1,14 @@
 'use strict';
 const assert = require('assert'), http = require('http');
+{ // the Squire's gear: what fits which slot, and reading text copied in game
+  const { squireReason, squireLines } = require('../web/squire.js');
+  assert.strictEqual(squireReason('Squire Weapon 1', 'TwoHandMace'), '');
+  assert(squireReason('Squire Weapon 1', 'Bow') && squireReason('Squire Helmet', 'Boots'));
+  assert.strictEqual(squireReason('Squire Body Armour', 'BodyArmour'), '');
+  assert.strictEqual(squireLines('hello'), null);
+  assert.deepStrictEqual(squireLines('Item Class: Helmets\nRarity: Rare\nDoom Crown\nIron Crown\n--------\nQuality: +20% (augmented)\nArmour: 50\n--------\nRequires: Level 10\n--------\nItem Level: 12\n--------\n+5 to Strength (rune)\n--------\n+30 to maximum Life'),
+    ['Rarity: Rare', 'Doom Crown', 'Iron Crown', 'Quality: 20', 'Item Level: 12', 'Implicits: 1', '{rune}+5 to Strength', '+30 to maximum Life']);
+}
 const { waitFor, paced, sent, bare } = require('../src/find.js');
 
 // rate limiter: headers are "max:period:penalty", state is "used:period:blocked"
@@ -35,3 +44,19 @@ server.on('listening', async () => {
   } catch (e) { console.error(e); process.exitCode = 1; }
   server.close();
 });
+
+// the rating reads a saved item (entities and saved rolls included) and never exceeds three prefixes or suffixes
+const { parts, variants } = require('../src/find.js');
+const item = parts('<Item id="1">\nRarity: RARE\nName\nFalconer&apos;s Jacket\nImplicits: 1\n+20% to Fire Resistance\n+(5-9) to maximum Mana\nCorrupted\n<ModRange id="1" range="1"/>');
+assert.deepStrictEqual(item, { unique: false, head: ['Rarity: RARE', 'Name', "Falconer's Jacket", 'Implicits: 1', '+20% to Fire Resistance'], own: ['{range:1}+(5-9) to maximum Mana'] });
+const full = ['+9 to maximum Mana', '+9 to maximum Life', '50% increased Armour'];
+assert(variants(full, ['+80 to maximum Life']).every((s) => s.length === 3 && s[1] === '+80 to maximum Life')); // the same stat is replaced, not doubled
+assert(!variants(full, ['+90 to Evasion Rating']).some((s) => s.length === 4)); // no fourth prefix
+
+// a jewel is read from the socket in the tree in use
+{
+  const { slotText } = require('../src/find.js');
+  const x = '<Tree activeSpec="2"><Spec><Sockets><Socket nodeId="5" itemId="1"/></Sockets></Spec><Spec><Sockets><Socket nodeId="5" itemId="2"/></Sockets></Spec></Tree><Item id="1">old</Item><Item id="2">new</Item>';
+  require('assert')(slotText(x, 'Jewel 5').includes('new'));
+  require('assert').strictEqual(slotText(x, 'Jewel 6'), '');
+}

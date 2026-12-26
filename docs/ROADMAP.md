@@ -6,7 +6,6 @@
 - Block a repeated support gem by its category, as the game does, not only by name.
 - Do not suggest a lineage support that another skill already uses.
 - Do not offer a support for replacement first just because Path of Building cannot measure it.
-- Update anointment recipes from the 0.5 tree, so notables without a recipe are offered too.
 
 The wider upgrade design is kept locally in `_local/UPGRADE-LOGIC.md`.
 

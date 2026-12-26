@@ -126,12 +126,30 @@ local function parts(skill)
   return out
 end
 
+local function dealt(o) return (o.Minion and o.Minion.CombinedDPS) or o.CombinedDPS or 0 end
+
+-- Some skills deal their damage with a second, triggered part (Bloodstalker's dagger): when the chosen one
+-- deals none, judge the group by the part that does. build.mainSocketGroup is already this group.
+-- True when that part is triggered: PoB rates it as if you used it yourself, so only its hit can be trusted.
+local function damaging(group)
+  local function calc() build.modFlag = true; build.buildFlag = true; runCallback("OnFrame"); return dealt(build.calcsTab.mainOutput) end
+  local keep = group.mainActiveSkill
+  if calc() > 0 then return end
+  for k = 1, #(group.displaySkillList or {}) do
+    group.mainActiveSkill = k
+    if k ~= keep and calc() > 0 then
+      local part = group.displaySkillList[k]
+      return part.skillTypes[SkillType.Triggered] or false
+    end
+  end
+  group.mainActiveSkill = keep; calc()
+end
+
 local function snapshot(i, group)
   build.mainSocketGroup = i
-  build.modFlag = true; build.buildFlag = true
-  runCallback("OnFrame")
+  local eff = group.displaySkillList and group.displaySkillList[group.mainActiveSkill] -- the gem the row is named by
+  local triggered = damaging(group)
   local out = build.calcsTab.mainOutput
-  local eff = group.displaySkillList and group.displaySkillList[group.mainActiveSkill]
   local name = eff and eff.activeEffect and eff.activeEffect.grantedEffect and eff.activeEffect.grantedEffect.name or ("group " .. i)
   local env = build.calcsTab.mainEnv
   local main = env and env.player and env.player.mainSkill
@@ -139,7 +157,9 @@ local function snapshot(i, group)
   local ok, why = pcall(function() return main and not main.minion and parts(main) or nil end)
   if not ok then print("breakdown: " .. tostring(why)) end
   pcall(function() for _, o in ipairs({ out, out.MainHand, out.OffHand }) do converted(main, o) end end)
-  return { group = i, name = name, out = nums(out), MainHand = nums(out.MainHand), OffHand = nums(out.OffHand), parts = ok and why or nil }
+  local shown = nums(out)
+  if triggered and (shown.AverageDamage or 0) > 0 then shown.TotalDPS, shown.CombinedDPS, shown.Speed = 0, shown.AverageDamage, 0 end
+  return { group = i, name = name, out = shown, MainHand = nums(out.MainHand), OffHand = nums(out.OffHand), parts = ok and why or nil }
 end
 
 -- Try every support that can work with a socket group's skill, one socket at a time, in this build
@@ -189,14 +209,47 @@ local function restricts(effect)
   return false
 end
 
+-- An ancestrally boosted Strike is echoed by two ancestral spirits, which Path of Building does not count.
+-- shortcut: each echo is assumed to hit the same target for full damage (not published anywhere), so this is the
+-- most it can add. Replace with Path of Building's own number once it has one.
+local ECHOES = 2
+-- how much the echoes multiply damage for this group as its supports are right now; 1 when there are none
+local function echoes(group, out)
+  local main = group.displaySkillList[group.mainActiveSkill or 1]
+  if not main or not main.skillTypes[SkillType.Strike] then return 1 end
+  local env = build.calcsTab.mainEnv
+  local mainSkill = env and env.player.mainSkill
+  local final = mainSkill and mainSkill.skillModList:Flag(nil, "Condition:FinalStrike")
+  local uptime = 0 -- the share of strikes that are boosted
+  for _, inst in ipairs(group.gemList) do
+    local effect = inst.gemData and inst.enabled ~= false and inst.gemData.grantedEffect
+    if effect and effect.support and calcLib.canGrantedEffectSupportActiveSkill(effect, main) then
+      for _, set in ipairs(effect.statSets or {}) do
+        for _, stat in ipairs(set.constantStats or {}) do
+          if stat[1] == "ancestral_call_spirit_strike_interval_ms" and (out.Speed or 0) > 0 then
+            uptime = math.max(uptime, math.min(1, 1000 / (out.Speed * stat[2])))
+          end
+        end
+        for _, name in ipairs(set.stats or {}) do
+          if name == "strikes_are_ancestrally_boosted" or (name == "final_strike_is_ancestrally_boosted" and final) then uptime = 1 end
+        end
+      end
+    end
+  end
+  return 1 + ECHOES * uptime
+end
+
 local function bestSupports(i)
   local group = build.skillsTab.socketGroupList[i]
   if not group or not group.displaySkillList or not group.displaySkillList[1] then return { ok = false, error = "No skill in that group." } end
   local orig = build.mainSocketGroup
-  build.mainSocketGroup = i; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
+  build.mainSocketGroup = i
+  local triggered = damaging(group)
   local calcFunc, base = build.calcsTab:GetMiscCalculator(build)
-  local function dps(o) return (o.Minion and o.Minion.CombinedDPS) or o.CombinedDPS or 0 end
-  local now = dps(base)
+  local function dps(o) return (triggered and o.AverageDamage or dealt(o)) * echoes(group, o) end
+  -- no rate (a triggered skill): the gains below are per hit, not per second
+  local perHit = triggered or (base.TotalDPS or 0) == 0 and (base.AverageDamage or 0) > 0 and not base.Minion or nil
+  local now, echoed = dps(base), echoes(group, base) > 1
   if now <= 0 then build.mainSocketGroup = orig; build.buildFlag = true; return { ok = true, dps = 0, sockets = {} } end
   local opts = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = true }
   local stem = function(name) return (name:gsub("%s+[IVX]+$", "")) end
@@ -252,6 +305,7 @@ local function bestSupports(i)
           local gain = (dps(out) - now) / now * 100
           if gain >= 1 then
             found[#found + 1] = { name = gem.name, id = gem.grantedEffectId, gain = math.floor(gain * 10 + 0.5) / 10, used = elsewhere[gem.name] or false,
+              estimate = (echoed or echoes(group, out) > 1) or nil,
               lineage = (gem.tags and gem.tags.lineage) and true or false,
               mana = math.floor((out.ManaCost or 0) - (base.ManaCost or 0) + 0.5) }
           end
@@ -271,7 +325,7 @@ local function bestSupports(i)
   table.sort(sockets, function(x, y) return x.options[1].gain > y.options[1].gain end)
   build.mainSocketGroup = orig; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
   local skipped, assumed = basis()
-  return { ok = true, dps = now, tried = #can, limited = limited, sockets = sockets, skipped = skipped, assumed = assumed }
+  return { ok = true, dps = now, perHit = perHit, tried = #can, limited = limited, sockets = sockets, skipped = skipped, assumed = assumed }
 end
 
 -- the skill a weapon set is judged by. The main skill may be locked to other sets: then the set's own hardest hitter

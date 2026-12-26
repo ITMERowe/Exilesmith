@@ -127,6 +127,14 @@ function rolls(slot, text) {
 
 // the saved text of the item now in a slot
 function slotText(xml, slot) {
+  // a jewel sits in a socket of the passive tree in use, not in the item set
+  const socket = (slot.match(/^Jewel (\d+)$/) || [])[1];
+  if (socket) {
+    const specs = xml.match(/<Spec\b[\s\S]*?<\/Spec>/g) || [], n = Number((xml.match(/<Tree\b[^<>]*?\bactiveSpec="(\d+)"/) || [])[1]);
+    const id = ((specs[n - 1] || specs[0] || '').match(new RegExp(`<Socket\\b(?=[^<>]*\\bnodeId="${socket}")[^<>]*\\bitemId="([1-9]\\d*)"`)) || [])[1];
+    const at = id ? xml.search(new RegExp(`<Item id="${id}"[^<>]*>`)) : -1;
+    return at < 0 ? '' : xml.slice(at, xml.indexOf('</Item>', at));
+  }
   const block = xml.slice(...activeBlock(xml, 'ItemSet', 'Items', 'activeItemSet'));
   const tag = (block.match(/<Slot\b[^<>]*>/g) || []).find((t) => t.includes(`name="${slot}"`));
   const id = tag && (tag.match(/\bitemId="([1-9]\d*)"/) || [])[1];
@@ -169,7 +177,9 @@ async function prepare(engine, xml, slot) {
   const st = info.stats || {};
   // the damage number your build is judged on, the same one pobverdict compares
   const dmg = st.FullDPS > 0 ? 'FullDPS' : st.MinionCombinedDPS > 0 ? 'MinionCombinedDPS' : 'CombinedDPS';
-  const pq = await engine.makeQuery({ slot, weights: [{ stat: dmg, weightMult: 0.6 }, { stat: 'TotalEHP', weightMult: 0.4 }] });
+  // a Time-Lost jewel works on a radius, and Path of Building weighs those separately
+  const jewelType = /^Jewel /.test(slot) && /Time-Lost/.test(slotText(xml, slot)) ? 'Radius' : undefined;
+  const pq = await engine.makeQuery({ slot, ...(jewelType && { jewelType }), weights: [{ stat: dmg, weightMult: 0.6 }, { stat: 'TotalEHP', weightMult: 0.4 }] });
   const parsed = typeof pq.query === 'string' ? JSON.parse(pq.query) : pq.query;
   const all = parsed.query || parsed;
   const short = ['Fire', 'Cold', 'Lightning'].filter((e) => Math.max(st[`${e}Resist`], st[`${e}ResistTotal`] ?? -Infinity) - givenRes(xml, slot, e) < (st[`${e}ResistMax`] || 75) - 0.5);
@@ -179,10 +189,99 @@ async function prepare(engine, xml, slot) {
   statIndex = statIndex || buildStatIndex(await call('/data/stats'));
   const names = new Map(statIndex.all.map((e) => [e.id, e.text]));
   const isShort = (m) => +short.some((e) => names.get(m.id) === `#% to ${e} Resistance`);
-  const key = slot === 'Gloves' && stone.has(xml) ? await stoneKey(engine, xml) : (pq.modWeights || []).filter((m) => m.id.startsWith('explicit.') && m.weight > 0 && names.has(m.id) && rolls(slot, names.get(m.id)) && !/ and .*(Resistances|Strength|Dexterity|Intelligence)/.test(names.get(m.id))).sort((a, b) => b.mean - a.mean)
-    .sort((a, b) => isShort(b) - isShort(a)).slice(0, 10)
-    .map((m) => ({ id: m.id, text: names.get(m.id), min: Math.max(1, Math.floor(0.5 * m.mean / m.weight)) }));
-  return (cache = { xml, slot, st, all, key });
+  // every stat worth having on this slot, best first
+  const mods = (pq.modWeights || []).filter((m) => m.id.startsWith('explicit.') && m.weight > 0 && names.has(m.id) && rolls(slot, names.get(m.id)) && !/ and .*(Resistances|Strength|Dexterity|Intelligence)/.test(names.get(m.id))).sort((a, b) => b.mean - a.mean)
+    .sort((a, b) => isShort(b) - isShort(a))
+    .map((m) => ({ id: m.id, text: names.get(m.id), roll: m.mean / m.weight }));
+  const key = slot === 'Gloves' && stone.has(xml) ? await stoneKey(engine, xml)
+    : mods.slice(0, 10).map(({ id, text, roll }) => ({ id, text, min: Math.max(1, Math.floor(0.5 * roll)) }));
+  return (cache = { xml, slot, st, all, key, mods });
+}
+
+// The rating asks how much better this item could be: its modifiers swapped, one at a time, for the stats your
+// build values most. A unique has nothing to keep, so a rare is filled from its bare base instead.
+// shortcut: greedy, one typical roll per stat, no price; a modifier in neither list takes no prefix or suffix room.
+const AFFIX = new Function(require('fs').readFileSync(require('path').join(__dirname, '../web/mods.js'), 'utf8') + ';return MODS_MAP')();
+const ENTITY = { apos: "'", quot: '"', lt: '<', gt: '>', amp: '&' };
+const plainLine = (line) => line.replace(/\{[^}]*\}/g, '').replace(/\([\d.]+-[\d.]+\)/g, '#');
+const sideOf = (line) => AFFIX[norm(plainLine(line))];
+// a saved line as the game shows it: each range at its roll
+const shown = (line) => {
+  const at = Number((line.match(/\{range:([\d.]+)/) || [])[1] ?? 0.5);
+  return line.replace(/\{[^}]*\}/g, '').replace(/\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g, (_, a, b) => Math.round(Number(a) + (b - a) * at));
+};
+
+// the saved item as its header (implicits and augments included) and its own modifiers
+function parts(saved) {
+  const text = saved.replace(/&(apos|quot|lt|gt|amp);/g, (_, e) => ENTITY[e]);
+  const lines = text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('<'));
+  // a roll may be kept beside the text: <ModRange id="n"> is the nth line that has a range
+  const ranged = lines.flatMap((l, n) => (/\(-?[\d.]+--?[\d.]+\)/.test(l) ? [n] : []));
+  for (const [, id, range] of text.matchAll(/<ModRange id="(\d+)" range="([\d.]+)"/g)) {
+    const n = ranged[id - 1];
+    if (n !== undefined && !lines[n].includes('{range:')) lines[n] = `{range:${range}}` + lines[n];
+  }
+  const at = lines.findIndex((l) => /^Implicits: \d+/.test(l));
+  if (at < 0) return null;
+  const end = at + 1 + Number(lines[at].split(' ')[1]);
+  return { unique: lines.includes('Rarity: UNIQUE'), head: lines.slice(0, end).map((l) => l.replace(/^Rarity: UNIQUE$/, 'Rarity: RARE')),
+    own: lines.slice(end).filter((l) => !/^(Twice )?(Corrupted|Mirrored|Sanctified)$/.test(l)) };
+}
+
+// a pool stat as an item line
+function modLine(m) {
+  const plain = m.text.replace(/ \(Local\)$/i, ''), n = Math.max(1, Math.round(m.roll));
+  const span = [Math.max(1, Math.round(n * 0.7)), Math.round(n * 1.3)];
+  let i = 0;
+  const text = /# to #/.test(plain) ? plain.replace(/#/g, () => span[i++]) : plain.replace(/#/g, n);
+  return /^#%? to /.test(plain) ? `+${text}` : text;
+}
+
+// every set of modifiers one change away: a pool line in place of one of them, or added where there is room
+function variants(set, pool) {
+  const out = [];
+  for (const line of pool) {
+    const same = set.findIndex((l) => norm(plainLine(l)) === norm(line));
+    for (const i of same < 0 ? [...set.keys(), set.length] : [same]) {
+      const next = [...set];
+      next[i] = line; // the cap is at least what is there: an implicit listed among them can make seven
+      if (next[i] !== set[i] && next.length <= Math.max(6, set.length) && ['P', 'S'].every((s) => next.filter((l) => sideOf(l) === s).length <= 3)) out.push(next);
+    }
+  }
+  return out;
+}
+
+async function rate(engine, xml, slot) {
+  if (slot === 'Gloves' && stone.has(xml)) return { ok: false, error: 'Way of the Stonefist rewrites gloves, so they are not rated.' };
+  if (slot === 'Amulet') xml = bare(xml);
+  const saved = slotText(xml, slot);
+  if (!saved) return { ok: false, error: 'Nothing is worn there.' };
+  const { st, mods } = await prepare(engine, xml, slot);
+  const item = parts(saved);
+  // only ordinary affixes, not one-off special mods
+  const pool = mods.filter((m) => AFFIX[norm(m.text.replace(/ \(Local\)$/i, ''))]).slice(0, 16).map(modLine);
+  if (!item || !pool.length) return { ok: false, error: 'Path of Building found no stat that helps here.' };
+  const read = (sets) => engine.evalItems(sets.map((set) => ({ slot, text: [...item.head, ...set].join('\n') })));
+  const [now] = await engine.evalItems([{ slot, text: [...item.head.map((l) => (item.unique ? l.replace('Rarity: RARE', 'Rarity: UNIQUE') : l)), ...item.own].join('\n') }]);
+  if (!now?.ok) return { ok: false, error: now?.error || 'Path of Building could not read this item.' };
+  const opts = { ignoreChaos: verdict.hasCI(st) };
+  let set = item.unique ? [] : item.own, best = item.unique ? { score: -Infinity } : { score: 0 };
+  for (let round = 0; round < 6; round++) {
+    const tries = variants(set, pool);
+    if (!tries.length) break;
+    let pick = null;
+    (await read(tries)).forEach((r, i) => {
+      if (!r?.ok) return;
+      const v = judge(now.after, r.after, opts);
+      // a swap on your own item must not break anything; a bare base starts out short of everything
+      if ((item.unique || !v.breaks.length) && v.score > (pick || best).score + (pick ? 0 : 0.5)) pick = { ...v, set: tries[i] };
+    });
+    if (!pick) break;
+    best = pick; set = pick.set;
+  }
+  const gain = best.score > 0;
+  return { ok: true, score: gain ? best.score : 0, dps: gain ? best.dps.pct : 0, ehp: gain ? best.ehp.pct : 0, res: gain ? best.resGain : 0, unique: item.unique,
+    mods: gain ? set.filter((l) => !item.own.includes(l)) : [], drop: gain && !item.unique ? item.own.filter((l) => !set.includes(l)).map(shown) : [] };
 }
 
 // With Way of the Stonefist a listing's modifiers are not what you get, so Path of Building's picks would ask for the
@@ -421,7 +520,7 @@ async function findInner(engine, xml, slot, want = {}) {
   let judgedTo = 0, fetched = 0;
   const judgeNew = async () => {
     const from = judgedTo; judgedTo = raw.length;
-    const items = raw.slice(from).filter(Boolean).map((x) => ({ item: listingToItem(x, slot.replace(/ (Swap|Set 3)$/, '').replace(/ \d$/, '')), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
+    const items = raw.slice(from).filter(Boolean).map((x) => ({ item: listingToItem(x, slot.replace(/ (Swap|Set 3)$/, '').replace(/ \d+$/, '')), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
     if (slot === 'Amulet') for (const x of items) x.item.listingText = unanoint(x.item.listingText);
     const out = items.length ? await engine.evalItems(items.flatMap((x) => slots.map((s) => ({ slot: s, text: fists ? stone.convertItem(x.item.listingText) : x.item.listingText })))) : [];
     const marks = notg.length ? lim.marks : lim.all; // what the search did not leave out
@@ -476,4 +575,4 @@ async function find(engine, xml, slot, want = {}) {
   let r, error = '';
   try { r = await findInner(engine, xml, slot, want); r.sent = took(); return r; } catch (e) { error = e.message; throw e; } finally { afterBatch = null; tradeLog(slot, want.quick ? 'quick' : 'full', took(), r, error); }
 }
-module.exports = { limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent, room, spent5, BUDGET };
+module.exports = { slotText, rate, parts, variants, limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent, room, spent5, BUDGET };

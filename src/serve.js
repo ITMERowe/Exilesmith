@@ -9,7 +9,7 @@ process.env.PBV_STATE = process.env.PBV_STATE || path.join(process.env.APPDATA |
 const { createEngine } = require('../upgrade-checker/src/pobengine.js');
 const finder = createEngine({ log: () => {}, appPath: path.join(ROOT, 'upgrade-checker'), packaged: false });
 const verdict = require('../upgrade-checker/src/core/pobverdict.js');
-const { status, find, judge, unanoint, tradeoff, bare, amuletId, activeBlock } = require('./find.js');
+const { status, find, rate, judge, unanoint, tradeoff, bare, amuletId, activeBlock } = require('./find.js');
 const { rank, anointNames } = require('./anoint.js');
 // the finder engine holds one build at a time: one request uses it from load to verdict before the next
 let turn = Promise.resolve();
@@ -17,7 +17,7 @@ const inTurn = (job) => { const r = turn.then(job); turn = r.catch(() => {}); re
 const SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Belt', 'Amulet', 'Ring 1', 'Ring 2'];
 
 // which of your slots an item class is tried in (both ring slots; a one-hander in either hand)
-const ITEM_SLOTS = [[/^Helmets?$/i, ['Helmet']], [/^Body Armours?$/i, ['Body Armour']], [/^Gloves$/i, ['Gloves']], [/^Boots$/i, ['Boots']], [/^Belts?$/i, ['Belt']], [/^Amulets?$/i, ['Amulet']],
+const ITEM_SLOTS = [[/^Helmets?$/i, ['Helmet']], [/^Body Armours?$/i, ['Body Armour']], [/^Gloves$/i, ['Gloves']], [/^Boots$/i, ['Boots']], [/^Belts?$/i, ['Belt']], [/^Amulets?$/i, ['Amulet']], [/^Jewels?$/i, ['Jewel']],
   [/^Rings?$/i, ['Ring 1', 'Ring 2']], [/^(Shields?|Foci|Focus|Quivers?|Bucklers?)$/i, ['Weapon 2']], [/(Wands?|Sceptres?|Daggers?|Claws?|One Hand|Spears?|Flails?)/i, ['Weapon 1', 'Weapon 2']], [/(Bows?|Staves|Staff|Two Hand|Crossbows?|Talismans?)/i, ['Weapon 1']]];
 
 // Way of the Stonefist rewrites the gloves before Path of Building sees the build
@@ -78,7 +78,7 @@ const send = (res, code, body, type = 'application/json') => { res.writeHead(cod
 const readBody = (req) => new Promise((ok, no) => { let n = 0; const b = []; req.on('data', (c) => { n += c.length; if (n > 20e6) { no(new Error('too large')); req.destroy(); } else b.push(c); }); req.on('end', () => ok(Buffer.concat(b).toString())); });
 
 // both engines hold hundreds of MB and keep nothing a later request needs: let them go after 5 idle minutes
-const ENGINE_URL = /^\/api\/(calc|gems|tree|why|verdict|find|anoint)$/;
+const ENGINE_URL = /^\/api\/(calc|gems|tree|why|verdict|find|anoint|rate)$/;
 let busy = 0, rest = null;
 function engineUse(res) {
   clearTimeout(rest); busy++;
@@ -123,6 +123,13 @@ module.exports = http.createServer(async (req, res) => {
       // anointments move to whatever amulet you buy, so both are compared without
       const amulet = slots[1][0] === 'Amulet';
       if (amulet) { xml = bare(xml); item = unanoint(String(item)); }
+      // a jewel goes in any allocated socket of the passive tree: every one is tried
+      if (slots[1][0] === 'Jewel') {
+        const [info, [r]] = await inTurn(async () => [await finder.loadBuild(xml), await finder.evalItems([{ slot: 'Jewel', text: item }])]);
+        if (!r || !r.ok) return send(res, 200, { ok: false, error: (r && r.error) || 'Path of Building could not read this item.' });
+        const ci = verdict.hasCI(info.stats);
+        return send(res, 200, { ok: true, results: r.multi.map((m) => ({ slot: m.slot, label: m.label, ...judge(r.before, m.after, { ignoreChaos: ci }) })).map(tradeoff).sort((a, b) => b.score - a.score) });
+      }
       // a weapon is tried in every set that already uses its type, each with that set's skill and passives
       const found = slots[1][0].startsWith('Weapon') ? (await ask({ cmd: 'sets', xml, item })).sets : null;
       const sets = Array.isArray(found) && found.length ? found : [null];
@@ -142,7 +149,7 @@ module.exports = http.createServer(async (req, res) => {
     if (req.method === 'POST' && req.url === '/api/find') {
       const { xml, slot, filters, stream } = JSON.parse(await readBody(req));
       const m = String(slot).match(/^(Weapon [12])( Swap| Set 3)$/);
-      if (!SLOTS.includes(m ? m[1] : slot)) return send(res, 200, { ok: false, error: 'No search for that slot.' });
+      if (!SLOTS.includes(m ? m[1] : slot) && !/^Jewel \d+$/.test(slot)) return send(res, 200, { ok: false, error: 'No search for that slot.' });
       // a weapon is judged in its own set, with that set's skill and passives
       let build = worn(xml);
       if (/^Weapon/.test(slot)) {
@@ -157,6 +164,19 @@ module.exports = http.createServer(async (req, res) => {
         return res.end();
       }
       return send(res, 200, await inTurn(() => find(finder, build, slot, filters || {})));
+    }
+    // one slot's room for improvement; no trade searches
+    if (req.method === 'POST' && req.url === '/api/rate') {
+      const { xml, slot } = JSON.parse(await readBody(req));
+      const m = String(slot).match(/^(Weapon [12])( Swap| Set 3)$/);
+      if (!SLOTS.includes(m ? m[1] : slot)) return send(res, 200, { ok: false, error: 'No rating for that slot.' });
+      let build = worn(xml);
+      if (/^Weapon/.test(slot)) {
+        const s = await ask({ cmd: 'pick', xml: build, set: m ? (m[2] === ' Swap' ? 2 : 3) : 1 });
+        if (!s.ok) return send(res, 200, s);
+        build = inSet(build, s);
+      }
+      return send(res, 200, await inTurn(() => rate(finder, build, slot)).catch((e) => ({ ok: false, error: String(e.message || e) })));
     }
     // every notable tried as the amulet's anointment, against the one it has now
     if (req.method === 'POST' && req.url === '/api/anoint') {
