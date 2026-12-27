@@ -28,19 +28,17 @@ From reading the code (commit a27b4f5). Paths are inside `upgrade-checker/`.
 - First 20 listings, 10 more on "Load more". Rings are tried in both slots.
 - Quality and runes of listings are not adjusted.
 
-## Where our version differs (biggest first)
-1. We search for your current item's mods plus minimums, all required. Theirs uses Path of Building's weights.
-2. Hard DPS / resistance / defence minimums shrink the results.
-3. We read the 20 cheapest; their weighted search returns the best scoring first.
-4. No automatic loosening when nothing is found.
-5. Damage weight is always TotalDPS (wrong for damage over time and minions).
-6. Only one ring slot is tried.
+## Where Exilesmith differs now (2026-12-27)
 
-## Bugs found in ours
-- `find.js` reuses a cached query without reloading the build: after loading another character and going back,
-  listings can be judged against the wrong build.
-- `/api/verdict` lacks the trade-off rule, so it can say "upgrade" while damage or EHP drops.
-- Trade listings lose "Grants Skill" lines (sceptres, staves, wands). Unconfirmed.
+What we do is in [POE2-KNOWLEDGE.md](POE2-KNOWLEDGE.md), "How Exilesmith calculates". The main differences:
 
-Not checked: nothing was searched on the trade site. An agent reported that their Path of Building mode
-fails on this vendored copy (`pob.js:292` expects a `.query` wrapper); not confirmed by running their app.
+1. Our search stays signed out, so it uses "at least N of the best five stats" instead of PoB's weighted search.
+2. We loosen the search only until 20 listings match, then read up to 150 of them, not 20.
+3. Two extra checks on top of theirs: life leech lost, and a trade-off verdict when damage or effective HP drops 1% or more.
+4. A ring is judged only in the slot you ask about. Check item tries both.
+5. Way of the Stonefist gloves are converted before judging.
+6. Augments limited to one are left out when you already wear one.
+
+The first version of this file listed differences and bugs in our early search. They are gone from the code: the build is always the right one before judging, the damage number follows the build, and Check item has the trade-off rule.
+
+Still unconfirmed: trade listings may lose "Grants Skill" lines (sceptres, staves, wands).

@@ -24,11 +24,12 @@ function squireLines(text){
     const q=l.match(/^Quality[^:]*:\s*\+?(\d+)/i);
     if(q){out.push('Quality: '+q[1]);continue}
     if(/^(Rarity|Item Level):/i.test(l)){out.push(l);continue}
+    if(/^Grants Skill:/i.test(l)){fixed.push(l.replace(/\s*\(implicit\)$/i,''));continue}
     if(/^[A-Za-z ()']+:/.test(l)||/^Requires\b/i.test(l))continue; // properties and requirements: the card works them out
     const tag=(l.match(/\((implicit|rune|enchant)\)$/i)||[])[1];
     if(tag)fixed.push((tag==='implicit'?'':`{${tag.toLowerCase()}}`)+l.replace(/\s*\([a-z]+\)$/i,''));
     else if(/^(Corrupted|Mirrored)$/i.test(l))continue;
-    else mods.push(l);
+    else mods.push(l.replace(/^(.*?)\s*\((desecrated|crafted|fractured)\)$/i,(_,m,t)=>`{${t.toLowerCase()}}${m}`));
   }
   if(own)return out;
   // names come first; whatever is left over after them is the item's own mods

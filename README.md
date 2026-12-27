@@ -6,6 +6,8 @@ Exilesmith is a fan project. It is not affiliated with or endorsed by Grinding G
 
 ## What it does
 
+- Opens on an Overview: your stats, your gear in the game's layout with a rating for each item, your skills, and the next steps for stats, gear and skills.
+- Rates worn gear against what your level can realistically get, counting what only a unique brings.
 - Shows your gear, skills and passive tree, with your ascendancy portrait and level on the Stats card.
 - Lists the passive nodes you took as ascendancy notables, keystones and notables, nearest the start first, with the anointed notable marked.
 - Searches the official trade site for gear upgrades (signed out, no login cookie).
@@ -13,6 +15,9 @@ Exilesmith is a fan project. It is not affiliated with or endorsed by Grinding G
 - Two themes: dark and light.
 - Breaks down a skill's DPS: each weapon's damage step by step, and what adds to damage, speed and critical hits.
 - Suggests better support gems, leaving out retired gems and ones that add a cooldown or condition.
+- Suggests supports for Spirit skills: first what the character is short of (mana, life), then damage or survival, within the Spirit you have left.
+- Upgrades and compares the jewels in your tree sockets.
+- Has gear slots for the Knight's Squire: paste an item to compare it, or search trade by its stats.
 - Suggests the next major passive, and respec swaps that show what you gain and lose.
 - Checks a single item you paste (copied in game or from trade): shows its item card and a verdict for each slot it could replace.
 
@@ -55,6 +60,8 @@ A small window opens first and checks GitHub for a newer release. If there is no
 ## Limits
 
 - Numbers are only as good as Path of Building: lines it cannot read are not counted.
+- Path of Building does not calculate the Squire, so its gear shows no damage figure.
+- Calculating can use up to about 2 GB of memory for a short time; with little free memory it uses less and takes longer.
 - Passive suggestions score main skill damage and effective HP, not things like area.
 - Icons are linked from poe2db and need an internet connection.
 

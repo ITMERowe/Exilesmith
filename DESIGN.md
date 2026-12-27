@@ -65,6 +65,7 @@ Use these. Do not make a second version of any of them, and never leave a browse
 - Hover hints: never a browser `title`. Put the text in `data-n` (templates: `hintAttr(text)`, which also describes it to screen readers) and the shared `#hint` pill shows it on hover and keyboard focus, above the element or below when there is no room, in the element's `--ac` colour or neutral. A button whose own text already says what it does gets no hint.
 - Popovers (Upgrade filters, Load build, better supports, dropdown lists): `--panel`, a 1 px `--line` edge, shadow `0 12px 32px #0008`, opening 4 to 8 px from their button. Outside click and Escape close them; Escape closes the innermost one first.
 - Item popups are the one richer hover card, drawn like the game's item box. They show for the item, not while the pointer is on its Upgrade button.
+- An upgrade's picture shows the same popup (`.peek`), to its right or left, with a red "Corrupted" line when it is. It leaves out the trade link, since the card has one.
 - Item popups can be hovered and tabbed into so their links work. Under 821px they are a sheet at the bottom, or at the top for items low on the screen.
 - Scrollbars are hidden until used: a bar shows while its area scrolls, for a second after, and under the pointer so it can be dragged. Its space is always kept, so nothing shifts. They are 6 px, rounded, with no track, and never touch a card's edge or corners. A bar sits 16 px inside its card with 8 px between it and the content. On Overview, where most lists fit without scrolling, the bar sits in the middle of the card's 16 px margin instead, so the content is the same distance from both edges.
 - The settings sheet opens from the right, below the top bar; no close button, click outside closes.
@@ -133,6 +134,7 @@ Use these. Do not make a second version of any of them, and never leave a browse
 
 - The buttons are "Plan next points", "Swap points" and "Anointment". The plan is a numbered route of up to about 20 points, each step measured on top of the ones before; picking a step draws the gold path up to it.
 
+- "Your next points, in order" shows each step's points and, below level 75, the level by which you have them. "Further out" under it holds up to three far notables or keystones, unnumbered. The Overview shows the first three steps, the third swapped for the first far one when none is far.
 - The passive tree has no colour legend; a node's tooltip names its weapon set.
 - The passive tree's node list is in three dropdowns (ascendancy notables and keystones open, other notables closed; small ascendancy nodes are not listed), ascendancy then keystones then notables, each nearest to the starting point first. Each node has its poe2db icon (path in `tree.js`, linked not stored) in a round frame ringed orange for a keystone and gold for a notable; the anointed notable carries an "Anointed" pill.
 

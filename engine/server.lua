@@ -189,6 +189,7 @@ local function basis()
   for k, v in pairs(build.configTab.input) do
     if v == true and k:find("^condition") then assumed[#assumed + 1] = (k:sub(10):gsub("(%l)(%u)", "%1 %2")) end
   end
+  if (build.configTab.input.multiplierNearbyAlly or 0) > 0 then assumed[#assumed + 1] = "Ally near you" end
   table.sort(skipped); table.sort(assumed)
   return skipped, assumed
 end
@@ -567,11 +568,10 @@ local function treeAdvice(respec, ws)
   local d0, e0 = dps(base), base.TotalEHP or 0
   -- passive points not spent yet: by level, with the quest points of the acts that level has passed
   local spare = 0
+  local function questAt(level) local q = 0 for _, act in ipairs(build.acts) do if level >= act.level then q = act.questPoints end end return q end
   if not build.characterLevelAutoMode then -- an automatic level is worked out from the points spent, so says nothing
     local total, _, _, _, s1, s2, s3 = spec:CountAllocNodes()
-    local quest = 0
-    for _, act in ipairs(build.acts) do if build.characterLevel >= act.level then quest = act.questPoints end end
-    spare = math.max(0, build.characterLevel - 1 + quest + (base.ExtraPoints or 0) - (total - (s1 + s2 + s3 - math.max(s1, s2, s3))))
+    spare = math.max(0, build.characterLevel - 1 + questAt(build.characterLevel) + (base.ExtraPoints or 0) - (total - (s1 + s2 + s3 - math.max(s1, s2, s3))))
   end
   local function short(o)
     local n = 0
@@ -610,8 +610,11 @@ local function treeAdvice(respec, ws)
   local function unread(n) for i in ipairs(n.sd or {}) do if n.mods and n.mods[i] and n.mods[i].extra then return true end end return false end
   local function round(x) return math.floor(x * 10 + 0.5) / 10 end
 
+  -- below level 75 the tree still grows, so the route is planned as a whole and may cross to strong areas further away
+  local level = build.characterLevel
+  local growing = not respec and level < 75
   local adds = {}
-  for _, node in pairs(spec.nodes) do
+  for _, node in pairs(growing and {} or spec.nodes) do
     if not node.alloc and not rewarded(node) and not node.ascendancyName and node.type == "Notable" -- not keystones: they rewrite a build
      
       and node.path and #node.path > 0 and #node.path <= 7 and joins(node.path) then
@@ -638,8 +641,9 @@ local function treeAdvice(respec, ws)
   end
   local function describe(a, extra, after)
     local via = {}
-    for _, n in ipairs(a.node.path) do if n ~= a.node then via[#via + 1] = n.dn end end
-    local o = { name = a.node.dn, toward = a.toward, stats = a.node.sd, points = #a.node.path, via = via, add = ids(a.node.path),
+    local path = a.path or a.node.path
+    for _, n in ipairs(path) do if n ~= a.node then via[#via + 1] = n.dn end end
+    local o = { name = a.node.dn, toward = a.toward, stats = a.node.sd, points = #path, via = via, add = ids(path),
       dps = round(a.m.dps), ehp = round(a.m.ehp), unmet = a.m.unmet, mana = (after or a.m).starves, leech = (after or a.m).bleeds, pool = { mana((after or a.m).out) }, changes = changed((after or a.m).out) }
     for k, v in pairs(extra or {}) do o[k] = v end
     return o
@@ -647,6 +651,162 @@ local function treeAdvice(respec, ws)
 
   -- an old tree can hold notables that no longer exist, so it gets no advice
   if spec.treeVersion ~= latestTreeVersion then return { ok = false, error = "this build uses an older passive tree; update it in Path of Building first" } end
+  local function rebase()
+    build.buildFlag = true; runCallback("OnFrame")
+    calcFunc, base = build.calcsTab:GetMiscCalculator(build)
+    d0, e0, short0, rec0 = dps(base), base.TotalEHP or 0, short(base), recovery(base)
+    back0, cost0 = mana(base)
+  end
+  if growing then
+    local FAR, NEAR = 20, 7
+    -- what the next 20 levels give, never past level 75: 20 to 30 points
+    local function gained(to) return spare + to - level + questAt(to) - questAt(level) end
+    local budget = math.min(30, math.max(20, gained(math.min(75, level + 20))))
+    -- the level by which a number of points is there to spend
+    local function levelFor(points) for l = level, 100 do if gained(l) >= points then return l end end end
+
+    -- what every node in reach is worth by itself; nodes with the same lines are measured once
+    local worth, same = {}, {}
+    for _, n in pairs(spec.nodes) do
+      if not n.alloc and not rewarded(n) and not n.ascendancyName and n.path and #n.path > 0 and #n.path <= FAR + 2
+        and (n.type == "Normal" or n.type == "Notable" or n.type == "Keystone") then
+        local key = n.isAttribute and "" or table.concat(n.sd or {}, "\n")
+        same[key] = same[key] or (key ~= "" and measure({ [n] = true })) or { dps = 0, ehp = 0, score = 0 }
+        worth[n] = same[key]
+      end
+    end
+    -- a keystone rewrites a build, so it may cost next to nothing on either side; what Path of Building can't read stays out
+    local function goal(n)
+      local m = worth[n]
+      if n.type == "Keystone" then return m.score >= 0.5 and m.dps > -1 and m.ehp > -5 and not unread(n) and not (m.unmet or m.starves or m.bleeds) end
+      return n.type == "Notable" and not (m.unmet or m.starves or m.bleeds)
+    end
+    -- ordinary points can only grow from ordinary points
+    local function owned() local t = {} for _, n in pairs(spec.allocNodes) do if (n.allocMode or 0) == 0 and not n.ascendancyName and (n.connectedToStart or n.type == "ClassStart") then t[n] = true end end return t end
+    -- from a set of nodes to every node in reach: the fewest points, then the most worth on the way
+    local function routes(have, limit, only)
+      local dist, sum, from, queue, i = {}, {}, {}, {}, 1
+      for n in pairs(have) do dist[n], sum[n] = 0, 0; queue[#queue + 1] = n end
+      while queue[i] do
+        local n = queue[i]; i = i + 1
+        if dist[n] < limit and (dist[n] == 0 or n.type ~= "Keystone") then
+          for _, l in ipairs(n.linked) do
+            if worth[l] and not have[l] and (not only or only[l]) then
+              local d, s = dist[n] + 1, sum[n] + worth[l].score
+              if not dist[l] then dist[l], sum[l], from[l] = d, s, n; queue[#queue + 1] = l
+              elseif dist[l] == d and s > sum[l] then sum[l], from[l] = s, n end
+            end
+          end
+        end
+      end
+      return dist, sum, from
+    end
+    local function walk(n, from) local path = {} while from[n] do path[#path + 1] = n; n = from[n] end return path end
+    -- spend what is left on the best nearby goals
+    local function fill(have, plan, left, total)
+      while left > 0 do
+        local dist, sum, from = routes(have, math.min(left, NEAR))
+        local best, per
+        for n, d in pairs(dist) do if d > 0 and sum[n] >= 0.5 and goal(n) and (not per or sum[n] / d > per) then best, per = n, sum[n] / d end end
+        if not best then break end
+        total, left = total + sum[best], left - dist[best]
+        for _, n in ipairs(walk(best, from)) do have[n], plan[n] = true, true end
+      end
+      return { plan = plan, total = total }
+    end
+    -- one plan that stays near, one for each goal further away; the best by those sums are then measured whole
+    local tree = owned()
+    local dist0, sum0, from0 = routes(tree, FAR)
+    local near, plans = fill(owned(), {}, budget, 0), {}
+    for n, d in pairs(dist0) do
+      if d > NEAR and worth[n].score >= 0.5 and goal(n) then
+        local have, path = {}, walk(n, from0)
+        for t in pairs(tree) do have[t] = true end
+        for _, p in ipairs(path) do have[p] = true end
+        plans[#plans + 1] = fill(have, set(path), budget - d, sum0[n])
+      end
+    end
+    table.sort(plans, function(a, b) return a.total > b.total end)
+    local plan, top = near.plan, nil
+    for i = 0, math.min(10, #plans) do
+      local p = i == 0 and near or plans[i]
+      local m = next(p.plan) and measure(p.plan)
+      if m then
+        local score = m.score - ((m.unmet or m.starves or m.bleeds) and 1000 or 0)
+        if not top or score > top then plan, top = p.plan, score end
+      end
+    end
+
+    -- walk the plan in the order that pays soonest, measuring again after every step
+    local list, out, total = {}, {}, 0
+    local function add(node, path, m, later)
+      local step = describe({ node = node, path = path, m = m })
+      step.far, step.later, step.level = (dist0[node] or 99) > NEAR, later, not build.characterLevelAutoMode and levelFor(total + #path) or nil
+      step.add = {}
+      for _, id in ipairs(out) do step.add[#step.add + 1] = id end
+      for _, id in ipairs(ids(path)) do step.add[#step.add + 1] = id end
+      list[#list + 1] = step
+    end
+    local deadline = os.clock() + 40
+    while os.clock() < deadline do
+      local have = owned()
+      local dist, _, from = routes(have, budget, plan)
+      local best
+      for n, d in pairs(dist) do
+        if d > 0 and n.type ~= "Normal" then
+          local path = walk(n, from)
+          local m = measure(set(path))
+          if m and m.score >= 0.5 then
+            -- a long walk that opens a second goal right behind it is judged with that goal
+            local per, with = m.score / d, {}
+            for t in pairs(have) do with[t] = true end
+            for _, t in ipairs(path) do with[t] = true end
+            local dist2, sum2 = routes(with, 4, plan)
+            for t, d2 in pairs(dist2) do if d2 > 0 and t.type ~= "Normal" then per = math.max(per, (m.score + sum2[t]) / (d + d2)) end end
+            if not best or per > best.per then best = { node = n, path = path, m = m, per = per } end
+          end
+        end
+      end
+      if not best then break end
+      add(best.node, best.path, best.m)
+      total = total + #best.path
+      for _, id in ipairs(ids(best.path)) do out[#out + 1] = id end
+      spec.allocMode = 0
+      spec:AllocNode(best.node, best.path)
+      rebase()
+    end
+
+    -- then what is worth walking to from there, a keystone among them when one fits
+    local dist, sum, from = routes(owned(), FAR)
+    local ahead, picked = {}, {}
+    for n, d in pairs(dist) do if (dist0[n] or 99) > NEAR and d > 0 and worth[n].score >= 3 and goal(n) then ahead[#ahead + 1] = { node = n, per = sum[n] / d } end end
+    table.sort(ahead, function(a, b) if (a.node.type == "Keystone") ~= (b.node.type == "Keystone") then return a.node.type == "Keystone" end return a.per > b.per end)
+    local tried = {}
+    for i = 1, math.min(16, #ahead) do
+      local a = ahead[i]
+      a.path = walk(a.node, from)
+      a.m = measure(set(a.path))
+      if a.m and a.m.score >= 3 and not (a.m.unmet or a.m.starves or a.m.bleeds) and a.m.dps > -1 and a.m.ehp > -5 and levelFor(total + #a.path) then a.per = a.m.score / #a.path; tried[#tried + 1] = a end
+    end
+    table.sort(tried, function(a, b) return a.per > b.per end)
+    local onway, count, keystone = {}, 0, false
+    for pass = 1, 2 do
+      for _, a in ipairs(tried) do
+        local key = a.node.type == "Keystone"
+        -- first the best keystone, then the best of the rest, each in a direction of its own
+        if count < 3 and not onway[a.node] and (pass == 2 or key and not keystone) then
+          local shared = false
+          for _, n in ipairs(a.path) do if picked[n] then shared = true end end
+          if not shared then
+            count, picked[a.node], keystone = count + 1, true, keystone or key
+            for _, n in ipairs(a.path) do onway[n] = true end
+            add(a.node, a.path, a.m, true)
+          end
+        end
+      end
+    end
+    return { ok = true, list = list, total = total, level = level, set = ws, free = free, spare = spare, nodmg = d0 <= 0 }
+  end
   if not respec then
     local out = {}
     -- what the spare points can already buy comes first
@@ -668,10 +828,7 @@ local function treeAdvice(respec, ws)
       if total >= 20 or #route >= 8 or os.clock() > deadline then break end
       spec.allocMode = 0
       spec:AllocNode(best.node)
-      build.buildFlag = true; runCallback("OnFrame")
-      calcFunc, base = build.calcsTab:GetMiscCalculator(build)
-      d0, e0, short0, rec0 = dps(base), base.TotalEHP or 0, short(base), recovery(base)
-      back0, cost0 = mana(base)
+      rebase()
       best = nil
       for _, node in pairs(spec.nodes) do
         if not node.alloc and not rewarded(node) and not node.ascendancyName and node.type == "Notable"
@@ -894,7 +1051,13 @@ local function synergy(addIds)
     check("assumption", (k:sub(10):gsub("(%l)(%u)", "%1 %2")), gain())
     input[k] = true
   end
-  if #conds > 0 then build.configTab:BuildModList() end
+  local allies = input.multiplierNearbyAlly
+  if (allies or 0) > 0 then
+    input.multiplierNearbyAlly = nil; build.configTab:BuildModList(); refresh()
+    check("assumption", "Ally near you", gain())
+    input.multiplierNearbyAlly = allies
+  end
+  if #conds > 0 or allies then build.configTab:BuildModList() end
   refresh()
   for _, node in pairs(spec.allocNodes) do
     if (node.type == "Notable" or node.type == "Keystone") and not add[node] then

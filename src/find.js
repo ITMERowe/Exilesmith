@@ -326,6 +326,18 @@ function activeBlock(xml, tag, holder, attr) {
   const end = xml.indexOf(`</${tag}>`, m.index);
   return [m.index, end < 0 ? xml.length : end];
 }
+// Path of Building only counts allies near you when its settings say so. The Knight's Squire stays at your side, so it counts as one; a number set in the build wins.
+function squireNear(xml) {
+  const skills = xml.slice(...activeBlock(xml, 'SkillSet', 'Skills', 'activeSkillSet'));
+  const out = skills.split(/(?=<Skill\b)/).some((s) => /^<Skill\b[^<>]*\benabled="true"/.test(s) && (s.match(/<Gem\b[^<>]*>/g) || []).some((g) => /\bskillId="SquireCompanionPlayer"/.test(g) && !/\benabled="false"/.test(g)));
+  if (!out) return xml;
+  const tag = /<ConfigSet\b/.test(xml) ? 'ConfigSet' : 'Config', [at, end] = activeBlock(xml, tag, 'Config', 'activeConfigSet');
+  const open = xml.slice(at).match(new RegExp(`^<${tag}\\b[^<>]*>`)), input = '<Input name="multiplierNearbyAlly" number="1"/>';
+  if (!open) return xml.replace('</PathOfBuilding2>', `<Config>${input}</Config></PathOfBuilding2>`);
+  if (/\/>$/.test(open[0])) return xml.slice(0, at) + open[0].replace(/\s*\/>$/, '>') + input + `</${tag}>` + xml.slice(at + open[0].length);
+  if (/<Input\b[^<>]*\bname="multiplierNearbyAlly"/.test(xml.slice(at, end))) return xml;
+  return xml.slice(0, at + open[0].length) + input + xml.slice(at + open[0].length);
+}
 // the item id in the amulet slot of the item set in use
 function amuletId(xml) {
   const block = xml.slice(...activeBlock(xml, 'ItemSet', 'Items', 'activeItemSet'));
@@ -586,4 +598,4 @@ async function find(engine, xml, slot, want = {}) {
   let r, error = '';
   try { r = await findInner(engine, xml, slot, want); r.sent = took(); return r; } catch (e) { error = e.message; throw e; } finally { afterBatch = null; tradeLog(slot, want.quick ? 'quick' : 'full', took(), r, error); }
 }
-module.exports = { slotText, rate, parts, variants, limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent, room, spent5, BUDGET };
+module.exports = { squireNear, slotText, rate, parts, variants, limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent, room, spent5, BUDGET };

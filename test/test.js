@@ -9,6 +9,23 @@ const assert = require('assert'), http = require('http');
   assert.deepStrictEqual(squireLines('Item Class: Helmets\nRarity: Rare\nDoom Crown\nIron Crown\n--------\nQuality: +20% (augmented)\nArmour: 50\n--------\nRequires: Level 10\n--------\nItem Level: 12\n--------\n+5 to Strength (rune)\n--------\n+30 to maximum Life'),
     ['Rarity: Rare', 'Doom Crown', 'Iron Crown', 'Quality: 20', 'Item Level: 12', 'Implicits: 1', '{rune}+5 to Strength', '+30 to maximum Life']);
 }
+{ // the Squire counts as an ally near you, unless the build says otherwise
+  const { squireNear } = require('../src/find.js'), one = '<Input name="multiplierNearbyAlly" number="1"/>';
+  const b = (config, on = 'true', set = 1) => `<PathOfBuilding2><Skills activeSkillSet="${set}"><SkillSet id="1"><Skill enabled="${on}"><Gem enabled="true" skillId="SquireCompanionPlayer"/></Skill></SkillSet><SkillSet id="2"></SkillSet></Skills>${config}</PathOfBuilding2>`;
+  const two = (a, c) => `<Config activeConfigSet="2"><ConfigSet id="1">${a}</ConfigSet><ConfigSet id="2">${c}</ConfigSet></Config>`;
+  assert.strictEqual(squireNear(b(two('', ''))), b(two('', one))); // the settings in use
+  const own = b(two('', '<Input name="multiplierNearbyAlly" number="3"/>'));
+  assert.strictEqual(squireNear(own), own);
+  assert.strictEqual(squireNear(b('<Config activeConfigSet="1"><ConfigSet id="1"/></Config>')), b(`<Config activeConfigSet="1"><ConfigSet id="1">${one}</ConfigSet></Config>`));
+  assert.strictEqual(squireNear(b('<Config/>')), b(`<Config>${one}</Config>`));
+  assert.strictEqual(squireNear(b('')), b(`<Config>${one}</Config>`));
+  for (const x of [b(two('', ''), 'false'), b(two('', ''), 'true', 2)]) assert.strictEqual(squireNear(x), x); // switched off, or in a skill set not in use
+}
+{ // a trade listing's text, for the popup on an upgrade's picture
+  const { squireLines } = require('../web/squire.js');
+  assert.deepStrictEqual(squireLines('Item Class: Amulet\nRarity: Rare\nEmpyrean Charm\nJade Amulet\n--------\nItem Level: 80\n--------\nGrants Skill: Level 11 Discipline (implicit)\n+12 to Dexterity (implicit)\n--------\n+30 to maximum Life\n--------\n+9% to Fire Resistance (desecrated)\n--------\nCorrupted'),
+    ['Rarity: Rare', 'Empyrean Charm', 'Jade Amulet', 'Item Level: 80', 'Implicits: 2', 'Grants Skill: Level 11 Discipline', '+12 to Dexterity', '+30 to maximum Life', '{desecrated}+9% to Fire Resistance']);
+}
 const { waitFor, paced, sent, bare } = require('../src/find.js');
 
 // rate limiter: headers are "max:period:penalty", state is "used:period:blocked"
