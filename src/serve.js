@@ -2,18 +2,15 @@
 //   POST /api/calc   {xml}        -> Path of Building's numbers for every skill (engine/server.lua)
 // Run: node src/serve.js   then open http://127.0.0.1:8765/build-viewer.html   (127.0.0.1 only)
 'use strict';
-const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const http = require('http'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
 const ROOT = path.join(__dirname, '..'), WEB = path.join(ROOT, 'web'), ENGINE = path.join(ROOT, 'engine'), PORT = +process.env.PORT || 8765;
 // where the trade site's holds are kept across restarts (the desktop app gives its own folder)
-process.env.PBV_STATE = process.env.PBV_STATE || path.join(process.env.APPDATA || require('os').homedir(), 'Exilesmith-web');
+process.env.PBV_STATE = process.env.PBV_STATE || path.join(process.env.APPDATA || os.homedir(), 'Exilesmith-web');
 const { createEngine } = require('../upgrade-checker/src/pobengine.js');
-const finder = createEngine({ log: () => {}, appPath: path.join(ROOT, 'upgrade-checker'), packaged: false });
 const verdict = require('../upgrade-checker/src/core/pobverdict.js');
 const { status, find, rate, judge, unanoint, tradeoff, bare, amuletId, activeBlock } = require('./find.js');
 const { rank, anointNames } = require('./anoint.js');
-// the finder engine holds one build at a time: one request uses it from load to verdict before the next
-let turn = Promise.resolve();
-const inTurn = (job) => { const r = turn.then(job); turn = r.catch(() => {}); return r; };
+const pool = require('./pool.js');
 const SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Belt', 'Amulet', 'Ring 1', 'Ring 2'];
 
 // which of your slots an item class is tried in (both ring slots; a one-hander in either hand)
@@ -23,35 +20,65 @@ const ITEM_SLOTS = [[/^Helmets?$/i, ['Helmet']], [/^Body Armours?$/i, ['Body Arm
 // Way of the Stonefist rewrites the gloves before Path of Building sees the build
 const stone = require('./stonefist.js'), worn = (xml) => stone.convertBuild(xml);
 
-// reopening on the same build needs no engine at all
-const lastCalc = require('./calccache.js')(process.env.PBV_STATE && path.join(process.env.PBV_STATE, 'last-calc.json'), ENGINE);
+// reopening on the same build needs no engine at all: every answer about it is kept, until the code or data behind them changes
+const keep = require('./calccache.js')(path.join(process.env.PBV_STATE, 'last-calc.json'), [
+  'engine/server.lua', 'engine/pob/manifest.xml', 'upgrade-checker/pob/server.lua', 'src/serve.js', 'src/find.js', 'src/obtainable.js', 'src/stonefist.js', 'web/mods.js', 'web/tiers.js'].map((f) => path.join(ROOT, f)));
+const kept = (req) => keep(req.xml, JSON.stringify({ ...req, xml: undefined }), () => ask(req));
 
-// calc engine: one persistent PoB process speaking JSON lines (engine/server.lua)
-let calc = null, calcBuf = '', calcWait = null, calcErr = '', chain = Promise.resolve();
-const settle = (r) => { const w = calcWait; calcWait = null; if (w) w(r); };
-function calcProc() {
-  if (calc && calc.exitCode === null && !calc.killed) return calc;
-  calcBuf = calcErr = '';
-  // paths relative to the working directory: Lua opens files with ANSI paths, which breaks on Windows user names outside the system code page
-  const cwd = path.join(ENGINE, 'pob'), rel = (...p) => path.relative(cwd, path.join(ENGINE, ...p));
-  const p = calc = spawn(path.join(ENGINE, 'host', 'pobhost.exe'), [rel('server.lua')], {
-    cwd, windowsHide: true,
-    env: { ...process.env, ENGINE_DIR: rel().replace(/\\/g, '/'), HOST_DIR: rel('host') },
-  });
-  calc.stderr.on('data', (c) => { calcErr = (calcErr + c).slice(-300); });
-  calc.stdout.setEncoding('utf8');
-  calc.stdout.on('data', (c) => {
-    calcBuf += c; let i;
-    while ((i = calcBuf.indexOf('\n')) >= 0) {
-      const line = calcBuf.slice(0, i); calcBuf = calcBuf.slice(i + 1);
-      if (line.startsWith('@@')) settle(JSON.parse(line.slice(2)));
-    }
-  });
-  // a missing or blocked engine must answer the request, not take the app down or leave it waiting
-  const gone = (why) => { if (calc !== p) return; calc = null; settle({ ok: false, error: `The calculation engine stopped. ${why || calcErr}`.trim() }); };
-  p.on('exit', () => gone()); p.on('error', (e) => gone(e.message)); p.stdin.on('error', () => {});
-  return calc;
+// calc engine: a persistent PoB process speaking JSON lines (engine/server.lua)
+function calcEngine() {
+  let calc = null, buf = '', wait = null, err = '';
+  const settle = (r) => { const w = wait; wait = null; if (w) w(r); };
+  function proc() {
+    if (calc && calc.exitCode === null && !calc.killed) return calc;
+    buf = err = '';
+    // paths relative to the working directory: Lua opens files with ANSI paths, which breaks on Windows user names outside the system code page
+    const cwd = path.join(ENGINE, 'pob'), rel = (...p) => path.relative(cwd, path.join(ENGINE, ...p));
+    const p = calc = spawn(path.join(ENGINE, 'host', 'pobhost.exe'), [rel('server.lua')], {
+      cwd, windowsHide: true,
+      env: { ...process.env, ENGINE_DIR: rel().replace(/\\/g, '/'), HOST_DIR: rel('host') },
+    });
+    p.stderr.on('data', (c) => { err = (err + c).slice(-300); });
+    p.stdout.setEncoding('utf8');
+    p.stdout.on('data', (c) => {
+      if (calc !== p) return;
+      buf += c; let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (line.startsWith('@@')) settle(JSON.parse(line.slice(2)));
+      }
+    });
+    // a missing or blocked engine must answer the request, not take the app down or leave it waiting
+    const gone = (why) => { if (calc !== p) return; calc = null; settle({ ok: false, error: `The calculation engine stopped. ${why || err}`.trim() }); };
+    p.on('exit', () => gone()); p.on('error', (e) => gone(e.message)); p.stdin.on('error', () => {});
+    return p;
+  }
+  return {
+    stop: () => { if (calc) calc.kill(); },
+    // one that takes three minutes is stuck, so the engine is restarted
+    ask: (req) => new Promise((res) => {
+      const p = proc(), timer = setTimeout(() => p.kill(), 180000);
+      wait = (r) => { clearTimeout(timer); res(r); };
+      p.stdin.write(JSON.stringify(req) + '\n');
+    }),
+  };
 }
+const calcs = [calcEngine(), calcEngine()], calcJob = pool(calcs), ask = (req) => calcJob((e) => e.ask(req));
+
+// the finder engine holds one build at a time: one request uses it from load to verdict before the next.
+// Trying items leaves the build as it was, so the build it already holds is not loaded again.
+function finderEngine() {
+  const engine = createEngine({ log: () => {}, appPath: path.join(ROOT, 'upgrade-checker'), packaged: false }), load = engine.loadBuild;
+  let held = null;
+  engine.loadBuild = (xml) => {
+    if (held && held.xml === xml) return held.info;
+    const mine = held = { xml, info: load(xml) };
+    mine.info.catch(() => { if (held === mine) held = null; });
+    return mine.info;
+  };
+  return engine;
+}
+const finders = [finderEngine(), finderEngine()], inTurn = pool(finders);
 // the build as it is with one weapon set in hand and that set's skill as the main one
 function inSet(xml, s) {
   const out = xml.replace(/(<ItemSet\b[^<>]*?)(\s+(?:weaponSet|useSecondWeaponSet)="[^"<>]*")?(\s*\/?>)/g, `$1 weaponSet="${s.set}"$3`)
@@ -62,30 +89,19 @@ function inSet(xml, s) {
   return out.slice(0, from) + out.slice(from, to).replace(/<Skill [^<>]*>/g, (tag) => (++n === s.group ? tag.replace(/\bmainActiveSkill="[^"]*"/, `mainActiveSkill="${s.active}"`) : tag)) + out.slice(to);
 }
 
-// one request to the engine at a time; one that takes three minutes is stuck, so the engine is restarted
-const ask = (req) => {
-  const r = chain.then(() => new Promise((res) => {
-    const p = calcProc(), timer = setTimeout(() => p.kill(), 180000);
-    calcWait = (r) => { clearTimeout(timer); res(r); };
-    p.stdin.write(JSON.stringify(req) + '\n');
-  }));
-  chain = r.catch(() => {});
-  return r;
-};
-
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.css': 'text/css' };
 const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
 const readBody = (req) => new Promise((ok, no) => { let n = 0; const b = []; req.on('data', (c) => { n += c.length; if (n > 20e6) { no(new Error('too large')); req.destroy(); } else b.push(c); }); req.on('end', () => ok(Buffer.concat(b).toString())); });
 
 // both engines hold hundreds of MB and keep nothing a later request needs: let them go after 5 idle minutes
-const ENGINE_URL = /^\/api\/(calc|gems|tree|why|verdict|find|anoint|rate)$/;
+const ENGINE_URL = /^\/api\/(calc|gems|tree|spirit|why|verdict|find|anoint|rate)$/;
 let busy = 0, rest = null;
 function engineUse(res) {
   clearTimeout(rest); busy++;
   res.on('close', () => {
     if (--busy) return;
     // in turn behind the running job, which outlives a page that stopped waiting
-    rest = setTimeout(() => { chain.then(() => { if (!busy && calc) calc.kill(); }); turn.then(() => { if (!busy) finder.stop(); }); }, 5 * 60000);
+    rest = setTimeout(() => { for (const run of [calcJob, inTurn]) run((e) => { if (!busy) e.stop(); }, true); }, 5 * 60000);
     rest.unref();
   });
 }
@@ -99,15 +115,22 @@ module.exports = http.createServer(async (req, res) => {
     if (ENGINE_URL.test(req.url)) engineUse(res);
     if (req.method === 'POST' && req.url === '/api/calc') {
       const xml = worn(JSON.parse(await readBody(req)).xml);
-      return send(res, 200, await lastCalc(xml, () => ask({ cmd: 'load', xml })));
+      return send(res, 200, await keep(xml, 'load', () => {
+        inTurn((e) => e.loadBuild(xml)).catch(() => {}); // rating the gear comes next: its engine gets ready meanwhile
+        return ask({ cmd: 'load', xml });
+      }));
     }
     if (req.method === 'POST' && req.url === '/api/gems') {
       const { xml, group } = JSON.parse(await readBody(req));
-      return send(res, 200, await ask({ cmd: 'gems', xml: worn(xml), group: Number(group) }));
+      return send(res, 200, await kept({ cmd: 'gems', xml: worn(xml), group: Number(group) }));
+    }
+    if (req.method === 'POST' && req.url === '/api/spirit') {
+      const { xml, set } = JSON.parse(await readBody(req));
+      return send(res, 200, await kept({ cmd: 'spirit', xml: worn(xml), set: Number(set) }));
     }
     if (req.method === 'POST' && req.url === '/api/tree') {
       const { xml, respec, set } = JSON.parse(await readBody(req));
-      return send(res, 200, await ask({ cmd: 'tree', xml: worn(xml), respec: !!respec, set: Number(set) }));
+      return send(res, 200, await kept({ cmd: 'tree', xml: worn(xml), respec: !!respec, set: Number(set) }));
     }
     if (req.method === 'POST' && req.url === '/api/why') {
       const { xml, add, set } = JSON.parse(await readBody(req));
@@ -125,7 +148,7 @@ module.exports = http.createServer(async (req, res) => {
       if (amulet) { xml = bare(xml); item = unanoint(String(item)); }
       // a jewel goes in any allocated socket of the passive tree: every one is tried
       if (slots[1][0] === 'Jewel') {
-        const [info, [r]] = await inTurn(async () => [await finder.loadBuild(xml), await finder.evalItems([{ slot: 'Jewel', text: item }])]);
+        const [info, [r]] = await inTurn(async (finder) => [await finder.loadBuild(xml), await finder.evalItems([{ slot: 'Jewel', text: item }])]);
         if (!r || !r.ok) return send(res, 200, { ok: false, error: (r && r.error) || 'Path of Building could not read this item.' });
         const ci = verdict.hasCI(info.stats);
         return send(res, 200, { ok: true, results: r.multi.map((m) => ({ slot: m.slot, label: m.label, ...judge(r.before, m.after, { ignoreChaos: ci }) })).map(tradeoff).sort((a, b) => b.score - a.score) });
@@ -137,7 +160,7 @@ module.exports = http.createServer(async (req, res) => {
       let out = [];
       for (const s of sets) {
         const names = slots[1].map((slot) => slot + (s ? s.suffix : ''));
-        const [info, res] = await inTurn(async () => [await finder.loadBuild(s ? inSet(xml, s) : xml), await finder.evalItems(names.map((slot) => ({ slot, text: item })))]);
+        const [info, res] = await inTurn(async (finder) => [await finder.loadBuild(s ? inSet(xml, s) : xml), await finder.evalItems(names.map((slot) => ({ slot, text: item })))]);
         const ci = verdict.hasCI(info.stats);
         out = res;
         // every slot it fits, best first: the player decides which one to give up
@@ -153,17 +176,17 @@ module.exports = http.createServer(async (req, res) => {
       // a weapon is judged in its own set, with that set's skill and passives
       let build = worn(xml);
       if (/^Weapon/.test(slot)) {
-        const s = await ask({ cmd: 'pick', xml: build, set: m ? (m[2] === ' Swap' ? 2 : 3) : 1 });
+        const s = await kept({ cmd: 'pick', xml: build, set: m ? (m[2] === ' Swap' ? 2 : 3) : 1 });
         if (!s.ok) return send(res, 200, s);
         build = inSet(build, s);
       }
       if (stream) { // matches go to the page as they are read, one JSON line each, then the whole answer as the last line
         res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
         const line = (o) => res.write(JSON.stringify(o) + '\n');
-        line({ done: await inTurn(() => find(finder, build, slot, { ...(filters || {}), progress: (fresh) => line({ fresh }) })).catch((e) => ({ ok: false, error: String(e.message || e) })) });
+        line({ done: await inTurn((finder) => find(finder, build, slot, { ...(filters || {}), progress: (fresh) => line({ fresh }) }), true).catch((e) => ({ ok: false, error: String(e.message || e) })) });
         return res.end();
       }
-      return send(res, 200, await inTurn(() => find(finder, build, slot, filters || {})));
+      return send(res, 200, await inTurn((finder) => find(finder, build, slot, filters || {}), true));
     }
     // one slot's room for improvement; no trade searches
     if (req.method === 'POST' && req.url === '/api/rate') {
@@ -172,11 +195,11 @@ module.exports = http.createServer(async (req, res) => {
       if (!SLOTS.includes(m ? m[1] : slot)) return send(res, 200, { ok: false, error: 'No rating for that slot.' });
       let build = worn(xml);
       if (/^Weapon/.test(slot)) {
-        const s = await ask({ cmd: 'pick', xml: build, set: m ? (m[2] === ' Swap' ? 2 : 3) : 1 });
+        const s = await kept({ cmd: 'pick', xml: build, set: m ? (m[2] === ' Swap' ? 2 : 3) : 1 });
         if (!s.ok) return send(res, 200, s);
         build = inSet(build, s);
       }
-      return send(res, 200, await inTurn(() => rate(finder, build, slot)).catch((e) => ({ ok: false, error: String(e.message || e) })));
+      return send(res, 200, await keep(build, 'rate ' + slot, () => inTurn((finder) => rate(finder, build, slot))).catch((e) => ({ ok: false, error: String(e.message || e) })));
     }
     // every notable tried as the amulet's anointment, against the one it has now
     if (req.method === 'POST' && req.url === '/api/anoint') {
@@ -198,5 +221,5 @@ module.exports = http.createServer(async (req, res) => {
     send(res, 200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream');
   } catch (e) { send(res, 200, { ok: false, error: String(e.message || e) }); }
 }).listen(PORT, '127.0.0.1', () => console.log(`Build viewer: http://127.0.0.1:${PORT}/build-viewer.html  (Ctrl+C to stop)`));
-process.on('exit', () => { try { calc && calc.kill(); finder.stop(); } catch (_) {} });
+process.on('exit', () => { for (const e of [...calcs, ...finders]) try { e.stop(); } catch (_) {} });
 process.on('SIGINT', () => process.exit(0));

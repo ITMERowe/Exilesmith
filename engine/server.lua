@@ -323,9 +323,32 @@ local function bestSupports(i)
     if #found > 0 then sockets[#sockets + 1] = { add = added or nil, current = current or false, currentId = currentId, options = found } end
   end
   table.sort(sockets, function(x, y) return x.options[1].gain > y.options[1].gain end)
+  -- a new skill has two empty sockets: the pair that works together, picked one after the other
+  local pair
+  if #supports == 0 then
+    local start, taken, picks, total = #group.gemList, {}, {}, now
+    for k = 1, 2 do
+      local inst = { level = 1, quality = 0, count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true }
+      group.gemList[start + k] = inst
+      local best, top = nil, total * 1.01
+      local function fit(gem) inst.gemData, inst.gemId, inst.skillId, inst.nameSpec, inst.level, inst.displayEffect = gem, gem.id, gem.grantedEffectId, gem.name, gem.naturalMaxLevel or 1, nil end
+      for _, gem in ipairs(can) do
+        if not taken[stem(gem.name)] and not (gem.tags and gem.tags.lineage) then
+          fit(gem)
+          local ok, out = pcall(calcFunc, nil, false, opts)
+          if ok and dps(out) > top then best, top = gem, dps(out) end
+        end
+      end
+      if not best then group.gemList[start + k] = nil break end
+      fit(best); total, taken[stem(best.name)] = top, true
+      picks[#picks + 1] = { name = best.name, id = best.grantedEffectId }
+    end
+    while #group.gemList > start do table.remove(group.gemList) end
+    if #picks == 2 then pair = { gems = picks, gain = math.floor((total - now) / now * 1000 + 0.5) / 10 } end
+  end
   build.mainSocketGroup = orig; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
   local skipped, assumed = basis()
-  return { ok = true, dps = now, perHit = perHit, tried = #can, limited = limited, sockets = sockets, skipped = skipped, assumed = assumed }
+  return { ok = true, dps = now, perHit = perHit, tried = #can, limited = limited, sockets = sockets, pair = pair, skipped = skipped, assumed = assumed }
 end
 
 -- the skill a weapon set is judged by. The main skill may be locked to other sets: then the set's own hardest hitter
@@ -356,6 +379,158 @@ local function pickSkill(ws)
     end
     calc(main)
   return main
+end
+
+-- Mana per second from a flask that "applies its Effect constantly", which Path of Building does not read:
+-- added from the flask's own numbers.
+local function constantFlask()
+  local flask = 0
+  for _, slot in ipairs(build.itemsTab.orderedSlots) do
+    local item = build.itemsTab.items[slot.selItemId or 0]
+    local f = item and item.flaskData
+    if f and f.manaTotal and (f.duration or 0) > 0 and (item.raw or ""):find("applies its Effect constantly", 1, true) then
+      flask = flask + f.manaTotal / f.duration
+    end
+  end
+  return flask
+end
+
+-- Supports for the Spirit skills, sharing the Spirit that is left. First what the character is short of (mana for
+-- the main skill, life recovery), then what helps the main skill's damage or effective HP, then the skill's own damage.
+-- Only what Path of Building measures is offered, and never more Spirit than there is.
+-- shortcut: life recovery under 2% of life a second counts as short; that line is a judgement, not a game rule.
+local LOW_RECOVERY = 0.02
+local function spiritSupports(ws)
+  local main, groups = pickSkill(ws), build.skillsTab.socketGroupList
+  local function focus(i) build.mainSocketGroup = i; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame"); return build.calcsTab:GetMiscCalculator(build) end
+  local function stem(name) return (name:gsub("%s+[IVX]+$", "")) end
+  local function round(x) return math.floor(x * 10 + 0.5) / 10 end
+  local skills, used = {}, {}
+  for i, g in ipairs(groups) do
+    local n, own = 0, {}
+    for _, inst in ipairs(g.enabled ~= false and g.gemList or {}) do
+      if inst.gemData and inst.gemData.grantedEffect.support and inst.enabled ~= false then n = n + 1; own[stem(inst.gemData.name)] = true; used[stem(inst.gemData.name)] = true end
+    end
+    local skill = g.enabled ~= false and g["set" .. ws] ~= false and g.displaySkillList and g.displaySkillList[1]
+    if skill and skill.skillTypes[SkillType.Persistent] and skill.skillTypes[SkillType.HasReservation] then
+      local can = {}
+      for _, gem in pairs(build.data.gems) do
+        local e = gem.grantedEffect
+        if e.support and not e.legacy and gem.Tier ~= 0 and not e.isLineage and not (gem.tags and gem.tags.lineage) and not restricts(e)
+          and calcLib.canGrantedEffectSupportActiveSkill(e, skill) then can[#can + 1] = gem end
+      end
+      table.sort(can, function(a, b) return a.name < b.name end)
+      -- two sockets come with a skill; one more can be opened after that, up to five
+      skills[#skills + 1] = { group = i, name = skill.activeEffect.grantedEffect.name, skill = skill, can = can, own = own, open = n == 0 and 2 or n < 5 and 1 or 0, start = #g.gemList, adds = {} }
+    end
+  end
+  local flask, calc, base = constantFlask(), focus(main)
+  local function put(s, gem)
+    local list = groups[s.group].gemList
+    list[#list + 1] = { level = gem.naturalMaxLevel or 1, quality = 0, count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true, gemData = gem, gemId = gem.id, skillId = gem.grantedEffectId, nameSpec = gem.name }
+  end
+  local function drop(s) table.remove(groups[s.group].gemList) end
+  local function try(s, gem) put(s, gem); local ok, o = pcall(calc, nil, false, { nodeAlloc = true, requirementsItems = true, requirementsGems = true }); drop(s); return ok and o or nil end
+  local function keep(s, gem, kind, amount, o)
+    s.adds[#s.adds + 1] = { name = gem.name, id = gem.grantedEffectId, kind = kind, amount = round(amount), spirit = math.floor((base.SpiritUnreserved or 0) - (o.SpiritUnreserved or 0) + 0.5) }
+    put(s, gem); s.open = s.open - 1; s.own[stem(gem.name)] = true; used[stem(gem.name)] = true
+  end
+  -- the best of a list: enough comes first (the cheapest that is), else the most
+  local function best(list, enough)
+    table.sort(list, function(a, b)
+      local x, y = a.v >= enough, b.v >= enough
+      if x ~= y then return x end
+      if x and a.cost ~= b.cost or math.abs(a.v - b.v) < 0.05 and a.cost ~= b.cost then return a.cost < b.cost end
+      if a.v ~= b.v then return a.v > b.v end
+      return a.gem.name < b.gem.name
+    end)
+    return list[1]
+  end
+  local function regen(o) return o.ManaRegenRecovery or o.ManaRegen or 0 end
+  local function recovery(o) return (o.LifeLeechGainRate or 0) + (o.LifeRegenRecovery or 0) end
+  local cost = (base.ManaCost or 0) * (base.Speed or 0)
+  if cost <= 0 then cost = base.ManaPerSecondCost or 0 end
+  local back, life = regen(base) + (base.ManaLeechGainRate or 0) + flask, base.Life or 0
+  local free, short = base.SpiritUnreserved or 0, {}
+  if cost > back + 0.05 then short.mana = { back = round(back), cost = round(cost) } end
+  if life > (base.EnergyShield or 0) and recovery(base) < life * LOW_RECOVERY then short.life = { back = round(recovery(base)), pool = life } end
+  -- what each support does for the character: the same on whichever Spirit skill it sits, so it is tried once
+  local function sweep(value, minimum)
+    local list, over, seen = {}, {}, {}
+    for _, s in ipairs(skills) do
+      if s.open > 0 then
+        for _, gem in ipairs(s.can) do
+          if not used[stem(gem.name)] and not seen[gem.name] then
+            seen[gem.name] = true
+            local o = try(s, gem)
+            local v = o and value(o) or 0
+            if v >= minimum then
+              local left = o.SpiritUnreserved or 0
+              local row = { s = s, gem = gem, v = v, o = o, cost = (base.SpiritUnreserved or 0) - left }
+              if left >= 0 then list[#list + 1] = row else over[#over + 1] = row end
+            end
+          end
+        end
+      end
+    end
+    return list, over
+  end
+  local function need(kind, value, gap)
+    local list, over = sweep(value, 0.1)
+    local b = best(list, gap)
+    if b then keep(b.s, b.gem, kind, b.v, b.o); calc, base = focus(main) return true end
+    table.sort(over, function(a, c) if a.cost ~= c.cost then return a.cost < c.cost end return a.gem.name < c.gem.name end)
+    if over[1] and free >= 0 then short[kind].wish = { name = over[1].gem.name, spirit = math.ceil(-(over[1].o.SpiritUnreserved or 0)) } end
+  end
+  if short.mana then need("mana", function(o) return regen(o) - regen(base) end, cost - back) end
+  if short.life and not need("life", function(o) return (o.LifeRegenRecovery or 0) - (base.LifeRegenRecovery or 0) end, life * LOW_RECOVERY - recovery(base)) then
+    local b = best((sweep(function(o) return (o.LifeOnKill or 0) - (base.LifeOnKill or 0) end, 1)), math.huge)
+    if b then keep(b.s, b.gem, "kill", b.v, b.o); calc, base = focus(main) end
+  end
+  for _ = 1, 10 do
+    local d0, e0 = dealt(base), base.TotalEHP or 0
+    local function dps(o) return d0 > 0 and (dealt(o) - d0) / d0 * 100 or 0 end
+    local function ehp(o) return e0 > 0 and ((o.TotalEHP or 0) - e0) / e0 * 100 or 0 end
+    local b = best((sweep(function(o) return dps(o) >= -1 and ehp(o) >= -1 and 0.6 * dps(o) + 0.4 * ehp(o) or 0 end, 0.6)), math.huge)
+    if not b then break end
+    local x, y = dps(b.o), ehp(b.o)
+    keep(b.s, b.gem, x >= y and "damage" or "ehp", math.max(x, y), b.o); calc, base = focus(main)
+  end
+  -- what is left of the sockets goes to the skill's own damage; a Herald keeps it in another part than its buff
+  for _, s in ipairs(skills) do
+    local effect, src = s.skill.activeEffect.grantedEffect, s.skill.activeEffect.srcInstance
+    local sets = src and src.statSet
+    local function own(o) local d = dealt(o) return d > 0 and d or o.AverageDamage or 0 end
+    if s.open > 0 and src then
+      for k = 1, #(effect.statSets or {}) do
+        src.statSet = { [effect.id] = k }; calc, base = focus(s.group)
+        if own(base) > 0 then break end
+      end
+      while s.open > 0 and own(base) > 0 do
+        local now, list = own(base), {}
+        for _, gem in ipairs(s.can) do
+          if not s.own[stem(gem.name)] then
+            local o = try(s, gem)
+            local v = o and (own(o) - now) / now * 100 or 0
+            if v >= 1 and (o.SpiritUnreserved or 0) >= 0 then list[#list + 1] = { s = s, gem = gem, v = v, o = o, cost = (base.SpiritUnreserved or 0) - (o.SpiritUnreserved or 0) } end
+          end
+        end
+        local b = best(list, math.huge)
+        if not b then break end
+        keep(s, b.gem, "own", b.v, b.o); calc, base = focus(s.group)
+      end
+      src.statSet = sets
+    end
+  end
+  local out = {}
+  for _, s in ipairs(skills) do
+    while #groups[s.group].gemList > s.start do drop(s) end
+    out[#out + 1] = { group = s.group, name = s.name, adds = s.adds }
+  end
+  focus(main)
+  local env = build.calcsTab.mainEnv
+  local skill = env and env.player.mainSkill
+  return { ok = true, free = free, short = short, main = skill and skill.activeEffect.grantedEffect.name, skills = out }
 end
 
 -- Passive tree advice for the main skill: damage counts 60%, effective HP 40% (as the gear finder does),
@@ -404,16 +579,8 @@ local function treeAdvice(respec, ws)
     return n
   end
   local short0 = short(base)
-  -- Mana per second in and out while using the main skill nonstop. A flask that "applies its Effect constantly"
-  -- is not read by Path of Building, so its recovery is added here from the flask's own numbers.
-  local flask = 0
-  for _, slot in ipairs(build.itemsTab.orderedSlots) do
-    local item = build.itemsTab.items[slot.selItemId or 0]
-    local f = item and item.flaskData
-    if f and f.manaTotal and (f.duration or 0) > 0 and (item.raw or ""):find("applies its Effect constantly", 1, true) then
-      flask = flask + f.manaTotal / f.duration
-    end
-  end
+  -- mana per second in and out while using the main skill nonstop
+  local flask = constantFlask()
   local function mana(o)
     -- cost at today's attack speed: attacking faster is a choice, not a mana problem the node creates
     local cost = (o.ManaCost or 0) * (base.Speed or 0)
@@ -484,8 +651,37 @@ local function treeAdvice(respec, ws)
     local out = {}
     -- what the spare points can already buy comes first
     table.sort(adds, function(a, b) local x, y = #a.node.path <= spare, #b.node.path <= spare if x ~= y then return x end return a.per > b.per end)
-    for i = 1, math.min(5, #adds) do out[i] = describe(adds[i]) end
-    return { ok = true, list = out, set = ws, free = free, spare = spare, nodmg = d0 <= 0 }
+    -- a route, not five separate picks: take the best, look again from there, up to about 20 points
+    local route, total, nodmg, deadline = {}, 0, d0 <= 0, os.clock() + 40
+    local best = adds[1]
+    while best do
+      local step = describe(best)
+      local new = {}
+      for _, n in ipairs(best.node.path) do if not n.alloc then new[#new + 1] = n end end
+      total = total + #new
+      route[#route + 1], step.points = step, #new
+      local names = {}
+      for _, n in ipairs(new) do if n ~= best.node then names[#names + 1] = n.dn end end
+      step.via, step.add = names, {}
+      for _, earlier in ipairs(out) do step.add[#step.add + 1] = earlier end
+      for _, n in ipairs(new) do out[#out + 1] = n.id; step.add[#step.add + 1] = n.id end
+      if total >= 20 or #route >= 8 or os.clock() > deadline then break end
+      spec.allocMode = 0
+      spec:AllocNode(best.node)
+      build.buildFlag = true; runCallback("OnFrame")
+      calcFunc, base = build.calcsTab:GetMiscCalculator(build)
+      d0, e0, short0, rec0 = dps(base), base.TotalEHP or 0, short(base), recovery(base)
+      back0, cost0 = mana(base)
+      best = nil
+      for _, node in pairs(spec.nodes) do
+        if not node.alloc and not rewarded(node) and not node.ascendancyName and node.type == "Notable"
+          and node.path and #node.path > 0 and #node.path <= 7 and joins(node.path) then
+          local m = measure(set(node.path))
+          if m and m.score >= 0.5 and (not best or m.score / #node.path > best.per) then best = { node = node, m = m, per = m.score / #node.path } end
+        end
+      end
+    end
+    return { ok = true, list = route, total = total, set = ws, free = free, spare = spare, nodmg = nodmg }
   end
 
   -- which allocated nodes still reach the class start, for the common tree and for each weapon set.
@@ -804,6 +1000,12 @@ local function handle(req)
     local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
     advice.skill = skill and skill.activeEffect.grantedEffect.name
     return advice
+  end
+  if req.cmd == "spirit" then
+    loadBuildFromXML(req.xml, "build")
+    local ws = (req.set == 2 or req.set == 3) and req.set or 1
+    build.itemsTab.activeItemSet.weaponSet = ws
+    return spiritSupports(ws)
   end
   if req.cmd == "anoint" then
     loadBuildFromXML(req.xml, "build")

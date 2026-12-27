@@ -43,7 +43,7 @@ else{
 
   const box=document.createElement('dialog'); box.className='sqbox'; document.body.append(box);
   const card=(t,head)=>`<div><h4>${head}</h4>${t?`<div class="tip">${t.html}</div>`:'<p class="hint">Nothing yet.</p>'}</div>`;
-  function open(slot){
+  function openSquire(slot){ // not "open": a function in this block also replaces window.open
     const now=squireLines(load()[slot]), cur=now&&tip(now);
     // the stats on the item you have, to search for more of
     const stats=(now||[]).map(l=>clean(l)).map(text=>({id:TS[modNorm(text)],text,v:nums(text)})).filter(m=>m.id&&!/^Rarity/.test(m.text));
@@ -74,6 +74,6 @@ else{
     box.showModal();
   }
   const slotOf=e=>!e.target.closest('.tip,.sqbox')&&e.target.closest('.slot[data-slot^="Squire "]');
-  document.addEventListener('click',e=>{const s=slotOf(e);if(s)open(s.dataset.slot)});
-  document.addEventListener('keydown',e=>{const s=(e.key==='Enter'||e.key===' ')&&slotOf(e);if(s){e.preventDefault();open(s.dataset.slot)}});
+  document.addEventListener('click',e=>{const s=slotOf(e);if(s)openSquire(s.dataset.slot)});
+  document.addEventListener('keydown',e=>{const s=(e.key==='Enter'||e.key===' ')&&slotOf(e);if(s){e.preventDefault();openSquire(s.dataset.slot)}});
 }

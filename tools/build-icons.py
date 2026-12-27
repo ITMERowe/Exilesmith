@@ -1,6 +1,6 @@
 """Builds icons.js: a name -> poe2db image/page map. Reads ~40 poe2db listing pages (text only, 1s apart).
 Images are NOT downloaded; the viewer hotlinks them. Re-run after a new league to pick up new items."""
-import re, json, time, urllib.request
+import re, json, time, glob, urllib.parse, urllib.request
 from html.parser import HTMLParser
 
 PAGES = ["Unique_item", "Claws", "Daggers", "Wands", "One_Hand_Swords", "One_Hand_Axes", "One_Hand_Maces", "Sceptres",
@@ -30,8 +30,20 @@ for p in PAGES:
     for href, img in parser.out:
         slug = href.split("/")[-1].split("#")[0]
         if slug and not slug.startswith(("Unique", "Items")):
-            icons.setdefault(norm(slug), [slug, re.sub(r"\.webp$", "", img)])
+            icons.setdefault(norm(urllib.parse.unquote(slug)), [slug, re.sub(r"\.webp$", "", img)])
     print(p, len(parser.out), "->", len(icons)); time.sleep(1)
+
+# uniques the listing leaves out, or shows with plain base art: their own page names their picture
+for f in glob.glob("engine/pob/Data/Uniques/**/*.lua", recursive=True):
+    for name in re.findall(r"\[\[\r?\n([^\r\n]+)", open(f, encoding="utf-8").read()):
+        if "/Unique" in icons.get(norm(name), ["", ""])[1]: continue
+        slug = urllib.parse.quote(name.replace("'", "").replace(" ", "_"))
+        req = urllib.request.Request("https://poe2db.tw/us/" + slug, headers={"User-Agent": "icon-map-builder"})
+        try: html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "ignore")
+        except Exception as e: print("skip", name, e); continue
+        own = re.search(r"Art/2DItems/([\w/]+/Uniques?/\w+)</div>", html)
+        if own: icons[norm(name)] = [slug, own[1]]; print("own page", name, own[1])
+        time.sleep(1)
 
 assert len(icons) > 2000, len(icons)   # offline or blocked: keep the old file
 with open("web/icons.js", "w", encoding="utf-8") as f:

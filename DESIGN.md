@@ -47,7 +47,7 @@ Every UI rule lives in this file. Read it before any UI work. Update it in the s
 ## Layout
 
 - The top bar has the name on the left, the tabs in the middle of the window, and Load build and Settings on the right. The page has 20 px at the sides and 12 px at the top.
-- Build has three panels: equipment 320 px, results filling the rest, stats 320 px. Each panel scrolls by itself; the page does not.
+- Gear has two panels: equipment 320 px and results filling the rest. Stats are on Overview. Each panel scrolls by itself; the page does not.
 - Check item has a left column of at most 440 px and the verdicts beside it.
 - At 1100 px and below the panels stack in one column and the page scrolls.
 - Use the width: spread content sideways before it scrolls down. When space runs out, shrink gaps and text first, then restack; never let elements overlap, squash or clip.
@@ -66,7 +66,7 @@ Use these. Do not make a second version of any of them, and never leave a browse
 - Popovers (Upgrade filters, Load build, better supports, dropdown lists): `--panel`, a 1 px `--line` edge, shadow `0 12px 32px #0008`, opening 4 to 8 px from their button. Outside click and Escape close them; Escape closes the innermost one first.
 - Item popups are the one richer hover card, drawn like the game's item box. They show for the item, not while the pointer is on its Upgrade button.
 - Item popups can be hovered and tabbed into so their links work. Under 821px they are a sheet at the bottom, or at the top for items low on the screen.
-- Scrollbars are hidden until used: a bar shows while its area scrolls, for a second after, and under the pointer so it can be dragged. Its space is always kept, so nothing shifts. They are 6 px, rounded, with no track, and never touch a card's edge or corners. A bar sits 16 px inside its card with 8 px between it and the content.
+- Scrollbars are hidden until used: a bar shows while its area scrolls, for a second after, and under the pointer so it can be dragged. Its space is always kept, so nothing shifts. They are 6 px, rounded, with no track, and never touch a card's edge or corners. A bar sits 16 px inside its card with 8 px between it and the content. On Overview, where most lists fit without scrolling, the bar sits in the middle of the card's 16 px margin instead, so the content is the same distance from both edges.
 - The settings sheet opens from the right, below the top bar; no close button, click outside closes.
 - Pills are for a kind or a state (weapon type, source, verdict), never for decoration.
 
@@ -98,14 +98,28 @@ Use these. Do not make a second version of any of them, and never leave a browse
 - Result cards are dealt left to right, then top to bottom, best first; each stacks right under the one above it, so a tall card leaves no gap in its neighbours.
 - A result card's border takes its verdict colour: green upgrade or small upgrade, amber trade-off, red for a downgrade or a loss; "No real change" stays neutral.
 - A search that stopped early shows a short amber pill beside the slot's heading (`.stopped`), and its tooltip has the full reason. While the trade site's cooldown runs, the pill counts it down live and the Upgrade button becomes the same timer, disabled.
-- Gear rating: a plain "Rate gear" button beside the Equipment heading (only with a build loaded) fills the middle panel with one card per slot, biggest gain first: slot, a verdict pill (Empty or Upgrade first red, Worth upgrading amber, Small gain neutral, Good already green), the damage, effective HP and resistance it could gain, the stats to look for and the ones they replace, and a plain Upgrade button that opens that slot's search. Cards appear as each slot is rated.
+
+## Overview page
+
+- The first tab and the default view, written for a new player. The "Gear" tab (id `build`) keeps the item list and the Upgrade searches.
+- Three columns: Stats (320 px, numbers only), the middle, Skills (360 px: icon, name, DPS, support count; a damage skill with fewer than two supports says so in amber, and a row with damage opens that skill's supports). Under 1100 px they stack.
+- Middle, top card "Gear": the worn items laid out like the game's inventory (pictures only; item popup and Upgrade on hover; slots right of the middle open leftward). This card never scrolls, so popups are not cut off. The weapon-set switch sits in the card's heading row, on the right, so the inventory starts right under the heading.
+- To the inventory's right, against the card's right edge, the rating list: one bordered card with a 32 px row per slot (name, verdict, item icon inside a radial bar in the verdict colour, filled to the item's rating out of 100 = 1000/(10+gain score); an empty slot is 0; no number is shown). From 1101 to 1400 px wide the verdict sits under the name. Pointing at or focusing a row, or a gear row in Next steps, outlines that item in the inventory with the 2 px `--gold` ring a picked slot has; clicking either opens that item's upgrades on the Gear page.
+- How an item is rated. A better item is measured with what the character's level can realistically get: each stat at the middle of its best tier reached by that level, stats not rolling yet left out. Uniques balance both sides: the gain a rare's stats would bring is cut by what would be lost (a granted skill, utility ones included, 40-90% by its share of your damage; each effect line 15%, 7% if a notable or keystone on the passive tree also gives it, nothing once that node is taken; 90% at most; the advice says when an effect is on the tree), and the ring and verdict come from what is left. The advice names what a rare would lose; a granted-skill unique reads Keep (green, like Good already), or Check trade-off when the stat gain is still large; one worn only for its stats is rated like a rare, in the game's order.
+- Middle, bottom card "Next steps" (scrolls) has three parts. Stats: cards with a picture on the left (low resistances, the next three passives with their tree art, unused Spirit). Gear: rows for items worth replacing, with the item's picture and verdict; Show good gear (or picking a slot in the rating list) adds the rest. Skills: rows for damage skills short of supports, with the gem's picture and the gain, then Spirit skills with the supports worth adding: what the character is short of first (mana for the main skill, life recovery under 2% a second), then damage or effective HP, then the skill's own damage. They share the free Spirit and never suggest more than there is; a needed support that does not fit says how much Spirit to free. In a card 720 px or wider Gear takes a second column beside Stats and Skills, so at 1602x951 a usual list shows whole, without scrolling; narrower, the three stack in that order. A card or row is a line or two and a gain reads "+N% damage" in all three parts; the rest is in its hover hint (the shared `#hint`, so it also shows on keyboard focus), and clicking acts (passive plan, skill supports, gear upgrade).
+- Every list is one bordered card with rows split by rules and no gaps between them.
+- Rating the gear is the last part of calculating a build: one message ("Calculating with Path of Building…") stays up until the ratings are in. What is not ready shows as pulsing grey blocks (`.bone`), while the worn items stay on screen in full (they never fade in) in the shape of the row or card to come, never as text about waiting, and each part (ratings with Gear, Stats, Skills) appears whole, so rows never reorder while you read. The pulse stops under reduced motion.
+- An item's picture is its own: a unique by its name, anything else by its base type (`iconFor`, `icons.js`).
 
 ## Squire gear
 
-- Shown on the Build page under "Squire", after jewels, only when the build has Summon Squire: six small slots (two weapons, helmet, body armour, gloves, boots). Neither the build code nor Path of Building holds this gear, so each item is pasted and kept on this PC, one set for all builds.
+- Shown on the Build page under "Squire", after jewels, only when the build has Summon Squire: six small slots (two weapons, helmet, body armour, gloves, boots), 40 px at most so all six stay on one row. Neither the build code nor Path of Building holds this gear, so each item is pasted and kept on this PC, one set for all builds.
 - A slot opens a dialog: paste box, "Wearing" and "New" cards side by side, the current item's stats as tick boxes for a trade search. No damage or upgrade verdict, and the dialog says why.
 
 ## Skills page
+
+- A skill with no supports gets "Fill your two empty sockets with" above the single swaps: the pair and its combined gain. The popover ends by saying support gems are cut from Uncut Support Gems.
+- A Spirit skill has the same button. Its popover lists the supports to add, each with its gain, the reason in plain words and the Spirit it uses, then the free Spirit. What Path of Building cannot measure is not offered.
 
 - Two groups only: "Active skills" (left), then "Passive and Spirit skills" (right: those that reserve Spirit). Skills granted by items or the ascendancy sit in whichever fits; there is no group by source. A granted skill carries a neutral "from <item or passive node>" pill after its name; the Squire counts as passive. The Squire's row shows no damage figures and no support button (Path of Building would rate its skill as yours). In a narrow column a long name stays readable and its pills drop to the next line.
 - A triggered skill with no rate of its own (Storm Caster, Bloodstalker's dagger) shows damage per hit, marked "Per hit" under its name, with no bar; its support gains are per hit and say so.
@@ -116,6 +130,8 @@ Use these. Do not make a second version of any of them, and never leave a browse
 - Skill and support gems show their poe2db icon in a round frame ringed in the gem's attribute colour (`gemicons.js`, built by `tools/build-gem-icons.js`). The images are linked from poe2db, never stored in the repo; a support gem is its icon alone and shows its name in a pill when hovered or focused; the ring and the pill take the gem's attribute colour (red Strength, green Dexterity, blue Intelligence); a gem with no icon shows its name.
 
 ## Passive tree page
+
+- The buttons are "Plan next points", "Swap points" and "Anointment". The plan is a numbered route of up to about 20 points, each step measured on top of the ones before; picking a step draws the gold path up to it.
 
 - The passive tree has no colour legend; a node's tooltip names its weapon set.
 - The passive tree's node list is in three dropdowns (ascendancy notables and keystones open, other notables closed; small ascendancy nodes are not listed), ascendancy then keystones then notables, each nearest to the starting point first. Each node has its poe2db icon (path in `tree.js`, linked not stored) in a round frame ringed orange for a keystone and gold for a notable; the anointed notable carries an "Anointed" pill.

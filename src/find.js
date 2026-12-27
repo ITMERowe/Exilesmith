@@ -6,9 +6,10 @@ const { listingToItem } = require('../upgrade-checker/src/core/listing.js');
 const { buildStatIndex } = require('../upgrade-checker/src/core/trade/stats.js');
 const verdict = require('../upgrade-checker/src/core/pobverdict.js');
 const stone = require('./stonefist.js');
+const { obtainable } = require('./obtainable.js');
 const API = 'https://www.pathofexile.com/api/trade2', LEAGUE = 'Conquerors of Wraeclast';
 
-let last = 0, statIndex = null;
+let last = 0, statIndex = null, statsAsked = null;
 // how long to hold off so the next request stays inside the windows the site says it allows ("max:seconds:penalty")
 function waitFor(headers) {
   let ms = 0;
@@ -186,11 +187,13 @@ async function prepare(engine, xml, slot) {
 
   // upgrade-checker's signed-out rule (trade/queries.js countOnly): N of your key stats at half a good roll or better.
   // PoB gives each stat's typical gain ("mean") and gain per point ("weight"), so mean/weight is a typical roll.
-  statIndex = statIndex || buildStatIndex(await call('/data/stats'));
+  // two ratings may start at once: the list is still asked for once
+  statsAsked = statsAsked || call('/data/stats').then(buildStatIndex).catch((e) => { statsAsked = null; throw e; });
+  statIndex = await statsAsked;
   const names = new Map(statIndex.all.map((e) => [e.id, e.text]));
   const isShort = (m) => +short.some((e) => names.get(m.id) === `#% to ${e} Resistance`);
   // every stat worth having on this slot, best first
-  const mods = (pq.modWeights || []).filter((m) => m.id.startsWith('explicit.') && m.weight > 0 && names.has(m.id) && rolls(slot, names.get(m.id)) && !/ and .*(Resistances|Strength|Dexterity|Intelligence)/.test(names.get(m.id))).sort((a, b) => b.mean - a.mean)
+  const mods = (pq.modWeights || []).filter((m) => m.id.startsWith('explicit.') && m.weight > 0 && names.has(m.id) && rolls(slot, names.get(m.id)) && !/ and .*(Resistances|Strength|Dexterity|Intelligence)/.test(names.get(m.id))).sort((a, b) => b.mean - a.mean || (a.id < b.id ? -1 : 1)) // equal stats come in a random order
     .sort((a, b) => isShort(b) - isShort(a))
     .map((m) => ({ id: m.id, text: names.get(m.id), roll: m.mean / m.weight }));
   const key = slot === 'Gloves' && stone.has(xml) ? await stoneKey(engine, xml)
@@ -259,7 +262,11 @@ async function rate(engine, xml, slot) {
   const { st, mods } = await prepare(engine, xml, slot);
   const item = parts(saved);
   // only ordinary affixes, not one-off special mods
-  const pool = mods.filter((m) => AFFIX[norm(m.text.replace(/ \(Local\)$/i, ''))]).slice(0, 16).map(modLine);
+  // measured against what your level can realistically get, not against the best the game has
+  const level = Number((xml.match(/<Build\b[^<>]*?\blevel="(\d+)"/) || [])[1]) || 100;
+  const pool = mods.filter((m) => AFFIX[norm(m.text.replace(/ \(Local\)$/i, ''))])
+    .map((m) => { const roll = obtainable(slot, m.text, level); return roll === undefined ? m : roll && { ...m, roll }; })
+    .filter(Boolean).slice(0, 16).map(modLine);
   if (!item || !pool.length) return { ok: false, error: 'Path of Building found no stat that helps here.' };
   const read = (sets) => engine.evalItems(sets.map((set) => ({ slot, text: [...item.head, ...set].join('\n') })));
   const [now] = await engine.evalItems([{ slot, text: [...item.head.map((l) => (item.unique ? l.replace('Rarity: RARE', 'Rarity: UNIQUE') : l)), ...item.own].join('\n') }]);
@@ -280,7 +287,11 @@ async function rate(engine, xml, slot) {
     best = pick; set = pick.set;
   }
   const gain = best.score > 0;
-  return { ok: true, score: gain ? best.score : 0, dps: gain ? best.dps.pct : 0, ehp: gain ? best.ehp.pct : 0, res: gain ? best.resGain : 0, unique: item.unique,
+  // what a rare can't bring: skills the unique grants, and effects. A plain number line (life, spirit, damage) is
+  // only a stat, which the comparison already weighs, so a unique worn for its stats is rated like anything else.
+  const grants = item.unique ? [...item.head, ...item.own].map((l) => (l.match(/Grants Skill: Level \d+ (.+)/) || [])[1]).filter(Boolean) : [];
+  const only = item.unique ? item.own.map(shown).filter((l) => !/^([+-]?\d|Adds |Leeches |Gain |Grants Skill)/.test(l)) : [];
+  return { grants, only, ok: true, score: gain ? best.score : 0, dps: gain ? best.dps.pct : 0, ehp: gain ? best.ehp.pct : 0, res: gain ? best.resGain : 0, unique: item.unique,
     mods: gain ? set.filter((l) => !item.own.includes(l)) : [], drop: gain && !item.unique ? item.own.filter((l) => !set.includes(l)).map(shown) : [] };
 }
 
