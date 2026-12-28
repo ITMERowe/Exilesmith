@@ -21,13 +21,12 @@ const assert = require('assert'), http = require('http');
   assert.strictEqual(squireNear(b('')), b(`<Config>${one}</Config>`));
   for (const x of [b(two('', ''), 'false'), b(two('', ''), 'true', 2)]) assert.strictEqual(squireNear(x), x); // switched off, or in a skill set not in use
 }
-{ // Rage is full only when something keeps feeding it, unless the build says how much
-  const { fullRage } = require('../src/find.js'), on = '<Input name="multiplierRage" number="30"/>', gem = (id) => `<Gem enabled="true" skillId="${id}"/>`;
-  const b = (skills, conf = '', item = '') => `<PathOfBuilding2><Build mainSocketGroup="1"/><Tree activeSpec="1"><Spec nodes="1"></Spec></Tree><Skills activeSkillSet="1"><SkillSet id="1">${skills.map((s) => `<Skill enabled="true">${s.map(gem).join('')}</Skill>`).join('')}</SkillSet></Skills><Items activeItemSet="1"><Item id="4">\nRarity: RARE\n${item}\n</Item><ItemSet id="1"><Slot name="Weapon 1" itemId="4"/></ItemSet></Items><Config>${conf}</Config></PathOfBuilding2>`;
-  const flick = ['FlickerStrikePlayer'], hit = '{fractured}Gain 1 Rage on Melee Hit', yes = (...a) => assert.strictEqual(fullRage(b(...a)), b(a[0], on, a[2])), no = (...a) => assert.strictEqual(fullRage(b(...a)), b(...a));
-  yes([flick, ['EternalRagePlayer']]); yes([['FlickerStrikePlayer', 'SupportRagePlayerThree']]); yes([flick], '', hit);
-  no([flick]); no([flick, ['ViperStrikePlayer', 'SupportRagePlayerThree']]); no([['SpiralVolleyPlayer']], '', hit); no([['FlickerStrikePlayer', 'SupportRageforgedPlayerTwo']], '', hit);
-  no([flick, ['EternalRagePlayer']], '<Input name="multiplierRage" number="0"/>');
+{ // a build gets the fight poe.ninja assumes, except what the player set and in poe.ninja's own exports
+  const { asNinja } = require('../src/find.js'), b = (conf) => `<PathOfBuilding2><Config>${conf}</Config></PathOfBuilding2>`, on = [['multiplierRage', 30], ['conditionMoving', true]];
+  const rage = '<Input name="multiplierRage" number="30"/>', moving = '<Input name="conditionMoving" boolean="true"/>', own = '<Input name="multiplierRage" number="0"/>', ninja = '<Input name="skill_number" number="1"/>';
+  assert.strictEqual(asNinja(b(''), on), b(moving + rage));
+  assert.strictEqual(asNinja(b(own), on), b(moving + own));
+  assert.strictEqual(asNinja(b(ninja), on), b(ninja));
 }
 { // a trade listing's text, for the popup on an upgrade's picture
   const { squireLines } = require('../web/squire.js');
@@ -77,6 +76,23 @@ assert.deepStrictEqual(item, { unique: false, head: ['Rarity: RARE', 'Name', "Fa
 const full = ['+9 to maximum Mana', '+9 to maximum Life', '50% increased Armour'];
 assert(variants(full, ['+80 to maximum Life']).every((s) => s.length === 3 && s[1] === '+80 to maximum Life')); // the same stat is replaced, not doubled
 assert(!variants(full, ['+90 to Evasion Rating']).some((s) => s.length === 4)); // no fourth prefix
+
+// replacing an item takes the skill it gives with it: the group goes, and the main skill's number follows
+{
+  const { dropSkills, lessen } = require('../src/find.js');
+  const g = (src, id) => `<Skill enabled="true"${src ? ` source="Item:${src}:X"` : ''}><Gem enabled="true" skillId="${id}"/></Skill>`;
+  const b = (main) => `<PathOfBuilding2><Build mainSocketGroup="${main}"/><Items activeItemSet="1"><Item id="8">\nRarity: UNIQUE\nX\nImplicits: 2\nGrants Skill: Level 17 Arctic Cyclone\n+1 to Dexterity\n</Item><ItemSet id="1"><Slot itemId="8" name="Weapon 2"/></ItemSet></Items><Skills activeSkillSet="1"><SkillSet id="1">${g(4, 'A')}${g(8, 'B')}${g('', 'C')}</SkillSet></Skills></PathOfBuilding2>`;
+  const d = dropSkills(b(3), 'Weapon 2');
+  assert.deepStrictEqual([d.names, d.lostMain, d.unique], [['Arctic Cyclone'], false, true]);
+  assert(/mainSocketGroup="2"/.test(d.xml) && /Implicits: 1\n\+1 to Dex/.test(d.xml) && !d.xml.includes('"B"') && d.xml.includes('"A"') && d.xml.includes('"C"'));
+  assert.strictEqual(dropSkills(b(2), 'Weapon 2').lostMain, true);
+  assert.strictEqual(dropSkills(b(1).replace(/Grants.*\n/, ''), 'Weapon 2'), null);
+  const swap = (o) => ({ keep: 0.5, gone: (t) => (t === 'same' ? undefined : ['x']), ...o }), up4 = { score: 4, verdict: 'upgrade', breaks: [] };
+  assert.deepStrictEqual(lessen(up4, swap(), ''), { ...up4, score: 2, verdict: 'small' });
+  assert.strictEqual(lessen(up4, swap(), 'same'), up4);
+  assert.strictEqual(lessen({ ...up4, verdict: 'risky', breaks: ['Life leech drops 100%'] }, swap({ lostMain: true }), '').verdict, 'tradeoff');
+  assert.strictEqual(lessen({ ...up4, verdict: 'risky', breaks: ['Not enough Strength'] }, swap({ lostMain: true }), '').verdict, 'risky');
+}
 
 // a jewel is read from the socket in the tree in use
 {

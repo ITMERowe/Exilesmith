@@ -4,7 +4,7 @@
 'use strict';
 const { listingToItem } = require('../upgrade-checker/src/core/listing.js');
 const { buildStatIndex } = require('../upgrade-checker/src/core/trade/stats.js');
-const verdict = require('../upgrade-checker/src/core/pobverdict.js');
+const verdict = require('../upgrade-checker/src/core/pobverdict.js'), runes = require('./runes.js');
 const stone = require('./stonefist.js');
 const { obtainable, baseTags } = require('./obtainable.js');
 const API = 'https://www.pathofexile.com/api/trade2', LEAGUE = 'Conquerors of Wraeclast';
@@ -27,10 +27,11 @@ const hold = {}; // search and fetch are limited separately
 // The site also cuts off with no warning headers after some two dozen requests in half a minute, so stay well under
 const BURST = 15, SPAN = 60000, sent = [];
 const paced = (now) => (sent.length < BURST ? 0 : sent[sent.length - BURST] + SPAN - now);
-// One budget for searches and fetches together: on 2026-12-22 the site refused the 31st search-or-fetch inside five minutes, with no header that warns of it.
-// spent5 holds when each request went in the last five minutes: ours, and other programs' on this connection as far as the site's counters show them.
-const BUDGET = 28, WINDOW = 300000, spent5 = [], others = {};
-const room = (now) => { while (spent5.length && spent5[0] <= now - WINDOW) spent5.shift(); return spent5.length < BUDGET ? 0 : spent5[spent5.length - BUDGET] + WINDOW - now; };
+// One budget for every request. The site also refuses by a rule none of its headers show: its exact form is not known. It refused at 28 to 32 requests in 15 minutes.
+// shortcut: 20 in 15 minutes keeps well below that (28 was still refused, 2026-12-28); lower it if trade-log.txt shows more refusals
+// spent5 holds when each request went in that time: ours, and other programs' on this connection as far as the site's five-minute counters show them.
+const BUDGET = 20, WINDOW = 300000, OURS = 900000, spent5 = [], others = {};
+const room = (now) => { while (spent5.length && spent5[0] <= now - OURS) spent5.shift(); return spent5.length < BUDGET ? 0 : spent5[spent5.length - BUDGET] + OURS - now; };
 const trail = {}; // when each kind was sent in the last five minutes, to set beside the site's own count
 const tally = { search: 0, fetch: 0, data: 0, memo: 0 }; // requests sent by kind, and answers taken from memory
 let calls = 0, waiting = null; // requests sent so far; the wait now in progress
@@ -43,7 +44,7 @@ if (STATE) try {
   sent.push(...(Array.isArray(s.sent) ? s.sent : []).filter((t) => t > now - SPAN).slice(-BURST));
   for (const k of ['search', 'fetch', 'data']) if (Number(s.hold?.[k]) > now) hold[k] = Number(s.hold[k]);
   last = Math.max(0, ...sent);
-  spent5.push(...(Array.isArray(s.spent5) ? s.spent5 : []).filter((t) => t > now - WINDOW));
+  spent5.push(...(Array.isArray(s.spent5) ? s.spent5 : []).filter((t) => t > now - OURS));
   for (const [into, from] of [[trail, s.trail], [others, s.others]]) for (const k of Object.keys(from || {})) into[k] = (from[k] || []).filter((t) => t > now - WINDOW);
 } catch (_) { /* no saved state yet */ }
 const save = () => { if (STATE) try { fs.mkdirSync(require('path').dirname(STATE), { recursive: true }); fs.writeFileSync(STATE, JSON.stringify({ blocked, sent, hold, spent5, trail, others })); } catch (_) { /* best effort */ } };
@@ -58,7 +59,7 @@ async function call(path, body) {
   waiting = null;
   last = Date.now();
   if (sent.push(last) > BURST) sent.shift();
-  if (kind !== 'data') spent5.push(last); // the stat list is left out: the refusal came after 30 searches and fetches plus one stat list
+  spent5.push(last); // the stat list counts too, but never waits for room: the gear rating needs it
   calls++; tally[kind] = (tally[kind] || 0) + 1;
   (trail[kind] = (trail[kind] || []).filter((t) => t > last - SPAN * 5)).push(last);
   save(); // before sending too: a restart during the request must not forget it
@@ -78,6 +79,17 @@ async function call(path, body) {
   save();
   if (j && j.error && /complex/i.test(j.error.message)) return { tooComplex: true };
   if (!r.ok || !j) throw new Error(`The trade site refused the request (${r.status}${j && j.error ? ': ' + j.error.message : ''}).`);
+  return j;
+}
+// The site's stat list, kept a day beside the saved state: a restart costs no request, and gear is still rated while the site has us blocked
+const STATS = STATE && require('path').join(require('path').dirname(STATE), 'trade-stats.json');
+async function statList() {
+  let old = null, age = Infinity;
+  if (STATS) try { age = Date.now() - fs.statSync(STATS).mtimeMs; old = JSON.parse(fs.readFileSync(STATS, 'utf8')); } catch (_) { /* not kept yet, or damaged: ask again */ }
+  if (old && age < 86400000) return old;
+  const j = await call('/data/stats').catch((e) => { if (old) return null; throw e; });
+  if (!j || !Array.isArray(j.result)) return old || j;
+  if (STATS) try { fs.mkdirSync(require('path').dirname(STATS), { recursive: true }); fs.writeFileSync(STATS, JSON.stringify(j)); } catch (_) { /* best effort */ }
   return j;
 }
 // what the page shows while it waits: seconds left of a block or a pause, and which rule
@@ -188,7 +200,7 @@ async function prepare(engine, xml, slot) {
   // upgrade-checker's signed-out rule (trade/queries.js countOnly): N of your key stats at half a good roll or better.
   // PoB gives each stat's typical gain ("mean") and gain per point ("weight"), so mean/weight is a typical roll.
   // two ratings may start at once: the list is still asked for once
-  statsAsked = statsAsked || call('/data/stats').then(buildStatIndex).catch((e) => { statsAsked = null; throw e; });
+  statsAsked = statsAsked || statList().then(buildStatIndex).catch((e) => { statsAsked = null; throw e; });
   statIndex = await statsAsked;
   const names = new Map(statIndex.all.map((e) => [e.id, e.text]));
   const isShort = (m) => +short.some((e) => names.get(m.id) === `#% to ${e} Resistance`);
@@ -211,7 +223,7 @@ const sideOf = (line) => AFFIX[norm(plainLine(line))];
 // a saved line as the game shows it: each range at its roll
 const shown = (line) => {
   const at = Number((line.match(/\{range:([\d.]+)/) || [])[1] ?? 0.5);
-  return line.replace(/\{[^}]*\}/g, '').replace(/\((\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\)/g, (_, a, b) => Math.round(Number(a) + (b - a) * at));
+  return line.replace(/\{[^}]*\}/g, '').replace(/\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)/g, (_, a, b) => Math.round(Number(a) + (b - a) * at));
 };
 
 // the saved item as its header (implicits and augments included) and its own modifiers
@@ -254,13 +266,147 @@ function variants(set, pool) {
   return out;
 }
 
-async function rate(engine, xml, slot) {
+// The skills an item gives leave with it, but Path of Building's quick comparison still counts them. So a replacement is
+// judged in the build without them (dropSkills), against the build as it is.
+const grantsOf = (text) => [...String(text).matchAll(/Grants Skill: (?:Level \d+ )?([^\n]+)/g)].map((m) => m[1].replace(/&(apos|quot|lt|gt|amp);/g, (_, e) => ENTITY[e]).trim());
+function dropSkills(xml, slot) {
+  const text = slotText(xml, slot), names = [...new Set(grantsOf(text))];
+  if (!names.length) return null;
+  const id = text.match(/<Item id="(\d+)"/)[1], lines = text.split('\n'), at = lines.findIndex((l) => /^\s*Implicits: \d+/.test(l)), n = at < 0 ? 0 : +lines[at].match(/\d+/)[0];
+  const gone = (l) => /Grants Skill: /.test(l), inside = lines.slice(at + 1, at + 1 + n).filter(gone).length;
+  if (at >= 0) lines[at] = lines[at].replace(/\d+/, n - inside);
+  let out = xml.replace(text, () => lines.filter((l) => !gone(l) && !/<ModRange\b/.test(l)).join('\n'));
+  const [from, to] = activeBlock(out, 'SkillSet', 'Skills', 'activeSkillSet');
+  const main = Number((out.match(/<Build\b[^<>]*\bmainSocketGroup="(\d+)"/) || [])[1]) || 1;
+  let k = 0, before = 0, lostMain = false;
+  const skills = out.slice(from, to).replace(/<Skill\b[^<>]*?(?:\/>|>[\s\S]*?<\/Skill>)/g, (g) => {
+    k++;
+    if (!new RegExp(`^<Skill\\b[^<>]*\\bsource="Item:${id}:`).test(g)) return g;
+    if (k === main) lostMain = true; else if (k < main) before++;
+    return '';
+  });
+  out = out.slice(0, from) + skills + out.slice(to);
+  return { xml: mainGroup(out, lostMain ? 1 : main - before), names, lostMain, unique: /^\s*Rarity: UNIQUE/m.test(text) };
+}
+// an item's lines as the game reads them: only the variant chosen, without Path of Building's marks
+function itemLines(text) {
+  const lines = String(text).replace(/&(apos|quot|lt|gt|amp);/g, (_, e) => ENTITY[e]).split('\n').map((l) => l.trim());
+  const on = lines.flatMap((l) => (l.match(/^Selected (?:Alt )?Variant[^:]*: (\d+)/) || []).slice(1));
+  return lines.filter((l) => { const v = l.match(/\{variant:([\d,]+)\}/); return !v || !on.length || v[1].split(',').some((n) => on.includes(n)); }).map((l) => l.replace(/\{[^}]*\}/g, ''));
+}
+// Gear that takes away another slot, or that lets you hold what you hold. What comes off with it, or for it, counts in every comparison.
+const WORN = ['Helmet', 'Body Armour', 'Gloves', 'Boots', 'Amulet', 'Ring 1', 'Ring 2', 'Ring 3', 'Belt'], OFF = { 'Body Armour': 'Your body armour comes off', 'Ring 1': 'Your other ring comes off', 'Ring 2': 'Your other ring comes off', 'Ring 3': 'Your other ring comes off', 'Weapon 2': 'Your off-hand weapon comes off' };
+const blocks = (slot, text) => itemLines(text).flatMap((l) => (/^Can.t use Body Armour/.test(l) ? ['Body Armour'] : /^Can.t use other Rings/.test(l) ? ['Ring 1', 'Ring 2', 'Ring 3'].filter((s) => s !== slot) : []));
+// a passive taken in the tree in use
+function taken(xml, node) {
+  const specs = xml.match(/<Spec\b[^<>]*>/g) || [], spec = specs[Number((xml.match(/<Tree\b[^<>]*?\bactiveSpec="(\d+)"/) || [])[1]) - 1] || specs[0] || '';
+  return new RegExp(`\\bnodes="(?:[^"]*,)?${node}[,"]`).test(spec);
+}
+// Unfurled Finger opens a third ring slot; Smith's Masterwork allows only a Normal body armour, which Path of Building does not enforce
+const thirdRing = (xml) => taken(xml, 34785), normalOnly = (xml) => taken(xml, 9988);
+// { slot: the name of the worn item that blocks it }
+function blockedBy(xml) {
+  const by = {};
+  for (const slot of WORN) if (!by[slot]) { const text = slotText(xml, slot), l = itemLines(text), at = l.findIndex((x) => /^Rarity: /.test(x)); for (const s of blocks(slot, text)) if (s !== 'Ring 3' || thirdRing(xml)) by[s] = l[at + 1]; }
+  return by;
+}
+const GIANT = /^(Giant's Blood|You can wield Two-Handed Axes, Maces and Swords in one hand)$/, FREE = /without being connected to your tree|^Can Allocate Passive Skills from the .+ starting point/;
+// every slot and allocated jewel socket that holds something
+const holding = (xml) => [...WORN, ...[...xml.slice(...activeBlock(xml, 'Spec', 'Tree', 'activeSpec')).matchAll(/<Socket\b[^<>]*>/g)].map((m) => (m[0].match(/\bnodeId="(\d+)"/) || [])[1]).filter((n) => n && taken(xml, n)).map((n) => 'Jewel ' + n)].filter((s) => slotText(xml, s));
+// keystones(xml, slot)(text): the keystones that come or go with this item, unless the tree or another item gives them anyway;
+// and the anointments that go with it (the amulet's own moves to the new amulet: callers take it off first)
+const KEYSTONES = new Map(Object.entries(new Function(require('fs').readFileSync(require('path').join(__dirname, '../web/tree.js'), 'utf8') + ';return TREE')().nodes).filter(([, n]) => n[2] === 2).map(([id, n]) => [n[3], id]));
+function keystones(xml, slot) {
+  const of = (text) => itemLines(text).map((l) => l.replace(/ \((?:rune|implicit|enchant|crafted|fractured|desecrated)\)$/, '')).filter((l) => KEYSTONES.has(l));
+  const had = of(slotText(xml, slot)), else_ = new Set(holding(xml).filter((s) => s !== slot).flatMap((s) => of(slotText(xml, s)))), only = (k) => !else_.has(k) && !taken(xml, KEYSTONES.get(k));
+  const anoints = /^Jewel /.test(slot) ? [] : itemLines(slotText(xml, slot)).filter((l) => l.startsWith('Allocates '));
+  return (text) => { const has = of(text); return [...had.filter((k) => !has.includes(k) && only(k)).map((k) => 'Loses ' + k), ...anoints.filter((l) => !itemLines(text).includes(l)).map((l) => 'Loses the anointment ' + l.slice(10)), ...has.filter((k) => !had.includes(k) && only(k)).map((k) => 'Gains ' + k)]; };
+}
+// takesOff(xml, slot)(text): the other slots emptied when this item goes in that slot. A jewel that holds up passives names its own socket.
+function takesOff(xml, slot) {
+  const giant = (text) => itemLines(text).some((l) => GIANT.test(l)), worn = slotText(xml, slot), jewel = /^Jewel /.test(slot), held = jewel ? itemLines(worn).filter((l) => FREE.test(l)) : [];
+  const hands = giant(worn) && !taken(xml, 32349) && !holding(xml).some((s) => s !== slot && giant(slotText(xml, s)))
+    ? ['', ' Swap', ' Set 3'].filter((x) => { const two = ['Weapon 1', 'Weapon 2'].map((w) => slotText(xml, w + x)); return two.every(Boolean) && two.some((t) => /^two hand (sword|axe|mace)$/.test(baseTags(itemLines(t))?.type)); }).map((x) => 'Weapon 2' + x) : [];
+  return (text) => [...blocks(slot, text).filter((s) => slotText(xml, s)), ...(giant(text) ? [] : hands), ...(jewel && held.length && !held.every((l) => itemLines(text).includes(l)) ? [slot] : [])];
+}
+// the build with those slots emptied, and the skills that went with them
+function emptied(xml, slots) {
+  const names = [];
+  for (const slot of slots) {
+    const drop = dropSkills(xml, slot), node = (slot.match(/^Jewel (\d+)$/) || [])[1];
+    if (drop) { xml = drop.xml; names.push(...drop.names); }
+    if (node) { xml = xml.replace(new RegExp(`<Socket\\b(?=[^<>]*\\bnodeId="${node}")[^<>]*>`, 'g'), (t) => t.replace(/\bitemId="\d+"/, 'itemId="0"')); continue; }
+    const [from, to] = activeBlock(xml, 'ItemSet', 'Items', 'activeItemSet');
+    xml = xml.slice(0, from) + xml.slice(from, to).replace(/<Slot\b[^<>]*>/g, (t) => (t.includes(`name="${slot}"`) ? t.replace(/\bitemId="\d+"/, 'itemId="0"') : t)) + xml.slice(to);
+  }
+  return { xml, names };
+}
+const unblocked = (xml) => emptied(xml, Object.keys(blockedBy(xml))).xml;
+const mainGroup = (xml, n) => xml.replace(/(<Build\b[^<>]*?\bmainSocketGroup=")\d+/, `$1${n}`);
+// loss, from serve.js: { xml: the build without the skills, unique, lost: [{ name, dps, share, main }], into }
+async function swapper(engine, xml, slot, loss) {
+  const off = takesOff(xml, slot), keys = keystones(xml, slot), stops = (r) => (r.stops || []).map((n) => `Stops ${n}`);
+  // each item judged in the build as it would be with that item in it: base(item) picks the build and what it is compared with
+  const each = async (items, base) => {
+    const out = new Array(items.length), sets = new Map();
+    items.forEach((x, i) => { const same = base(x), o = off(x.text), k = same + '|' + o; (sets.get(k) || sets.set(k, { same, o, at: [] }).get(k)).at.push(i); });
+    for (const { same, o, at } of [...sets.values()].sort((x, y) => x.same - y.same || y.o.length - x.o.length)) {
+      const mine = at.map((i) => items[i]), from = same ? xml : loss.xml, build = o.length ? emptied(from, o) : { xml: from, names: [] };
+      let before = same ? now?.before : cut;
+      if (o.length && !before) { await engine.loadBuild(xml); before = (await engine.evalItems(mine.slice(0, 1)))[0]?.before; }
+      await engine.loadBuild(build.xml);
+      const lost = [...new Set(o.map((s) => OFF[s.replace(/ (Swap|Set 3)$/, '')] || 'The passives this jewel holds up go too'))].concat([...new Set(build.names)].map((n) => `Removes ${n}`));
+      (await engine.evalItems(mine)).forEach((r, j) => { const left = r?.ok ? [...(skills(mine[j].text) || []), ...lost] : [], gone = r?.ok ? [...left, ...keys(mine[j].text), ...stops(r).filter((s) => !left.some((l) => l.startsWith(s.replace('Stops', 'Removes'))))] : []; out[at[j]] = r && r.ok ? { ...r, before: before || r.before, ...(gone.length && { gone }) } : r; });
+    }
+    if (!loss) await engine.loadBuild(xml); // the caller goes on in the build it loaded
+    return out;
+  };
+  let now, cut, skills = () => undefined;
+  if (!loss) return { run: (items) => each(items, () => true), keep: 1, cost: 0, gone: () => undefined };
+  const worn = [{ slot, text: slotText(xml, slot).split('\n').filter((l) => !/^\s*</.test(l)).join('\n').replace(/&(apos|quot|lt|gt|amp);/g, (_, e) => ENTITY[e]) }];
+  await engine.loadBuild(xml);
+  const [a] = await engine.evalItems(worn);
+  await engine.loadBuild(loss.xml);
+  const [b] = await engine.evalItems(worn);
+  if (!a?.ok || !b?.ok) throw new Error((a?.ok ? b : a)?.error || 'Path of Building could not read the item you wear.');
+  // when what is left hits harder than the skill that goes, that skill was there all along: no gain of the new item
+  const diff = judge(a.before, b.before, {}).score, before = diff > 0 ? b.before : a.before, cost = Math.min(0, diff), share = Math.max(0, ...loss.lost.map((l) => l.share));
+  const has = (text) => loss.lost.every((l) => grantsOf(text).some((g) => g.startsWith(l.name)));
+  now = a; cut = before;
+  skills = (text) => (has(text) ? undefined : loss.lost.map((l) => `Removes ${l.name}${l.main ? `, your main skill.${loss.into ? ` Compared using ${loss.into}` : ''}` : l.share >= 0.05 ? ` (${Math.round(l.dps).toLocaleString('en')} damage)` : ''}`));
+  return {
+    now: before, cost, lostMain: loss.lost.some((l) => l.main),
+    // a second damage skill or a movement skill moves no number, so a unique's counts here the way the gear rating counts it
+    keep: loss.unique && cost > -1 ? 1 - (0.4 + 0.5 * share) : 1,
+    gone: skills,
+    // one that gives the same skills keeps them, so it is judged in the build as it is
+    run: (items) => each(items, (x) => has(x.text)),
+  };
+}
+// a gain worth less because of what leaves with the item
+function lessen(v, swap, text) {
+  const gone = swap.gone(text), { keep } = swap;
+  if (!gone || !(v.score > 0)) return v;
+  // playing another skill is a choice to weigh, whatever it gains; its leech differs because the skill does
+  if (swap.lostMain) return /^(upgrade|small|risky)$/.test(v.verdict) && v.breaks.every((b) => /^Life leech/.test(b)) ? { ...v, verdict: 'tradeoff', breaks: [] } : v;
+  if (keep === 1) return v;
+  const score = Math.round(v.score * keep * 10) / 10;
+  return { ...v, score, ...(/^(upgrade|small)$/.test(v.verdict) && { verdict: score >= 3 ? 'upgrade' : score >= 1 ? 'small' : 'same' }) };
+}
+
+async function rate(engine, xml, slot, loss) {
   if (slot === 'Gloves' && stone.has(xml)) return { ok: false, error: 'Way of the Stonefist rewrites gloves, so they are not rated.' };
   if (slot === 'Amulet') xml = bare(xml);
   const saved = slotText(xml, slot);
   if (!saved) return { ok: false, error: 'Nothing is worn there.' };
-  const { st, mods } = await prepare(engine, xml, slot);
   const item = parts(saved);
+  if (loss && slot === 'Amulet') loss = { ...loss, xml: bare(loss.xml) };
+  if (!item?.unique) loss = null; // a better rare is built on the same base, which gives the same skill
+  // what lets you hold two two-handers stays on a rare; a rare in place of a unique that does it loses the off-hand
+  const off = takesOff(xml, slot)('');
+  if (off.length && item?.unique) loss = { lost: [], ...loss, xml: emptied(loss ? loss.xml : xml, off).xml };
+  else if (off.length && item) { const kept = item.own.filter((l) => GIANT.test(shown(l))); item.head.push(...kept); item.own = item.own.filter((l) => !kept.includes(l)); }
+  const swap = await swapper(engine, xml, slot, loss), { st, mods } = await prepare(engine, loss ? loss.xml : xml, slot);
   // only ordinary affixes, not one-off special mods
   // measured against what your level can realistically get, not against the best the game has
   const level = Number((xml.match(/<Build\b[^<>]*?\blevel="(\d+)"/) || [])[1]) || 100;
@@ -272,6 +418,7 @@ async function rate(engine, xml, slot) {
   const read = (sets) => engine.evalItems(sets.map((set) => ({ slot, text: [...item.head, ...set].join('\n') })));
   const [now] = await engine.evalItems([{ slot, text: [...item.head.map((l) => (item.unique ? l.replace('Rarity: RARE', 'Rarity: UNIQUE') : l)), ...item.own].join('\n') }]);
   if (!now?.ok) return { ok: false, error: now?.error || 'Path of Building could not read this item.' };
+  if (swap.now) now.after = swap.now;
   const opts = { ignoreChaos: verdict.hasCI(st) };
   let set = item.unique ? [] : item.own, best = item.unique ? { score: -Infinity } : { score: 0 };
   for (let round = 0; round < 6; round++) {
@@ -299,8 +446,10 @@ async function rate(engine, xml, slot) {
   // what a rare can't bring: skills the unique grants, and effects. A plain number line (life, spirit, damage) is
   // only a stat, which the comparison already weighs, so a unique worn for its stats is rated like anything else.
   const grants = item.unique ? [...item.head, ...item.own].map((l) => (l.match(/Grants Skill: Level \d+ (.+)/) || [])[1]).filter(Boolean) : [];
-  const only = item.unique ? item.own.map(shown).filter((l) => !/^([+-]?\d|Adds |Leeches |Gain |Grants Skill)/.test(l)) : [];
-  return { grants, only, has, ok: true, score: gain ? best.score : 0, dps: gain ? best.dps.pct : 0, ehp: gain ? best.ehp.pct : 0, res: gain ? best.resGain : 0, unique: item.unique,
+  // except one Path of Building cannot read, which counts for nothing there
+  const chosen = new Set(itemLines(saved)), plain = (l) => l.replace(/\{[^}]*\}/g, '');
+  const only = item.unique ? item.own.filter((l) => chosen.has(plain(l)) && ((now.unread || []).includes(plain(l)) || !/^([+-]?\d|Adds |Leeches |Gain |Grants Skill)/.test(shown(l)))).map(shown).filter((l) => !/^(Grants Skill|Can.t use )/.test(l)) : [];
+  return { grants, only, blocks: blocks(slot, saved), takes: off.map((s) => OFF[s.replace(/ (Swap|Set 3)$/, '')]), has, cost: swap.cost, into: loss?.into, ok: true, score: gain ? best.score : 0, dps: gain ? best.dps.pct : 0, ehp: gain ? best.ehp.pct : 0, res: gain ? best.resGain : 0, unique: item.unique,
     mods: gain ? set.filter((l) => !item.own.includes(l)) : [], drop: gain && !item.unique ? item.own.filter((l) => !set.includes(l)).map(shown) : [] };
 }
 
@@ -341,30 +490,26 @@ function squireNear(xml) {
   const out = skills.split(/(?=<Skill\b)/).some((s) => /^<Skill\b[^<>]*\benabled="true"/.test(s) && (s.match(/<Gem\b[^<>]*>/g) || []).some((g) => /\bskillId="SquireCompanionPlayer"/.test(g) && !/\benabled="false"/.test(g)));
   return out ? setting(xml, 'multiplierNearbyAlly', 1) : xml;
 }
-// Path of Building reads no Rage unless the settings say how much. It is full in a fight only if something keeps feeding it:
-// Eternal Rage, a Rage support on the main skill, or "Gain Rage on Melee Hit" on worn gear with a melee main skill, and Rageforged is not spending it.
-// shortcut: passives that give Rage on hit are not looked at, and spear skills count as thrown; read both from PoB if builds turn up without the setting
-const GEMS = new Function(require('fs').readFileSync(require('path').join(__dirname, '../web/gems.js'), 'utf8') + ';return GEMS')();
-function fullRage(xml) {
-  const skills = xml.slice(...activeBlock(xml, 'SkillSet', 'Skills', 'activeSkillSet')).split(/(?=<Skill\b)/).filter((s) => /^<Skill\b/.test(s))
-    .map((s) => /^<Skill\b[^<>]*\benabled="false"/.test(s) ? [] : (s.match(/<Gem\b[^<>]*>/g) || []).filter((g) => !/\benabled="false"/.test(g)).map((g) => (g.match(/\bskillId="([^"]*)"/) || [])[1] || ''));
-  const main = skills[((xml.match(/<Build\b[^<>]*\bmainSocketGroup="(\d+)"/) || [])[1] || 1) - 1] || [], has = (l, re) => l.some((id) => re.test(id));
-  const worn = () => {
-    const ids = new Set([['ItemSet', 'Items', 'activeItemSet'], ['Spec', 'Tree', 'activeSpec']].flatMap((a) => [...xml.slice(...activeBlock(xml, ...a)).matchAll(/\bitemId="([1-9]\d*)"/g)].map((m) => m[1])));
-    return xml.split(/(?=<Item\b)/).some((s) => ids.has((s.match(/^<Item\b[^<>]*\bid="(\d+)"/) || [])[1]) && /^\s*(\{[^}\n]*\})*Gain \d+ Rage on Melee Hit/m.test(s));
-  };
-  const fed = skills.some((l) => has(l, /^EternalRagePlayer$/)) || !has(main, /^SupportRageforged/) &&
-    (has(main, /^SupportRagePlayer/) || main.some((id) => /Sword|Mace|Axe|Dagger|Quarterstaff|Flail|Any weapon/.test((GEMS[id] || [])[3])) && worn());
-  return fed ? setting(xml, 'multiplierRage', 30) : xml;
-}
+// poe.ninja's numbers are the standard, and they rest on the fight it assumes. Its own exports hold those settings; any other build
+// gets them from the engine (cmd "fight"), except where the player set something.
+const NINJA = /<Input\b[^<>]*\bname="skill_number"/; // only poe.ninja's exports hold this; what they leave out, poe.ninja does not count
+const asNinja = (xml, on) => (NINJA.test(xml) ? xml : on.reduce((x, [name, value]) => setting(x, name, value), xml));
 // a number in the settings in use, unless the build has its own
 function setting(xml, name, number) {
   const tag = /<ConfigSet\b/.test(xml) ? 'ConfigSet' : 'Config', [at, end] = activeBlock(xml, tag, 'Config', 'activeConfigSet');
-  const open = xml.slice(at).match(new RegExp(`^<${tag}\\b[^<>]*>`)), input = `<Input name="${name}" number="${number}"/>`;
+  const open = xml.slice(at).match(new RegExp(`^<${tag}\\b[^<>]*>`)), input = `<Input name="${name}" ${typeof number}="${number}"/>`;
   if (!open) return xml.replace('</PathOfBuilding2>', `<Config>${input}</Config></PathOfBuilding2>`);
   if (/\/>$/.test(open[0])) return xml.slice(0, at) + open[0].replace(/\s*\/>$/, '>') + input + `</${tag}>` + xml.slice(at + open[0].length);
   if (new RegExp(`<Input\\b[^<>]*\\bname="${name}"`).test(xml.slice(at, end))) return xml;
   return xml.slice(0, at + open[0].length) + input + xml.slice(at + open[0].length);
+}
+// Giant's Blood from worn gear or a jewel: Path of Building asks who may hold two two-handers before it reads the gear, so trying either
+// weapon emptied the other hand. Told in the settings as well, it knows in time.
+// shortcut: trying other gear in that slot keeps both weapons; judge that loss too when such gear gets its own handling
+function bigHands(xml) {
+  const ids = new Set([['ItemSet', 'Items', 'activeItemSet'], ['Spec', 'Tree', 'activeSpec']].flatMap((a) => [...xml.slice(...activeBlock(xml, ...a)).matchAll(/\bitemId="([1-9]\d*)"/g)].map((m) => m[1]))), line = 'You can wield Two-Handed Axes, Maces and Swords in one hand';
+  if (!xml.split(/(?=<Item\b)/).some((s) => ids.has((s.match(/^<Item\b[^<>]*\bid="(\d+)"/) || [])[1]) && new RegExp(`^\\s*(\\{[^}\\n]*\\})*(Giant(&apos;|')s Blood|${line})\\s*$`, 'm').test(s.slice(0, s.indexOf('</Item>'))))) return xml;
+  return setting(xml, 'bigHands', true).replace('<Input name="bigHands" boolean="true"/>', `<CustomModifierBlock title="Gear" enabled="true">${line}</CustomModifierBlock>`);
 }
 // the item id in the amulet slot of the item set in use
 function amuletId(xml) {
@@ -372,13 +517,16 @@ function amuletId(xml) {
   const slot = (block.match(/<Slot\b[^<>]*>/g) || []).find((t) => /\bname="Amulet"/.test(t));
   return (slot && (slot.match(/\bitemId="([1-9]\d*)"/) || [])[1]) || null;
 }
-const unanoint = (text) => text.replace(/^(\{enchant\})?Allocates [^\n]*(\n|$)/gm, '');
+// one anointment moves to the amulet you buy; an amulet that holds more (Strugglescream) keeps the rest and is worth them
+// shortcut: the first one moves, not the best; try each if such amulets turn up
+const unanoint = (text) => text.replace(/^(\{enchant\})?Allocates [^\n]*(\n|$)/m, '');
 function bare(xml) {
   const id = amuletId(xml);
   if (!id) return xml;
   return xml.replace(new RegExp(`<Item id="${id}"[^>]*>[\\s\\S]*?</Item>`), (item) => {
-    const cut = item.replace(/\r?\n[^\n]*\{enchant\}Allocates [^\r\n<]*/g, '');
-    const gone = (item.match(/\{enchant\}Allocates /g) || []).length;
+    // the saved rolls are counted by line, so without the anoint each would land on the next modifier; they are in the lines too
+    const cut = item.replace(/\r?\n[^\n]*\{enchant\}Allocates [^\r\n<]*/, '').replace(/<ModRange\b[^<>]*\/>/g, '');
+    const gone = /\{enchant\}Allocates /.test(item) ? 1 : 0;
     return cut.replace(/Implicits: (\d+)/, (_, n) => `Implicits: ${n - gone}`);
   });
 }
@@ -432,6 +580,8 @@ function markLimited(text, marks) {
 function judge(before, after, opts) {
   const v = verdict.judge(before, after, opts);
   const a = before?.LifeLeechGainRate || 0, b = after?.LifeLeechGainRate || 0;
+  const charms = Math.min(before?.Charms || 0, before?.CharmLimit || 0) - (after?.CharmLimit ?? Infinity);
+  if (v && charms > 0) { v.breaks.push(`Charm slots ${before.CharmLimit} → ${after.CharmLimit}: ${charms} charm${charms > 1 ? 's come' : ' comes'} off`); if (/^(upgrade|small)$/.test(v.verdict)) v.verdict = 'tradeoff'; }
   if (!v || Math.abs(b - a) < 1) return v;
   v.leech = { from: a, to: b };
   if (b < a * 0.75) {
@@ -444,14 +594,14 @@ function judge(before, after, opts) {
 // a dip under 1% is noise from a swapped attribute, not a reason to hide an upgrade
 const tradeoff = (x) => (/^(upgrade|small)$/.test(x.verdict) && (x.dps.pct <= -1 || x.ehp.pct <= -1) ? { ...x, verdict: 'tradeoff' } : x);
 
-// The most listings one search reads: the site hands them out 10 a request, so more takes many minutes
-const MOST = 150;
+// The most listings one search reads: the site hands them out 10 a request and refuses after some 28 to 32 requests in 15 minutes
+const MOST = 50;
 // Every listing a search matches. The site returns 100 ids at most, so a bigger weapon search is cut into
-// damage bands (strongest first); anything else is read from both price ends.
+// damage bands (strongest first); anything else is read from both price ends. A list too long to read whole is read evenly.
 async function everyMatch(query, seen, raw) {
   const ask = (filters, order = 'asc') => search({ query: { ...query, filters }, sort: { price: order } });
-  const read = async (s) => {
-    const ids = s.result.filter((id) => !seen.has(id)).slice(0, Math.max(0, MOST - raw.length));
+  const read = async (s, most = MOST - raw.length) => {
+    const ids = spread(s.result.filter((id) => !seen.has(id)), Math.max(0, most));
     for (const id of ids) seen.add(id);
     await listings(s, ids, raw);
   };
@@ -459,7 +609,7 @@ async function everyMatch(query, seen, raw) {
   if (first.tooComplex) return 0;
   const floor = query.filters.equipment_filters?.filters?.dps?.min;
   if (first.total <= 100) await read(first);
-  else if (!floor) { await read(first); await read(await ask(query.filters, 'desc')); }
+  else if (!floor) { await read(first, Math.ceil((MOST - raw.length) * 0.06) * 10); await read(await ask(query.filters, 'desc')); }
   else {
     const band = async (lo, hi) => {
       if (raw.length >= MOST) return;
@@ -475,13 +625,36 @@ async function everyMatch(query, seen, raw) {
 }
 
 // n of the list, evenly from first to last
-const spread = (a, n) => (a.length <= n ? a : Array.from({ length: n }, (_, i) => a[Math.round((i * (a.length - 1)) / (n - 1))]));
+const spread = (a, n) => (a.length <= n ? a : Array.from({ length: n }, (_, i) => a[Math.round((i * (a.length - 1)) / (n - 1 || 1))]));
+// What top builds like this one wear (engine/peers.lua): stats that most of their rares carry count for more, and one no
+// damage number shows (movement speed, Spirit) is asked for as well when half of them have it.
+const likeSlot = (slot) => slot.replace(/ (Swap|Set 3)$/, '').replace(/^Ring \d$/, 'Ring');
+function habit(key, slot, like, spirit = 1) { // spirit: none at all (Embrace the Night) means more of it does nothing
+  const s = likeSlot(slot), of = like?.rares?.[s] || 0, had = like?.stats?.[s] || {};
+  if (of < 3) return key;
+  const part = (text) => (had[norm(text)] || 0) / of, asked = new Set(key.map((k) => norm(k.text)));
+  const more = Object.entries(had).filter(([t, n]) => n / of >= 0.5 && !asked.has(t) && (spirit > 0 ? /movement speed|spirit$/ : /movement speed/).test(t))
+    .map(([t]) => statIndex.all.find((e) => e.id.startsWith('explicit.') && norm(e.text) === t)).filter(Boolean).map((e) => ({ id: e.id, text: e.text, min: 20 }));
+  return [...more, ...key.map((k, i) => ({ k, r: (key.length - i) * (1 + part(k.text)) })).sort((a, b) => b.r - a.r).map((x) => x.k)];
+}
+// uniques at least two of them wear in this slot, most worn first
+const likeUniques = (slot, like, worn) => Object.entries(like?.wear?.[likeSlot(slot)] || {}).filter(([n, c]) => c >= 2 && !worn.replace(/&apos;/g, "'").includes(n)).sort((a, b) => b[1] - a[1]).slice(0, 2);
+
+// a listing names the skill it gives in a field of its own; the game writes it as a line, and so does a saved item
+function withGrants(item, raw) {
+  const lines = (raw?.item?.grantedSkills || []).map((g) => 'Grants Skill: ' + String(g?.values?.[0]?.[0] || '').replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, '$1')).filter((l) => l.length > 14);
+  if (item?.listingText && lines.length && !/^Grants Skill: /m.test(item.listingText)) item.listingText = item.listingText.replace(/^Item Level: \d+$/m, (m) => [m, '--------', ...lines].join('\n'));
+  return item;
+}
+
 async function findInner(engine, xml, slot, want = {}) {
   const calls0 = calls;
   // how far under the form's minimums a roll may be, in percent (the form's slider)
   const slack = Number.isFinite(Number(want.slack ?? 20)) ? Math.min(50, Math.max(0, Number(want.slack ?? 20))) : 20;
   if (slot === 'Amulet') xml = bare(xml);
-  const { st, all, key } = await prepare(engine, xml, slot);
+  const loss = want.loss && slot === 'Amulet' ? { ...want.loss, xml: bare(want.loss.xml) } : want.loss;
+  const swap = await swapper(engine, xml, slot, loss);
+  const { st, all, key: own } = await prepare(engine, loss ? loss.xml : xml, slot), key = habit(own, slot, want.like, st.Spirit ?? 1);
   // nothing ticked: Path of Building's own stats. Ticked stats are required, all of them.
   const picked = (Array.isArray(want.stats) ? want.stats : []).filter((k) => /^(explicit|implicit|rune|pseudo)\.\w+$/.test(k.id))
     .map((k) => ({ id: k.id, value: { min: Math.max(1, Math.floor((Number(k.min) || 1) * (100 - slack) / 100)) } }));
@@ -568,19 +741,25 @@ async function findInner(engine, xml, slot, want = {}) {
   };
   // only the slot asked about: a ring for one finger says nothing about replacing the other
   const slots = [slot], ci = verdict.hasCI(st), done = [];
+  const runeGain = runes.listingRunes(swap.run, xml, slot, (a, b) => judge(a, b, { ignoreChaos: ci }));
   let judgedTo = 0, fetched = 0;
   const judgeNew = async () => {
     const from = judgedTo; judgedTo = raw.length;
-    const items = raw.slice(from).filter(Boolean).map((x) => ({ item: listingToItem(x, slot.replace(/ (Swap|Set 3)$/, '').replace(/ \d+$/, '')), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
+    const items = raw.slice(from).filter(Boolean).map((x) => ({ item: withGrants(listingToItem(x, slot.replace(/ (Swap|Set 3)$/, '').replace(/ \d+$/, '')), x), price: x.listing && x.listing.price, icon: x.item && x.item.icon, seller: x.listing && x.listing.account && x.listing.account.name, runes: runes.held(x.item), base: x.item && (x.item.baseType || x.item.typeLine) })).filter((x) => x.item && x.item.listingText);
     if (slot === 'Amulet') for (const x of items) x.item.listingText = unanoint(x.item.listingText);
-    const out = items.length ? await engine.evalItems(items.flatMap((x) => slots.map((s) => ({ slot: s, text: fists ? stone.convertItem(x.item.listingText) : x.item.listingText })))) : [];
+    const out = items.length ? await swap.run(items.flatMap((x) => slots.map((s) => ({ slot: s, text: fists ? stone.convertItem(x.item.listingText) : x.item.listingText })))) : [];
     const marks = notg.length ? lim.marks : lim.all; // what the search did not leave out
     const fresh = items.map((it, i) => {
       const judged = out.slice(i * slots.length, (i + 1) * slots.length).map((o, j) => o && o.ok ? { slot: slots[j], ...judge(o.before, o.after, { ignoreChaos: ci }) } : null).filter(Boolean);
       const best = verdict.best(judged);
-      return best ? { ...tradeoff(best), price: it.price, icon: it.icon, seller: it.seller, base: it.base, text: it.item.listingText, ...(markLimited(it.item.listingText, marks) && { limit: markLimited(it.item.listingText, marks) }), ...(fists && { fists: stone.convertItem(it.item.listingText) }) } : null;
+      return best ? { ...tradeoff(lessen(best, swap, it.item.listingText)), gone: out[i * slots.length].gone, unread: notCounted(out[i * slots.length].unread), price: it.price, icon: it.icon, seller: it.seller, base: it.base, runes: it.runes, asListed: out[i * slots.length].after, text: it.item.listingText, ...(markLimited(it.item.listingText, marks) && { limit: markLimited(it.item.listingText, marks) }), ...(fists && { fists: stone.convertItem(it.item.listingText) }) } : null;
     })
       .filter(Boolean);
+    // the ones worth showing also say what better augments would add; their own score stays as sold
+    for (const x of fresh) {
+      if (!fists && x.score > 0 && /^(upgrade|small|tradeoff|resloss)$/.test(x.verdict)) x.better = await runeGain(x.text, x.runes, x.asListed);
+      delete x.runes; delete x.asListed;
+    }
     fetched += items.length; done.push(...fresh);
     return fresh;
   };
@@ -606,9 +785,22 @@ async function findInner(engine, xml, slot, want = {}) {
     if (!raw.length) throw e;
     stopped = e.message; // what was read still counts
   }
+  // and the uniques such builds wear, the five cheapest of each, judged like everything else
+  const liked = auto && !fists ? likeUniques(slot, want.like, slotText(xml, slot)) : [];
+  try {
+    for (const [name] of stopped ? [] : liked) {
+      const filters = JSON.parse(JSON.stringify(extra.filters));
+      delete filters.type_filters?.filters?.rarity; // Path of Building's own filter leaves uniques out
+      const got = await search({ query: { status: { option: 'securable' }, name, filters, stats: [{ type: 'and', filters: [] }] }, sort: { price: 'asc' } });
+      const ids = (got.result || []).filter((id) => !seen.has(id)).slice(0, 5);
+      for (const id of ids) seen.add(id);
+      if (ids.length) { await listings(got, ids, raw); matched += ids.length; }
+    }
+  } catch (e) { stopped = e.message; }
   afterBatch = null;
   await judgeNew();
-  const results = done.sort((a, b) => a.breaks.length - b.breaks.length || b.score - a.score);
+  const boost = (x) => x.score * (1 + 0.5 * (liked.find(([n]) => x.text.includes(n))?.[1] || 0) / (want.like?.n || 1));
+  const results = done.sort((a, b) => a.breaks.length - b.breaks.length || boost(b) - boost(a));
   return { ok: true, auto, url, total: Math.max(matched, raw.length), stopped, read: results.length, fetched, spent: calls - calls0, results }; // all of them: the page shows the upgrades, so none may be cut before that
 }
 // One line per search in trade-log.txt beside the saved state (and on the console): how many requests it really sent
@@ -626,4 +818,7 @@ async function find(engine, xml, slot, want = {}) {
   let r, error = '';
   try { r = await findInner(engine, xml, slot, want); r.sent = took(); return r; } catch (e) { error = e.message; throw e; } finally { afterBatch = null; tradeLog(slot, want.quick ? 'quick' : 'full', took(), r, error); }
 }
-module.exports = { squireNear, fullRage, slotText, rate, parts, variants, limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent, room, spent5, BUDGET };
+// the unread lines worth telling the player; what an item forbids is said by what comes off
+const notCounted = (lines) => (lines || []).map(shown).filter((l) => !/^([A-Z][A-Za-z ]*: |Can.t use|Cannot use|Cannot load|Can have \d+ additional Instilled|Only (Soul Cores|Runes) can|This item gains bonuses)/.test(l));
+
+module.exports = { keystones, taken, thirdRing, normalOnly, notCounted, itemLines, blockedBy, takesOff, emptied, unblocked, OFF, withGrants, bigHands, dropSkills, mainGroup, swapper, lessen, NINJA, asNinja, norm, habit, likeUniques, squireNear, slotText, rate, parts, variants, limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent, room, spent5, BUDGET };

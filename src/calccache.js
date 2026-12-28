@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 function cache(file, files) {
   const key = (xml) => files.reduce((h, f) => h.update(fs.readFileSync(f)), crypto.createHash('sha1')).update(xml).digest('hex');
   // shortcut: the last few builds are kept in memory (a weapon in hand makes its own), one file for all; raise MANY if people switch between more
-  const MANY = 6;
+  const MANY = 12;
   let builds = null;
   return (xml, name, calculate) => {
     if (!builds) { try { builds = JSON.parse(fs.readFileSync(file, 'utf8')).builds; } catch (_) {} if (!Array.isArray(builds)) builds = []; }

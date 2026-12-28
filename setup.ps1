@@ -19,11 +19,11 @@ if (-not (Test-Path upgrade-checker)) {
   if ($LASTEXITCODE) { throw 'Could not get poe2-upgrade-checker.' }
 }
 
-# one number more than the upgrade finder reports: item verdicts need it to see leech
-$lua = 'upgrade-checker\pob\server.lua'
-$code = [IO.File]::ReadAllText("$PSScriptRoot\$lua")
-if (-not $code.Contains('LifeLeechGainRate')) {
-  [IO.File]::WriteAllText("$PSScriptRoot\$lua", $code.Replace('EHPSurvivalTime = num(o.EHPSurvivalTime),', 'EHPSurvivalTime = num(o.EHPSurvivalTime), LifeLeechGainRate = num(o.LifeLeechGainRate),'))
+# our changes to the upgrade finder; the installed app ships it with them
+if (-not [IO.File]::ReadAllText("$PSScriptRoot\upgrade-checker\pob\server.lua").Contains('jit.off()')) {
+  git -C upgrade-checker checkout --quiet -- pob/server.lua
+  git -C upgrade-checker apply --ignore-whitespace ../tools/upgrade-checker.patch
+  if ($LASTEXITCODE) { throw 'Could not change poe2-upgrade-checker.' }
 }
 
 # the calculation host runs PoB's Lua with PoB's own LuaJIT

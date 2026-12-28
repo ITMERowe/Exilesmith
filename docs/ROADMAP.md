@@ -1,5 +1,14 @@
 # Exilesmith roadmap
 
+## 0.4.1
+- One copy of Path of Building instead of two. The calculation engine (`engine/pob`) and the upgrade checker (`upgrade-checker/vendor/pob/src`) each keep their own, and they are the same except for two helper files. Saves about 65 MB installed; the installer already holds one copy, so it stays the same size. Both engines find their files differently afterwards, so test everything again.
+
+## Before 1.0.0
+- 0.4.0 used for a week or two without a wrong number or a crash.
+- The current Path of Building bundled, with all 102 builds still within 5% of poe.ninja.
+- Live trade searches checked for every gear slot.
+- A new player can install it, load a build and follow the advice without help.
+
 ## Later
 
 ### Upgrade advice fixes

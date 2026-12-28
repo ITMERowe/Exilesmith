@@ -19,6 +19,10 @@ Exilesmith is a fan project. It is not affiliated with or endorsed by Grinding G
 - Suggests supports for Spirit skills: first what the character is short of (mana, life), then damage or survival, within the Spirit you have left.
 - Upgrades and compares the jewels in your tree sockets.
 - Has gear slots for the Knight's Squire: paste an item to compare it, or search trade by its stats.
+- Matches poe.ninja's damage and effective HP within 5%, checked on 102 top builds.
+- Suggests augments (runes, soul cores, idols) for the gear you wear and for items on trade.
+- Weighs suggestions by what top builds like yours use.
+- Knows what uniques take away or give: blocked slots, skills, keystones and anointments.
 - Suggests the next passives as a route toward what your main skill deals, and respec swaps that show what you gain and lose.
 - Checks a single item you paste (copied in game or from trade): shows its item card and a verdict for each slot it could replace.
 

@@ -18,8 +18,8 @@ function pool(engines, room = spare) {
       next();
     }));
   });
-  // first: only the first engine may take it
-  return (job, first) => new Promise((ok) => { queue.push({ job, ok, first }); next(); });
+  // first: only the first engine may take it. ahead: before all that waits
+  return (job, first, ahead) => new Promise((ok) => { queue[ahead ? 'unshift' : 'push']({ job, ok, first }); next(); });
 }
 module.exports = pool;
 
@@ -34,6 +34,9 @@ if (require.main === module) {
       assert.strictEqual(most, room ? 2 : 1); // a second engine only with room for it
       assert.strictEqual(got[2], 'a'); // a job for the first engine never goes to the second
       if (!room) assert(!who.includes('b'));
+      const order = [], say = (n) => async () => { await wait(5); order.push(n); };
+      await Promise.all([run(say(1), true), run(say(2), true), run(say(3), true), run(say('ahead'), true, true)]);
+      assert.deepStrictEqual(order, [1, 'ahead', 2, 3]);
       await assert.rejects(run(async () => { throw new Error('no'); }), /no/);
       assert.strictEqual(await run(job), 'a'); // a failed job frees its engine
     }

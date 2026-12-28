@@ -1,0 +1,176 @@
+diff --git a/pob/server.lua b/pob/server.lua
+index b8204a6..040fe2e 100644
+--- a/pob/server.lua
++++ b/pob/server.lua
+@@ -6,6 +6,7 @@
+ -- Started with the PoB "src" folder as the working directory.
+ 
+ -- the standalone luajit sets the command line in `arg`; PoB reads it, and our Windows host doesn't set it
++jit.off() -- starting up is quicker without; turned on for searches below
+ arg = arg or { [0] = "server.lua" }
+ 
+ -- where Path of Building's runtime libraries are (set by the app when it starts us)
+@@ -106,6 +107,17 @@ starting = false
+ io.read = rawRead
+ if realInflate then Inflate = realInflate end
+ local dkjson = require("dkjson")
++-- For a skill it rates per use (Viper Strike, grenades, traps: about a hundred) Path of Building leaves poison, bleeding,
++-- ignite and other damage over time out of the total. Everything here judges a build by that total, so they are added.
++if GAME ~= "poe1" and build then
++  local calcs = require("Modules.CalcBase")
++  local offence = calcs.offence
++  calcs.offence = function(env, actor, skill, ...)
++    offence(env, actor, skill, ...)
++    local o = actor.output
++    if skill.skillData.showAverage and o.CombinedDPS then o.CombinedDPS = o.CombinedDPS + (o.TotalDotDPS or 0) end
++  end
++end
+ -- PoB's launch object (it holds promptMsg, PoB's error message). PoB2's HeadlessWrapper keeps it in a
+ -- local, PoB1's in the global __mainObject__; SetMainObject has it as an upvalue in both.
+ local mainObject = rawget(_G, "mainObject") or rawget(_G, "__mainObject__")
+@@ -167,7 +179,7 @@ local function pick(o)
+     Str = num(o.Str), Dex = num(o.Dex), Int = num(o.Int),
+     ReqStr = num(o.ReqStr), ReqDex = num(o.ReqDex), ReqInt = num(o.ReqInt),
+     MovementSpeedMod = num(o.MovementSpeedMod), LifeRegenRecovery = num(o.LifeRegenRecovery),
+-    EHPSurvivalTime = num(o.EHPSurvivalTime),
++    EHPSurvivalTime = num(o.EHPSurvivalTime), LifeLeechGainRate = num(o.LifeLeechGainRate), CharmLimit = num(o.CharmLimit),
+   }
+   for _, t in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do r[t .. "MaximumHitTaken"] = num(o[t .. "MaximumHitTaken"]) end
+   for _, el in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+@@ -226,11 +238,15 @@ local function pobVersion()
+   return v
+ end
+ 
+-local function makeItem(text)
++local makeItem
++function makeItem(text)
+   local ok, item = pcall(new, "Item", text)
+   if ok and item and item.base then return item end
+   local ok2, item2 = pcall(function() return new("Item"):Item(text) end)
+   if ok2 and item2 and item2.base then return item2 end
++  -- a base named "Exceptional Ornate Plate": Path of Building knows it without the word
++  local plain, n = text:gsub("\nExceptional ", "\n", 1)
++  if n > 0 then return makeItem(plain) end
+   return nil
+ end
+ 
+@@ -241,8 +257,8 @@ local function pobSlot(name)
+   return name
+ end
+ 
+-local SLOTS = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt" }
+-if GAME == "poe1" then for _, n in ipairs({ "Ring 3", "Flask 1", "Flask 2", "Flask 3", "Flask 4", "Flask 5" }) do SLOTS[#SLOTS + 1] = n end end
++local SLOTS = { "Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt" }
++if GAME == "poe1" then for _, n in ipairs({ "Flask 1", "Flask 2", "Flask 3", "Flask 4", "Flask 5" }) do SLOTS[#SLOTS + 1] = n end end
+ local function gearNames()
+   local g = {}
+   for _, name in ipairs(SLOTS) do
+@@ -333,9 +349,11 @@ local function jewelSockets()
+     if sock then
+       local node = build.spec.nodes[nodeId]
+       -- sockets made by cluster-style jewels (containJewelSocket) aren't on the main tree
+-      if not (node and node.containJewelSocket) then
++      -- but the Lich's Crystalline Phylactery is one of yours: it takes a jewel that is neither unique nor Time-Lost
++      local phylactery = nodeId == 17788
++      if phylactery or not (node and node.containJewelSocket) then
+         local jewel = sock.selItemId and sock.selItemId ~= 0 and it.items[sock.selItemId] or nil
+-        list[#list + 1] = { slot = sock.slotName, nodeId = nodeId, label = "Socket #" .. n, jewel = jewel and (jewel.title or jewel.name) or nil,
++        list[#list + 1] = { slot = sock.slotName, nodeId = nodeId, label = phylactery and "Crystalline Phylactery" or "Socket #" .. n, basic = phylactery or nil, jewel = jewel and (jewel.title or jewel.name) or nil,
+           -- PoE1: swapping out a cluster jewel keeps its passives allocated in PoB's quick calculation,
+           -- so a result there overstates; the app doesn't trust it
+           cluster = (jewel and jewel.clusterJewel) and true or nil }
+@@ -655,11 +673,59 @@ local function offhandDropped(item, offItem)
+   return ok and not fits
+ end
+ 
++local function charmsWorn()
++  local n = 0
++  for i = 1, 6 do local s = build.itemsTab.slots["Charm " .. i]; if s and (s.selItemId or 0) ~= 0 then n = n + 1 end end
++  return n
++end
++-- your skills an item forbids and the one worn there does not. Read from the skills themselves: Path of Building leaves some warcries on
++local FORBIDS = {
++  { "Cannot use Warcries", function(t) return t[SkillType.Warcry] end },
++  { "Cannot use Shield Skills", function(t) return t[SkillType.RequiresShield] end },
++  { "Cannot use Projectile Attacks", function(t) return t[SkillType.Attack] and t[SkillType.Projectile] end },
++  { "Cannot load or fire Ammunition", function(_, gem) return gem and gem.tags and gem.tags.ammunition end },
++}
++local function says(item, line)
++  for _, l in ipairs(item and item.explicitModLines or {}) do if l.line == line and item:CheckModLineVariant(l) then return true end end
++end
++local function stops(item, worn)
++  local out, seen = {}, {}
++  if GAME == "poe1" then return nil end
++  for _, f in ipairs(FORBIDS) do
++    if says(item, f[1]) and not says(worn, f[1]) then
++      for _, s in ipairs(build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.activeSkillList or {}) do
++        local e = s.activeEffect
++        local name = e and e.grantedEffect.name
++        if name and not seen[name] and f[2](s.skillTypes or {}, e.gemData) then seen[name] = true; out[#out + 1] = name end
++      end
++    end
++  end
++  return #out > 0 and out or nil
++end
++-- the lines Path of Building cannot read, or only in part: they count for nothing
++local function unread(item)
++  local out = {}
++  for _, l in ipairs(item.explicitModLines or {}) do
++    if item:CheckModLineVariant(l) and ((l.extra and l.extra:match("%S")) or not l.modList or #l.modList == 0) then out[#out + 1] = l.line end
++  end
++  return #out > 0 and out or nil
++end
++
+ local function evalItems(items)
+   local calcFunc, base = build.calcsTab:GetMiscCalculator()
+   local res = {}
+   for i, it in ipairs(items) do
+     local ok, r = pcall(function()
++      local tattoo = build.itemsTab.runeSlots and build.itemsTab.runeSlots[it.slot]
++      if tattoo then -- a rune tattooed on the body: text is its name
++        for _, rune in ipairs(tattoo.list) do
++          if rune.name == it.text then
++            local new_ = calcFunc({ repSlotName = it.slot, repRune = rune })
++            return { ok = true, slot = it.slot, before = pick(base), after = pick(new_) }
++          end
++        end
++        return { ok = false, error = "Path of Building does not know this rune" }
++      end
+       local item = makeItem(it.text)
+       if not item then return { ok = false, error = "Path of Building couldn't read this item" .. (pobVersion() and (" (it may be newer than the Path of Building " .. pobVersion() .. " in this app)") or "") } end
+       local slot = it.slot
+@@ -667,13 +733,13 @@ local function evalItems(items)
+         -- try it in every allocated socket: replacing the jewel there, or in an empty one
+         local multi = {}
+         for _, s in ipairs(jewelSockets()) do
+-          if build.itemsTab:IsItemValidForSlot(item, s.slot) then
++          if build.itemsTab:IsItemValidForSlot(item, s.slot) and not (s.basic and (item.rarity == "UNIQUE" or (item.baseName or ""):match("Time%-Lost"))) then
+             local new_ = calcFunc({ repSlotName = s.slot, repItem = item })
+             multi[#multi + 1] = { slot = s.slot, label = s.label, replacing = s.jewel, replacingCluster = s.cluster, abyssal = s.abyssal, after = pick(new_), lines = compareLines(base, new_) }
+           end
+         end
+         if #multi == 0 then return { ok = false, error = "You have no allocated jewel socket this jewel fits" } end
+-        return { ok = true, slot = slot, before = pick(base), multi = multi }
++        return { ok = true, slot = slot, before = pick(base), multi = multi, unread = unread(item) }
+       end
+       if slot == "Flask" and GAME == "poe1" then
+         -- a flask or tincture: tried in each of your five flask slots. PoB only counts a flask whose
+@@ -721,7 +787,9 @@ local function evalItems(items)
+       local okc, new_ = pcall(calcFunc, { repSlotName = pslot, repItem = item })
+       if off then off.selItemId = offId end
+       if not okc then error(new_) end
+-      return { ok = true, slot = slot, before = pick(base), after = pick(new_), lines = compareLines(base, new_) }
++      local before = pick(base); before.Charms = charmsWorn()
++      local worn = build.itemsTab.slots[pslot] and build.itemsTab.items[build.itemsTab.slots[pslot].selItemId or 0]
++      return { ok = true, slot = slot, before = before, after = pick(new_), lines = compareLines(base, new_), stops = stops(item, worn), unread = unread(item) }
+     end)
+     res[i] = ok and r or { ok = false, error = tostring(r) }
+   end
+@@ -924,6 +992,7 @@ while true do
+   local id = req and req.id
+   if type(req) ~= "table" then req = {} end
+   local ok, res = pcall(function()
++    if req.cmd == "load" then jit.off() else jit.on() end -- see engine/server.lua
+     if req.cmd == "load" then
+       local xml = tostring(req.xml or "")
+       local root = GAME == "poe1" and "PathOfBuilding" or "PathOfBuilding2"

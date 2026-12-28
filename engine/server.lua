@@ -1,5 +1,6 @@
 -- Persistent bridge: reads one JSON request per line on stdin, answers with one "@@<json>" line on stdout. Run by host/pobhost.exe from engine/pob.
 --   {"cmd":"load","xml":"<PathOfBuilding2>..."}  -> {"ok":true,"skills":[{group,name,out,MainHand,OffHand}...],"main":n}
+jit.off() -- starting up is quicker without; turned on for searches below
 local engine = os.getenv("ENGINE_DIR")
 arg = arg or { [0] = "server.lua" }
 package.path = "lua/?.lua;lua/?/init.lua;?.lua;" .. package.path
@@ -12,8 +13,20 @@ function dofile(p)
   return rawDofile(p)
 end
 dofile("HeadlessWrapper.lua")
+-- Path of Building drops and adds groups while it loads, so each one keeps the number it has in the build file
+local loadSkill = common.classes.SkillsTab.LoadSkill
+function common.classes.SkillsTab:LoadSkill(node, setId)
+  loadSkill(self, node, setId)
+  local list = self.skillSets[setId].socketGroupList
+  if list[#list] then list[#list].inFile = list[#list].inFile or #list end
+end
 if not build then error(__mainObject__.promptMsg) end
 local json = require "dkjson"
+-- nothing is drawn here, yet every refresh lays out the tab the build was saved on, the passive tree as a rule
+do
+  local load = loadBuildFromXML
+  function loadBuildFromXML(...) load(...); build.viewMode = "NOTES" end
+end
 -- For a skill it rates per use (Viper Strike, grenades, traps: about a hundred) Path of Building leaves poison, bleeding,
 -- ignite and other damage over time out of the total. Everything here judges a build by that total, so they are added.
 do
@@ -22,7 +35,54 @@ do
   calcs.offence = function(env, actor, skill, ...)
     offence(env, actor, skill, ...)
     local o = actor.output
-    if skill.skillData.showAverage and o.CombinedDPS then o.CombinedDPS = o.CombinedDPS + (o.TotalDotDPS or 0) end
+    if skill.skillData.showAverage and o.CombinedDPS then
+      o.PerUse = o.CombinedDPS -- poe.ninja lists such a skill by the damage of one use
+      o.CombinedDPS = o.CombinedDPS + (o.TotalDotDPS or 0)
+    end
+  end
+end
+-- A refresh of Path of Building also works out what only its own windows show: a cost warning for every skill (a full
+-- calculation each), the Calcs tab, and a calculator for trying changes. None of the three is read here, so a refresh is
+-- cut down to the few calculations that leave the build as a whole refresh does, and the calculator is made when asked for.
+-- Every build loads Modules/Calcs anew, so this is put on again each time.
+local calculator
+do
+  local load, made, sets, last = LoadModule
+  function LoadModule(name, ...)
+    if name ~= "Modules/Calcs" then return load(name, ...) end
+    local calcs = load(name, ...)
+    -- test/refresh.test.js holds the short refresh against the whole one, which this brings back
+    if os.getenv("FULL_REFRESH") then calculator = function() return build.calcsTab:GetMiscCalculator(build) end return calcs end
+    local buildOutput, buildActiveSkill, getMiscCalculator = calcs.buildOutput, calcs.buildActiveSkill, calcs.getMiscCalculator
+    -- Inside a calculation (a triggered skill reading the skill that triggers it) it is still needed. Of the cost warnings
+    -- two kinds are kept for what they leave behind: the first skill of each other weapon set (it fills in that set's
+    -- displaySkillList) and the last skill (granted passives and the like stay as its calculation sets them).
+    calcs.buildActiveSkill = function(env, mode, skill, ...)
+      if debug.getinfo(2, "f").func == buildOutput then
+        local group = skill.socketGroup
+        if not sets then
+          sets = { [env.weaponSet] = true }
+          -- as in Path of Building's loop: a bare default attack of another weapon set is never asked for
+          for _, s in ipairs(env.player.activeSkillList) do
+            local g = s.socketGroup
+            if not (g and g.source == "Default Attack" and #g.gemList == 1 and not g.includeInFullDPS and g.usingSkillSet ~= env.weaponSet) then last = s end
+          end
+        end
+        local set = group and group.usingSkillSet or env.weaponSet
+        if sets[set] and skill ~= last then
+          -- the one thing a skipped calculation would have left on the group
+          local n = group and group.displaySkillList and #group.displaySkillList or 0
+          if n > 0 then group.mainActiveSkill = math.min(n, group.mainActiveSkill or 1) end
+          return
+        end
+        sets[set] = true
+      end
+      return buildActiveSkill(env, mode, skill, ...)
+    end
+    calcs.buildOutput = function(build, mode) if mode == "CALCS" then return build.calcsTab.mainEnv end sets, last = nil, nil return buildOutput(build, mode) end
+    calcs.getMiscCalculator = function() made = nil end
+    calculator = function() made = made or { getMiscCalculator(build) } return made[1], made[2] end
+    return calcs
   end
 end
 
@@ -139,6 +199,59 @@ end
 
 local function dealt(o) return (o.Minion and o.Minion.CombinedDPS) or o.CombinedDPS or 0 end
 
+-- What top builds take (engine/peers.lua, made by tools/build-peers.js), and which of them are like the build at hand.
+-- Path of Building's numbers still decide what helps; what alike builds take decides between things that help about as
+-- much, and brings up what no damage number shows (area, duration, movement).
+local ok, PEERS = pcall(rawDofile, engine .. "/peers.lua")
+if not ok then PEERS = {} end
+local function stem(name) return (name:gsub("%s+[IVX]+$", "")) end
+-- the build as its main skill sees it
+local function describeBuild()
+  local env, o = build.calcsTab.mainEnv, build.calcsTab.mainOutput or {}
+  local skill = env and env.player.mainSkill
+  if not skill then return nil end
+  local from, types, sum = o.Minion or o, {}, 0
+  for _, t in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+    types[t] = 0
+    for _, x in ipairs({ from, from.MainHand or {}, from.OffHand or {} }) do types[t] = math.max(types[t], tonumber(x[t .. "HitAverage"]) or 0) end
+    sum = sum + types[t]
+  end
+  for t in pairs(types) do types[t] = sum > 0 and math.floor(types[t] / sum * 100 + 0.5) / 100 or 0 end
+  local set = build.itemsTab.activeItemSet.weaponSet
+  local slot = build.itemsTab.slots["Weapon 1" .. (set == 2 and " Swap" or set == 3 and " Set 3" or "")]
+  local held = slot and build.itemsTab.items[slot.selItemId or 0]
+  return { skill = skill.activeEffect.grantedEffect.name, kind = o.Minion and "minion" or skill.skillTypes[SkillType.Attack] and "attack" or "spell",
+    weapon = held and held.type or "None", types = types, dot = (from.TotalDotDPS or 0) > (from.TotalDPS or 0), class = build.spec.curClassName }
+end
+-- the top builds most like this one, each with how much it counts; none when nothing is close
+local function alike()
+  local me, list = describeBuild(), {}
+  for _, p in ipairs(me and PEERS or {}) do
+    if p.kind == me.kind then
+      local same, w = p.skill == me.skill, 0
+      for t, v in pairs(me.types) do w = w + math.min(v, p.types[t] or 0) * 2 end
+      w = w + (same and 4 or 0) + (p.weapon == me.weapon and 2 or 0) + (p.dot == me.dot and 1 or 0) + (p.class == me.class and 1 or 0)
+      if w >= 4 then list[#list + 1] = { p = p, w = w } end
+    end
+  end
+  table.sort(list, function(a, b) if a.w ~= b.w then return a.w > b.w end return a.p.id < b.p.id end)
+  while #list > 10 do table.remove(list) end
+  return list, me
+end
+-- how many of them have it: the weighted part (0 to 1) and the plain count
+local function share(list, has)
+  local sum, all, n = 0, 0, 0
+  for _, x in ipairs(list) do all = all + x.w; if has(x.p) then sum, n = sum + x.w, n + 1 end end
+  return all > 0 and sum / all or 0, n
+end
+-- the supports players put on a skill: from everyone who uses it, else (the main skill) from alike builds' main skills
+local function supportHabit(name, list)
+  local users = {}
+  for _, p in ipairs(PEERS) do if p.skills[name] then users[#users + 1] = { p = p, w = 1 } end end
+  if #users >= 3 then return function(gem) return share(users, function(p) return p.skills[name][stem(gem)] end) end, #users end
+  return function(gem) return share(list or {}, function(p) return p.main[stem(gem)] end) end, #(list or {}), true
+end
+
 -- Some skills deal their damage with a second, triggered part (Bloodstalker's dagger): when the chosen one
 -- deals none, judge the group by the part that does. build.mainSocketGroup is already this group.
 -- True when that part is triggered: PoB rates it as if you used it yourself, so only its hit can be trusted.
@@ -146,14 +259,19 @@ local function damaging(group)
   local function calc() build.modFlag = true; build.buildFlag = true; runCallback("OnFrame"); return dealt(build.calcsTab.mainOutput) end
   local keep = group.mainActiveSkill
   if calc() > 0 then return end
+  local tried = false
   for k = 1, #(group.displaySkillList or {}) do
     group.mainActiveSkill = k
-    if k ~= keep and calc() > 0 then
-      local part = group.displaySkillList[k]
-      return part.skillTypes[SkillType.Triggered] or false
+    if k ~= keep then
+      tried = true
+      if calc() > 0 then
+        local part = group.displaySkillList[k]
+        return part.skillTypes[SkillType.Triggered] or false
+      end
     end
   end
-  group.mainActiveSkill = keep; calc()
+  group.mainActiveSkill = keep
+  if tried then calc() end -- with no other part tried, the numbers are still those of the first calculation
 end
 
 local function snapshot(i, group)
@@ -179,13 +297,26 @@ local function snapshot(i, group)
     end
   end
   if triggered and (shown.AverageDamage or 0) > 0 then shown.TotalDPS, shown.CombinedDPS, shown.Speed = 0, shown.AverageDamage, 0 end
-  return { group = i, name = name, out = shown, MainHand = nums(out.MainHand), OffHand = nums(out.OffHand), parts = ok and why or nil }
+  return { group = i, inFile = group.inFile, name = name, out = shown, MainHand = nums(out.MainHand), OffHand = nums(out.OffHand), parts = ok and why or nil }
 end
 
 -- Try every support that can work with a socket group's skill, one socket at a time, in this build
 -- (gear, uniques and tree included), and report the best swap for each socket by damage.
 -- What the numbers rest on, for any build: lines on gear and jewels that Path of Building does not
 -- understand (so it cannot count them), and the situations the build's settings say are true.
+-- keystones that gear, jewels or runes give, and passives a timeless jewel has turned into others
+local function given()
+  local list, renamed, env = {}, {}, build.calcsTab.mainEnv
+  for _, m in ipairs(env and env.modDB:Tabulate("LIST", nil, "Keystone") or {}) do
+    local node = build.spec.tree.keystoneMap[m.value]
+    local source = m.mod.source or ""
+    if node and not source:lower():match("^tree") then list[#list + 1] = { name = node.dn, stats = node.sd, from = source:gsub("^%w+:%d+:", ""):gsub(",.*$", "") } end
+  end
+  for id, node in pairs(build.spec.allocNodes) do
+    if node.conqueredBy and node.type ~= "Socket" then renamed[tostring(id)] = { node.dn, node.sd } end
+  end
+  return list, renamed
+end
 local function basis()
   local skipped, assumed, ids = {}, {}, {}
   for _, slot in ipairs(build.itemsTab.orderedSlots) do
@@ -207,8 +338,10 @@ local function basis()
     end
   end
   for k, v in pairs(build.configTab.input) do
-    if v == true and k:find("^condition") then assumed[#assumed + 1] = (k:sub(10):gsub("(%l)(%u)", "%1 %2")) end
+    if v == true and (k:find("^condition") or k:find("^use%a+Charges$")) then assumed[#assumed + 1] = (k:gsub("^condition", ""):gsub("^use", ""):gsub("(%l)(%u)", "%1 %2")) end
   end
+  local withered = build.configTab.input.multiplierWitheredStackCount or 0
+  if withered > 0 then assumed[#assumed + 1] = withered .. " Withered" end
   if (build.configTab.input.multiplierNearbyAlly or 0) > 0 then assumed[#assumed + 1] = "Ally near you" end
   local rage = build.calcsTab.mainOutput and build.calcsTab.mainOutput.Rage or 0
   if rage > 0 then assumed[#assumed + 1] = rage .. " Rage" end
@@ -293,14 +426,13 @@ local function bestSupports(i)
   local orig = build.mainSocketGroup
   build.mainSocketGroup = i
   local triggered = damaging(group)
-  local calcFunc, base = build.calcsTab:GetMiscCalculator(build)
+  local calcFunc, base = calculator()
   local function dps(o) return (triggered and o.AverageDamage or dealt(o)) * echoes(group, o) end
   -- no rate (a triggered skill): the gains below are per hit, not per second
   local perHit = triggered or (base.TotalDPS or 0) == 0 and (base.AverageDamage or 0) > 0 and not base.Minion or nil
   local now, echoed = dps(base), echoes(group, base) > 1
-  if now <= 0 then build.mainSocketGroup = orig; build.buildFlag = true; return { ok = true, dps = 0, sockets = {} } end
   local opts = { nodeAlloc = true, requirementsItems = true, requirementsGems = true, skipEHP = true }
-  local stem = function(name) return (name:gsub("%s+[IVX]+$", "")) end
+  local habit, users, alikes = supportHabit(group.displaySkillList[1].activeEffect.grantedEffect.name, i == orig and alike() or {})
   local can, limited = {}, 0
   for id, gem in pairs(build.data.gems) do
     -- retired gems: flagged legacy, or a non-lineage support that can no longer be cut (tier 0)
@@ -314,6 +446,7 @@ local function bestSupports(i)
       end
     end
   end
+  table.sort(can, function(a, b) return a.name < b.name end) -- a fixed order, so equal gains name the same gem every time
   local elsewhere = {}
   for n, g in ipairs(build.skillsTab.socketGroupList) do
     if n ~= i and g.enabled ~= false then
@@ -327,9 +460,10 @@ local function bestSupports(i)
     if inst.gemData and inst.gemData.grantedEffect.support and inst.enabled ~= false then supports[#supports + 1] = n end
   end
   local positions = {}
-  for _, n in ipairs(supports) do positions[#positions + 1] = n end
-  if #supports < 5 then positions[#positions + 1] = #group.gemList + 1 end
-  local sockets = {}
+  -- without damage there is nothing to compare: only what players of the skill use is left to offer
+  for _, n in ipairs(now > 0 and supports or {}) do positions[#positions + 1] = n end
+  if now > 0 and #supports < 5 then positions[#positions + 1] = #group.gemList + 1 end
+  local sockets, silent = {}, {}
   for _, pos in ipairs(positions) do
     local inst = group.gemList[pos]
     local added = inst == nil
@@ -351,11 +485,12 @@ local function bestSupports(i)
         local ok, out = pcall(calcFunc, nil, false, opts)
         if ok then
           local gain = (dps(out) - now) / now * 100
+          if added and math.abs(gain) < 0.5 then silent[gem.name] = true end
           if gain >= 1 and pays(gem.grantedEffect, group, out) then
-            found[#found + 1] = { name = gem.name, id = gem.grantedEffectId, gain = math.floor(gain * 10 + 0.5) / 10, used = elsewhere[gem.name] or false,
+            found[#found + 1] = { name = gem.name, id = gem.grantedEffectId, gain = math.floor(gain * 10 + 0.5) / 10, rank = gain * (1 + 0.5 * habit(gem.name)), used = elsewhere[gem.name] or false,
               estimate = (echoed or echoes(group, out) > 1) or nil,
               lineage = (gem.tags and gem.tags.lineage) and true or false,
-              mana = math.floor((out.ManaCost or 0) - (base.ManaCost or 0) + 0.5) }
+              mana = math.floor((out.ManaCost or 0) - (base.ManaCost or 0) + 0.5), life = math.floor((out.LifeCost or 0) - (base.LifeCost or 0) + 0.5) }
           end
         end
       end
@@ -366,14 +501,14 @@ local function bestSupports(i)
     local plain = {}
     for _, f in ipairs(found) do if f.used or not f.lineage then plain[#plain + 1] = f end end
     if #plain > 0 then found = plain end
-    table.sort(found, function(x, y) return x.gain > y.gain end)
+    table.sort(found, function(x, y) local a, b = round(x.rank * 1e6), round(y.rank * 1e6) if a ~= b then return a > b end return x.name < y.name end)
     while #found > 3 do table.remove(found) end
     if #found > 0 then sockets[#sockets + 1] = { add = added or nil, current = current or false, currentId = currentId, options = found } end
   end
   table.sort(sockets, function(x, y) return x.options[1].gain > y.options[1].gain end)
   -- a new skill has two empty sockets: the pair that works together, picked one after the other
   local pair
-  if #supports == 0 then
+  if now > 0 and #supports == 0 then
     local start, taken, picks, total = #group.gemList, {}, {}, now
     for k = 1, 2 do
       local inst = { level = 1, quality = 0, count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true }
@@ -384,7 +519,7 @@ local function bestSupports(i)
         if not taken[stem(gem.name)] and not (gem.tags and gem.tags.lineage) then
           fit(gem)
           local ok, out = pcall(calcFunc, nil, false, opts)
-          if ok and dps(out) > top and pays(gem.grantedEffect, group, out) then best, top = gem, dps(out) end
+          if ok and dps(out) > top * (1 + 1e-9) and pays(gem.grantedEffect, group, out) then best, top = gem, dps(out) end
         end
       end
       if not best then group.gemList[start + k] = nil break end
@@ -395,8 +530,21 @@ local function bestSupports(i)
     if #picks == 2 then pair = { gems = picks, gain = math.floor((total - now) / now * 1000 + 0.5) / 10 } end
   end
   build.mainSocketGroup = orig; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
+  -- area, duration, cooldown: the damage stays the same with these in the empty socket, but four in ten or more players of this skill use them
+  local usual, have = {}, {}
+  for _, n in ipairs(supports) do have[stem(group.gemList[n].gemData.name)] = true end
+  for _, s in ipairs(sockets) do for _, o in ipairs(s.options) do have[stem(o.name)] = true end end
+  table.sort(can, function(a, b) return (a.Tier or 0) > (b.Tier or 0) end) -- the best tier of each first
+  for _, gem in ipairs(can) do
+    local part, n = habit(gem.name)
+    if (silent[gem.name] or now <= 0 and #supports < 5) and n >= 3 and part >= 0.4 and not have[stem(gem.name)] and not (gem.tags and gem.tags.lineage) and pays(gem.grantedEffect, group, base) then
+      have[stem(gem.name)] = true; usual[#usual + 1] = { name = gem.name, id = gem.grantedEffectId, n = n, of = users, alike = alikes }
+    end
+  end
+  table.sort(usual, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
+  while #usual > 3 do table.remove(usual) end
   local skipped, assumed = basis()
-  return { ok = true, dps = now, perHit = perHit, tried = #can, limited = limited, sockets = sockets, pair = pair, skipped = skipped, assumed = assumed }
+  return { ok = true, usual = usual, dps = now, perHit = perHit, tried = #can, limited = limited, sockets = sockets, pair = pair, skipped = skipped, assumed = assumed }
 end
 
 -- the skill a weapon set is judged by. The main skill may be locked to other sets: then the set's own hardest hitter
@@ -450,8 +598,7 @@ end
 local LOW_RECOVERY = 0.02
 local function spiritSupports(ws)
   local main, groups = pickSkill(ws), build.skillsTab.socketGroupList
-  local function focus(i) build.mainSocketGroup = i; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame"); return build.calcsTab:GetMiscCalculator(build) end
-  local function stem(name) return (name:gsub("%s+[IVX]+$", "")) end
+  local function focus(i) build.mainSocketGroup = i; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame"); return calculator() end
   local function round(x) return math.floor(x * 10 + 0.5) / 10 end
   local skills, used = {}, {}
   for i, g in ipairs(groups) do
@@ -469,7 +616,7 @@ local function spiritSupports(ws)
       end
       table.sort(can, function(a, b) return a.name < b.name end)
       -- two sockets come with a skill; one more can be opened after that, up to five
-      skills[#skills + 1] = { group = i, name = skill.activeEffect.grantedEffect.name, skill = skill, can = can, own = own, open = n == 0 and 2 or n < 5 and 1 or 0, start = #g.gemList, adds = {} }
+      skills[#skills + 1] = { group = i, name = skill.activeEffect.grantedEffect.name, skill = skill, can = can, own = own, open = n == 0 and 2 or n < 5 and 1 or 0, start = #g.gemList, adds = {}, habit = (supportHabit(skill.activeEffect.grantedEffect.name)) }
     end
   end
   local flask, calc, base = constantFlask(), focus(main)
@@ -488,8 +635,10 @@ local function spiritSupports(ws)
     table.sort(list, function(a, b)
       local x, y = a.v >= enough, b.v >= enough
       if x ~= y then return x end
-      if x and a.cost ~= b.cost or math.abs(a.v - b.v) < 0.05 and a.cost ~= b.cost then return a.cost < b.cost end
-      if a.v ~= b.v then return a.v > b.v end
+      -- in steps, not "closer than": a sort needs one consistent order
+      local p, q = math.floor(a.r * 20 + 0.5), math.floor(b.r * 20 + 0.5)
+      if a.cost ~= b.cost and (x or p == q) then return a.cost < b.cost end
+      if a.r ~= b.r then return a.r > b.r end
       return a.gem.name < b.gem.name
     end)
     return list[1]
@@ -514,7 +663,7 @@ local function spiritSupports(ws)
             local v = o and value(o) or 0
             if v >= minimum then
               local left = o.SpiritUnreserved or 0
-              local row = { s = s, gem = gem, v = v, o = o, cost = (base.SpiritUnreserved or 0) - left }
+              local row = { s = s, gem = gem, v = v, r = v * (1 + 0.5 * s.habit(gem.name)), o = o, cost = (base.SpiritUnreserved or 0) - left }
               if left >= 0 then list[#list + 1] = row else over[#over + 1] = row end
             end
           end
@@ -560,7 +709,7 @@ local function spiritSupports(ws)
           if not s.own[stem(gem.name)] then
             local o = try(s, gem)
             local v = o and (own(o) - now) / now * 100 or 0
-            if v >= 1 and (o.SpiritUnreserved or 0) >= 0 then list[#list + 1] = { s = s, gem = gem, v = v, o = o, cost = (base.SpiritUnreserved or 0) - (o.SpiritUnreserved or 0) } end
+            if v >= 1 and (o.SpiritUnreserved or 0) >= 0 then list[#list + 1] = { s = s, gem = gem, v = v, r = v * (1 + 0.5 * s.habit(gem.name)), o = o, cost = (base.SpiritUnreserved or 0) - (o.SpiritUnreserved or 0) } end
           end
         end
         local b = best(list, math.huge)
@@ -578,7 +727,23 @@ local function spiritSupports(ws)
   focus(main)
   local env = build.calcsTab.mainEnv
   local skill = env and env.player.mainSkill
-  return { ok = true, free = free, short = short, main = skill and skill.activeEffect.grantedEffect.name, skills = out }
+  -- Spirit skills builds like this one run, that fit in what is free
+  local list, have, take = alike(), {}, {}
+  for _, g in ipairs(groups) do for _, inst in ipairs(g.gemList) do if inst.gemData then have[inst.gemData.name] = true end end end
+  for _, gem in pairs(build.data.gems) do
+    local e = gem.grantedEffect
+    if not e.support and e.skillTypes and e.skillTypes[SkillType.Persistent] and e.skillTypes[SkillType.HasReservation] and not have[gem.name] then
+      local part, n = share(list, function(p) return p.skills[gem.name] end)
+      -- the level you could use: many cost less Spirit as they level
+      local level = e.levels and (e.levels[1] or select(2, next(e.levels)))
+      for i = 2, gem.naturalMaxLevel or 1 do local l = e.levels and e.levels[i]; if l and (l.levelRequirement or 0) <= build.characterLevel then level = l end end
+      local cost = level and level.spiritReservationFlat or 0
+      if n >= 3 and part >= 0.3 and cost > 0 and cost <= free then take[#take + 1] = { name = gem.name, id = gem.grantedEffectId, spirit = cost, n = n, of = #list } end
+    end
+  end
+  table.sort(take, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
+  while #take > 3 do table.remove(take) end
+  return { ok = true, take = take, free = free, short = short, main = skill and skill.activeEffect.grantedEffect.name, skills = out }
 end
 
 -- Passive tree advice for the main skill: damage counts 60%, effective HP 40% (as the gear finder does),
@@ -589,6 +754,49 @@ for _, quest in ipairs(data.questRewards or {}) do if quest.Info then REWARD[que
 for _, name in ipairs({ "Gemrot Skull", "Gemcrust Skull", "Gembloom Skull", "Head of the Winter Wolf", "The Lost Lute", "Molten One's Gift", "Flame Core", "The Flame Core", "Goddess of Justice", "Candlemass' Essence", "Clan Relics", "Sisters of Garukhan", "Karui Lesson", "Eye of Hinekora", "Mysterious Vial", "Burning Heart", "Vorana's Boon", "Uhtred's Boon", "Medved's Boon" }) do REWARD[name] = true end
 -- rewards that come in several kinds share these words
 local REWARD_PARTS = { "Tattoo", "Medallion", "Clan Relic", "Venom Draught", "'s Lesson" }
+
+-- Mind Over Matter only holds with a real mana pool that refills: of 102 top builds the 12 that take it regain 2.6% of
+-- their mana a second or more with it, and all but one have mana worth 60% of their life
+local function manaHolds(n, o)
+  for _, line in ipairs(n.sd or {}) do
+    if line:find("taken from Mana before Life", 1, true) then
+      local mana = o.ManaUnreserved or o.Mana or 0
+      return mana >= 0.6 * (o.Life or 0) and (o.ManaRegenRecovery or 0) >= 0.025 * (o.Mana or 0)
+    end
+  end
+  return true
+end
+-- what the main skill deals: every type that is a quarter of its hit or more. A passive for another type may add a
+-- little today, but it leads the tree away from the skill, so it is no goal; one that names your type counts for more.
+local WORDS = { Physical = { "bleed", "physical damage" }, Fire = { "%f[%a]fire%f[%A]", "burn", "ignit", "flammab" }, Cold = { "cold", "chill", "freez", "frozen" },
+  Lightning = { "lightning", "%f[%a]shock", "electrocut" }, Chaos = { "chaos", "poison" } }
+local function fitting(base, dealt)
+  local deals, hits = {}, 0
+  for t in pairs(WORDS) do
+    deals[t] = 0
+    for _, o in ipairs({ base, base.MainHand or {}, base.OffHand or {} }) do deals[t] = math.max(deals[t], tonumber(o[t .. "HitAverage"]) or 0) end
+    hits = hits + deals[t]
+  end
+  -- a poison, bleeding or ignite build deals its damage after the hit: that type is its own too, whatever the hit is
+  for ailment, t in pairs({ Poison = "Chaos", Bleed = "Physical", Ignite = "Fire" }) do
+    if dealt > 0 and (base["Total" .. ailment .. "DPS"] or base[ailment .. "DPS"] or 0) >= dealt * 0.1 then deals[t] = math.max(deals[t], hits) end
+  end
+  return function(n)
+    if hits <= 0 then return 1 end
+    local mine, other = false, false
+    for _, line in ipairs(n.sd or {}) do
+      line = line:lower():gsub("fire %w+ additional", "") -- a projectile fired is no fire damage
+      -- resistances of your own, damage taken and extra damage of a type help any build; skill levels only count if they reach yours
+      if not line:find("as extra") and not line:find("to level of") and not line:find("taken") and not line:find("immune") and not (line:find("resistance") and not line:find("penetrat") and not line:find("enem")) then
+        for t, words in pairs(WORDS) do
+          if t ~= "Physical" and t ~= "Chaos" and deals[t] >= hits * 0.25 and line:find("elemental", 1, true) then mine = true end
+          for _, w in ipairs(words) do if line:find(w) then if deals[t] >= hits * 0.25 then mine = true else other = true end end end
+        end
+      end
+    end
+    return mine and 1.1 or other and 0 or 1
+  end
+end
 
 local function treeAdvice(respec, ws)
   local spec = build.spec
@@ -604,15 +812,22 @@ local function treeAdvice(respec, ws)
   local function granted(n) return build.calcsTab.mainEnv.grantedPassives[n.id] end
   -- nodes and weapons of the other set do not count here
   local function mine(n) local m = n.allocMode or 0 return m == 0 or m == ws end
+  -- Split Personality opens another class's starting point: points grow from there too, though the start itself is never taken
+  local starts = {}
+  for socket, id in pairs(spec.jewels) do
+    local item = spec.allocNodes[socket] and spec:GetJewel(id)
+    local start = item and item.jewelData and spec.nodes[spec.tree.classStartNodeNameMap[item.jewelData.alternateClassStart or ""] or 0]
+    if start then starts[start] = true end
+  end
   local function joins(path, gone)
-    for _, l in ipairs(path[#path].linked) do if l.alloc and mine(l) and not (gone and gone[l]) then return true end end
+    for _, l in ipairs(path[#path].linked) do if (l.alloc or starts[l]) and mine(l) and not (gone and gone[l]) then return true end end
     return false
   end
   local used = { 0, 0, 0 }
   for _, n in pairs(spec.allocNodes) do if used[n.allocMode] then used[n.allocMode] = used[n.allocMode] + 1 end end
   -- weapon set points come in pairs: what the other set uses beyond this one is free to spend here
   local free = math.max(used[1], used[2], used[3]) - used[ws]
-  local calcFunc, base = build.calcsTab:GetMiscCalculator(build)
+  local calcFunc, base = calculator()
   local function dps(o) return (o.Minion and o.Minion.CombinedDPS) or o.CombinedDPS or 0 end
   local d0, e0 = dps(base), base.TotalEHP or 0
   -- passive points not spent yet: by level, with the quest points of the acts that level has passed
@@ -625,7 +840,7 @@ local function treeAdvice(respec, ws)
   local function short(o)
     local n = 0
     for _, a in ipairs({ "Str", "Dex", "Int" }) do n = n + math.max(0, (o["Req" .. a] or 0) - (o[a] or 0)) end
-    return n
+    return n + math.max(0, -(o.SpiritUnreserved or 0))
   end
   local short0 = short(base)
   -- mana per second in and out while using the main skill nonstop
@@ -647,46 +862,31 @@ local function treeAdvice(respec, ws)
   local function recovery(o) return (o.LifeLeechGainRate or 0) + (o.LifeRegenRecovery or 0) end
   local rec0 = recovery(base)
   local function measure(add, remove)
-    local ok, o = pcall(calcFunc, { addNodes = add, removeNodes = remove })
+    local ok, o = pcall(calcFunc, { addNodes = add, removeNodes = remove }, false)
     if not ok then return nil end
     local d = d0 > 0 and (dps(o) - d0) / d0 * 100 or 0
     local e = e0 > 0 and ((o.TotalEHP or 0) - e0) / e0 * 100 or 0
+    d, e = math.floor(d * 1e6 + 0.5) / 1e6, math.floor(e * 1e6 + 0.5) / 1e6 -- sums differ in the last digit from run to run
     return { dps = d, ehp = e, score = 0.6 * d + 0.4 * e, unmet = short(o) > short0, starves = starves(o), bleeds = recovery(o) < rec0 - math.abs(rec0) * 0.1, out = o }
   end
   local function plain(n) return not rewarded(n) and not n.ascendancyName and (n.type == "Normal" or n.type == "Notable") and mine(n) end
   local function set(list) local t = {} for _, n in ipairs(list) do t[n] = true end return t end
+  -- tables keyed by node come out in memory order, another one every run: by id, equal choices always fall the same way
+  local function byId(t)
+    local keys, i = {}, 0
+    for n in pairs(t) do keys[#keys + 1] = n end
+    table.sort(keys, function(a, b) return a.id < b.id end)
+    return function() i = i + 1; return keys[i], t[keys[i]] end
+  end
   local function ids(list) local t = {} for _, n in ipairs(list) do t[#t + 1] = n.id end return t end
   local function unread(n) for i in ipairs(n.sd or {}) do if n.mods and n.mods[i] and n.mods[i].extra then return true end end return false end
   local function round(x) return math.floor(x * 10 + 0.5) / 10 end
-  -- what the main skill deals: every type that is a quarter of its hit or more. A passive for another type may add a
-  -- little today, but it leads the tree away from the skill, so it is no goal; one that names your type counts for more.
-  local WORDS = { Physical = { "bleed", "physical damage" }, Fire = { "fire", "burn", "ignit", "flammab" }, Cold = { "cold", "chill", "freez", "frozen" },
-    Lightning = { "lightning", "shock", "electrocut" }, Chaos = { "chaos", "poison" } }
-  local deals, hits = {}, 0
-  for t in pairs(WORDS) do
-    deals[t] = 0
-    for _, o in ipairs({ base, base.MainHand or {}, base.OffHand or {} }) do deals[t] = math.max(deals[t], tonumber(o[t .. "HitAverage"]) or 0) end
-    hits = hits + deals[t]
-  end
-  -- a poison, bleeding or ignite build deals its damage after the hit: that type is its own too, whatever the hit is
-  for ailment, t in pairs({ Poison = "Chaos", Bleed = "Physical", Ignite = "Fire" }) do
-    if d0 > 0 and (base["Total" .. ailment .. "DPS"] or base[ailment .. "DPS"] or 0) >= d0 * 0.1 then deals[t] = math.max(deals[t], hits) end
-  end
-  local function fit(n)
-    if hits <= 0 then return 1 end
-    local mine, other = false, false
-    for _, line in ipairs(n.sd or {}) do
-      line = line:lower()
-      -- resistances of your own, damage taken and extra damage of a type help any build; skill levels only count if they reach yours
-      if not line:find("as extra") and not line:find("to level of") and not line:find("taken") and not line:find("immune") and not (line:find("resistance") and not line:find("penetrat") and not line:find("enem")) then
-        for t, words in pairs(WORDS) do
-          if t ~= "Physical" and t ~= "Chaos" and deals[t] >= hits * 0.25 and line:find("elemental", 1, true) then mine = true end
-          for _, w in ipairs(words) do if line:find(w, 1, true) then if deals[t] >= hits * 0.25 then mine = true else other = true end end end
-        end
-      end
-    end
-    return mine and 1.1 or other and 0 or 1
-  end
+  local fit = fitting(base, d0)
+  -- what the top builds like this one take: up to half more worth, and a keystone needs at least two of them
+  local peers = alike()
+  local function taken(n) return share(peers, function(p) return p.nodes[n.dn] end) end
+  local function habit(n) return (n.type == "Notable" or n.type == "Keystone") and 1 + 0.5 * taken(n) or 1 end
+  local function known(n) return #peers < 4 or select(2, taken(n)) >= 2 end
 
   -- below level 75 the tree still grows, so the route is planned as a whole and may cross to strong areas further away
   local level = build.characterLevel
@@ -697,8 +897,8 @@ local function treeAdvice(respec, ws)
      
       and node.path and #node.path > 0 and #node.path <= 7 and joins(node.path) then
       local m = measure(set(node.path))
-      if m and (m.score >= 0.5 or (respec and (m.dps >= 0.5 or m.ehp >= 0.5))) then
-        adds[#adds + 1] = { node = node, m = m, per = m.score / #node.path }
+      if m and (m.score >= 0.5 or (respec and (m.dps >= 0.5 or m.ehp >= 0.5))) and manaHolds(node, m.out) then
+        adds[#adds + 1] = { node = node, m = m, per = m.score * habit(node) / #node.path }
       end
     end
   end
@@ -731,7 +931,7 @@ local function treeAdvice(respec, ws)
   if spec.treeVersion ~= latestTreeVersion then return { ok = false, error = "this build uses an older passive tree; update it in Path of Building first" } end
   local function rebase()
     build.buildFlag = true; runCallback("OnFrame")
-    calcFunc, base = build.calcsTab:GetMiscCalculator(build)
+    calcFunc, base = calculator()
     d0, e0, short0, rec0 = dps(base), base.TotalEHP or 0, short(base), recovery(base)
     back0, cost0 = mana(base)
   end
@@ -753,7 +953,7 @@ local function treeAdvice(respec, ws)
         and (n.type == "Normal" or n.type == "Notable" or n.type == "Keystone") then
         local key = n.isAttribute and "" or table.concat(n.sd or {}, "\n")
         same[key] = same[key] or (key ~= "" and measure({ [n] = true })) or { dps = 0, ehp = 0, score = 0 }
-        local m, f = same[key], fit(n)
+        local m, f = same[key], fit(n) * habit(n)
         worth[n] = f == 1 and m or setmetatable({ score = m.score * f }, { __index = m })
       end
     end
@@ -761,15 +961,15 @@ local function treeAdvice(respec, ws)
     local function goal(n)
       if granted(n) or fit(n) == 0 then return false end
       local m = worth[n]
-      if n.type == "Keystone" then return m.score >= 0.5 and m.dps > -1 and m.ehp > -5 and not unread(n) and not (m.unmet or m.starves or m.bleeds) end
-      return n.type == "Notable" and not (m.unmet or m.starves or m.bleeds)
+      if n.type == "Keystone" then return known(n) and m.score >= 0.5 and m.dps > -1 and m.ehp > -5 and not unread(n) and not (m.unmet or m.starves or m.bleeds) and manaHolds(n, m.out) end
+      return n.type == "Notable" and not (m.unmet or m.starves or m.bleeds) and manaHolds(n, m.out)
     end
     -- ordinary points can only grow from ordinary points
-    local function owned() local t = {} for _, n in pairs(spec.allocNodes) do if (n.allocMode or 0) == 0 and not n.ascendancyName and (n.connectedToStart or n.type == "ClassStart") then t[n] = true end end return t end
+    local function owned() local t = {} for _, n in pairs(spec.allocNodes) do if (n.allocMode or 0) == 0 and not n.ascendancyName and (n.connectedToStart or n.type == "ClassStart") then t[n] = true end end for n in pairs(starts) do t[n] = true end return t end
     -- from a set of nodes to every node in reach: the fewest points, then the most worth on the way
     local function routes(have, limit, only)
       local dist, sum, from, queue, i = {}, {}, {}, {}, 1
-      for n in pairs(have) do dist[n], sum[n] = 0, 0; queue[#queue + 1] = n end
+      for n in byId(have) do dist[n], sum[n] = 0, 0; queue[#queue + 1] = n end
       while queue[i] do
         local n = queue[i]; i = i + 1
         if dist[n] < limit and (dist[n] == 0 or n.type ~= "Keystone") then
@@ -785,12 +985,19 @@ local function treeAdvice(respec, ws)
       return dist, sum, from
     end
     local function walk(n, from) local path = {} while from[n] do path[#path + 1] = n; n = from[n] end return path end
+    -- points that serve only this goal, back to the last notable on the way: the same top builds spend 1 or 2 on a keystone
+    -- and never more than 7, and never more than 15 on a notable
+    local function direct(n, path)
+      local own = #path
+      for i = 2, #path do if path[i].type == "Notable" then own = i - 1; break end end
+      return own <= (n.type == "Keystone" and 7 or 15)
+    end
     -- spend what is left on the best nearby goals
     local function fill(have, plan, left, total, only)
       while left > 0 do
         local dist, sum, from = routes(have, math.min(left, NEAR), only)
         local best, per
-        for n, d in pairs(dist) do if d > 0 and sum[n] >= 0.5 and goal(n) and (not per or sum[n] / d > per) then best, per = n, sum[n] / d end end
+        for n, d in byId(dist) do if d > 0 and sum[n] >= 0.5 and goal(n) and (not per or sum[n] / d > per) then best, per = n, sum[n] / d end end
         if not best then break end
         total, left = total + sum[best], left - dist[best]
         for _, n in ipairs(walk(best, from)) do have[n], plan[n] = true, true end
@@ -801,8 +1008,8 @@ local function treeAdvice(respec, ws)
     local tree = owned()
     local dist0, sum0, from0 = routes(tree, FAR)
     local near, plans = fill(owned(), {}, horizon, 0), {}
-    for n, d in pairs(dist0) do
-      if d >= TRIP and worth[n].score >= 3 and goal(n) then
+    for n, d in byId(dist0) do
+      if d >= TRIP and worth[n].score >= 3 and goal(n) and direct(n, walk(n, from0)) then
         -- the walk there, paid for by the weakest of what is near: values can't just be added up (penetration runs out)
         local have, path, only = {}, walk(n, from0), {}
         for t in pairs(tree) do have[t] = true end
@@ -849,13 +1056,13 @@ local function treeAdvice(respec, ws)
       local have = owned()
       local dist, _, from = routes(have, budget, plan)
       local best
-      for n, d in pairs(dist) do
+      for n, d in byId(dist) do
         if d > 0 and n.type ~= "Normal" and not granted(n) then
           local path = walk(n, from)
           local m = measure(set(path))
           if m and m.score >= 0.5 then
             -- a long walk that opens a second goal right behind it is judged with that goal
-            local per, with = m.score / d, {}
+            local per, with = m.score * habit(n) / d, {}
             for t in pairs(have) do with[t] = true end
             for _, t in ipairs(path) do with[t] = true end
             local dist2, sum2 = routes(with, 4, plan)
@@ -876,14 +1083,14 @@ local function treeAdvice(respec, ws)
     -- then what is worth walking to from there, a keystone among them when one fits
     local dist, sum, from = routes(owned(), FAR)
     local ahead, picked = {}, {}
-    for n, d in pairs(dist) do if (dist0[n] or 99) > NEAR and d > 0 and worth[n].score >= 3 and goal(n) then ahead[#ahead + 1] = { node = n, per = sum[n] / d } end end
+    for n, d in byId(dist) do if (dist0[n] or 99) > NEAR and d > 0 and worth[n].score >= 3 and goal(n) and direct(n, walk(n, from)) then ahead[#ahead + 1] = { node = n, per = sum[n] / d } end end
     table.sort(ahead, function(a, b) if (a.node.type == "Keystone") ~= (b.node.type == "Keystone") then return a.node.type == "Keystone" end return a.per > b.per end)
     local tried = {}
     for i = 1, math.min(16, #ahead) do
       local a = ahead[i]
       a.path = walk(a.node, from)
       a.m = measure(set(a.path))
-      if a.m and a.m.score >= 3 and not (a.m.unmet or a.m.starves or a.m.bleeds) and a.m.dps > -1 and a.m.ehp > -5 and levelFor(total + #a.path) then a.per = a.m.score / #a.path; tried[#tried + 1] = a end
+      if a.m and a.m.score >= 3 and not (a.m.unmet or a.m.starves or a.m.bleeds) and a.m.dps > -1 and a.m.ehp > -5 and levelFor(total + #a.path) then a.per = a.m.score * habit(a.node) / #a.path; tried[#tried + 1] = a end
     end
     table.sort(tried, function(a, b) return a.per > b.per end)
     local onway, count, keystone = {}, 0, false
@@ -931,7 +1138,7 @@ local function treeAdvice(respec, ws)
         if not node.alloc and fit(node) > 0 and not granted(node) and not rewarded(node) and not node.ascendancyName and node.type == "Notable"
           and node.path and #node.path > 0 and #node.path <= 7 and joins(node.path) then
           local m = measure(set(node.path))
-          if m and m.score >= 0.5 and (not best or m.score / #node.path > best.per) then best = { node = node, m = m, per = m.score / #node.path } end
+          if m and m.score >= 0.5 and manaHolds(node, m.out) and (not best or m.score * habit(node) / #node.path > best.per) then best = { node = node, m = m, per = m.score * habit(node) / #node.path } end
         end
       end
     end
@@ -947,6 +1154,7 @@ local function treeAdvice(respec, ws)
       for _, n in pairs(spec.allocNodes) do
         if n.type == "ClassStart" then queue[#queue + 1] = n; seen[n] = true end
       end
+      for n in pairs(starts) do queue[#queue + 1] = n; seen[n] = true end
       local i = 1
       while queue[i] do
         for _, l in ipairs(queue[i].linked) do
@@ -969,10 +1177,15 @@ local function treeAdvice(respec, ws)
   end
 
   -- a notable, leech or Rage that measures as nothing is something not measured, not something worthless
+  local alone = {}
+  local function hidden(n)
+    if alone[n] == nil then local m = measure(nil, { [n] = true }); alone[n] = not m or math.abs(m.dps) < 0.5 and math.abs(m.ehp) < 0.5 or m.score > 0 end
+    return alone[n]
+  end
   local function unseen(dep, m)
+    for _, n in ipairs(dep) do if n.type == "Notable" and hidden(n) then return true end end
     if math.abs(m.dps) >= 0.5 or math.abs(m.ehp) >= 0.5 then return false end
     for _, n in ipairs(dep) do
-      if n.type == "Notable" then return true end
       for _, line in ipairs(n.sd or {}) do if line:find("Leech") or line:find("Rage") then return true end end
     end
     return false
@@ -1106,9 +1319,9 @@ local function synergy(addIds)
   local function dps(o) return (o.Minion and o.Minion.CombinedDPS) or o.CombinedDPS or 0 end
   local key
   local function gain(remove)
-    local calcFunc = build.calcsTab:GetMiscCalculator(build)
-    local ok1, a = pcall(calcFunc, { removeNodes = remove })
-    local ok2, b = pcall(calcFunc, { addNodes = add, removeNodes = remove })
+    local calcFunc = calculator()
+    local ok1, a = pcall(calcFunc, { removeNodes = remove }, false)
+    local ok2, b = pcall(calcFunc, { addNodes = add, removeNodes = remove }, false)
     if not ok1 or not ok2 then return nil end
     local d = dps(a) > 0 and (dps(b) - dps(a)) / dps(a) * 100 or 0
     local e = (a.TotalEHP or 0) > 0 and ((b.TotalEHP or 0) - a.TotalEHP) / a.TotalEHP * 100 or 0
@@ -1132,6 +1345,10 @@ local function synergy(addIds)
       slot.selItemId = id
     end
   end
+  for _, slot in ipairs(build.itemsTab.orderedSlots) do
+    local item = slot.active and slot.slotName:find("Flask") and build.itemsTab.items[slot.selItemId or 0]
+    if item then slot.active = false; refresh(); check("item", item.title or item.name, gain()); slot.active = true end
+  end
   local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
   for _, inst in ipairs(group and group.gemList or {}) do
     if inst.gemData and inst.gemData.grantedEffect.support and inst.enabled ~= false then
@@ -1142,11 +1359,13 @@ local function synergy(addIds)
   end
   local input = build.configTab.input
   local conds = {}
-  for k, v in pairs(input) do if v == true and k:find("^condition") then conds[#conds + 1] = k end end
+  for k, v in pairs(input) do if v == true and (k:find("^condition") or k:find("^use%a+Charges$")) or k == "multiplierWitheredStackCount" and v ~= 0 then conds[#conds + 1] = k end end
   for _, k in ipairs(conds) do
-    input[k] = false; build.configTab:BuildModList(); refresh()
-    check("assumption", (k:sub(10):gsub("(%l)(%u)", "%1 %2")), gain())
-    input[k] = true
+    local was = input[k]
+    if was == true then input[k] = false else input[k] = nil end
+    build.configTab:BuildModList(); refresh()
+    check("assumption", was == true and (k:gsub("^condition", ""):gsub("^use", ""):gsub("(%l)(%u)", "%1 %2")) or was .. " Withered", gain())
+    input[k] = was
   end
   local allies = input.multiplierNearbyAlly
   if (allies or 0) > 0 then
@@ -1170,28 +1389,32 @@ end
 
 -- every anointable notable, added on its own to the build (the caller strips the amulet's anointment first)
 local recipes
-local function anoints()
+local function anoints(held)
   if not recipes then
     recipes = {}
     -- shortcut: the newest tree data ships without recipes, so they are matched by name from 0_5; drop once PoB adds them
     for _, n in pairs(LoadModule("TreeData/0_5/tree").nodes) do if n.recipe and n.name then recipes[n.name] = n.recipe end end
   end
-  local calcFunc, base = build.calcsTab:GetMiscCalculator(build)
+  local calcFunc, base = calculator()
   local function pick(o) return {
     FrenzyChargesMax = o.FrenzyChargesMax, PowerChargesMax = o.PowerChargesMax, EnduranceChargesMax = o.EnduranceChargesMax, MaximumRage = o.MaximumRage,
     LifeLeechGainRate = o.LifeLeechGainRate, LifeRegenRecovery = o.LifeRegenRecovery, ManaRegenRecovery = o.ManaRegenRecovery, MovementSpeedMod = o.MovementSpeedMod, SpiritUnreserved = o.SpiritUnreserved,
     FullDPS = o.FullDPS, CombinedDPS = o.CombinedDPS, MinionDPS = o.Minion and o.Minion.CombinedDPS, TotalEHP = o.TotalEHP, Mana = o.Mana, Spirit = o.Spirit } end
+  local peers, fit = alike(), fitting(base, (base.Minion and base.Minion.CombinedDPS) or base.CombinedDPS or 0)
   local list, total, checked, deadline = {}, 0, 0, os.clock() + 45
   for id, node in pairs(build.spec.nodes) do
-    local recipe = node.type == "Notable" and not node.ascendancyName and (node.recipe or recipes[node.dn])
+    -- Zarokh's Gift is a jewel socket: only the one the amulet holds is measured, since an empty socket gives nothing
+    local recipe = (node.type == "Notable" or node.type == "Socket" and node.dn == held) and not node.ascendancyName and (node.recipe or recipes[node.dn])
     if recipe and not build.spec.allocNodes[id] then
       total = total + 1
       if os.clock() < deadline then
         checked = checked + 1
-        list[#list + 1] = { name = node.dn, stats = node.sd, recipe = recipe, after = pick(calcFunc({ addNodes = { [node] = true } })) }
+        local o = calcFunc({ addNodes = { [node] = true } })
+        if node.dn == held or fit(node) > 0 and manaHolds(node, o) then list[#list + 1] = { name = node.dn, stats = node.sd, recipe = recipe, habit = share(peers, function(p) return p.nodes[node.dn] or p.anoints[node.dn] end), after = pick(o) } end
       end
     end
   end
+  table.sort(list, function(a, b) return a.name < b.name end)
   return { ok = true, before = pick(base), results = list, checked = checked, total = total }
 end
 
@@ -1208,7 +1431,73 @@ local function handle(req)
       end
     end
     build.mainSocketGroup = orig; build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
-    return { ok = true, main = orig, skills = skills }
+    local o, stats = build.calcsTab.mainOutput, {}
+    for _, k in ipairs({ "EffectiveMovementSpeedMod", "Life", "EnergyShield", "Mana", "Spirit", "Armour", "Evasion", "EvadeChance", "DeflectionRating", "DeflectChance",
+      "FireResist", "ColdResist", "LightningResist", "ChaosResist", "TotalEHP", "PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken", "LightningMaximumHitTaken", "ChaosMaximumHitTaken" }) do
+      if type(o[k]) == "number" and o[k] == o[k] and math.abs(o[k]) < math.huge then stats[k] = o[k] end
+    end
+    local keystones, renamed = given()
+    return { ok = true, main = orig, skills = skills, stats = stats, keystones = keystones, renamed = next(renamed) and renamed or nil }
+  end
+  -- the build in a few words, and what builds like it wear; tools/build-peers.js asks the same for each top build
+  if req.cmd == "like" then
+    loadBuildFromXML(req.xml, "build")
+    if req.set then build.itemsTab.activeItemSet.weaponSet = req.set; pickSkill(req.set) end
+    build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
+    if req.alone then local me = describeBuild() return { ok = me ~= nil, me = me } end
+    local list, me = alike()
+    local wear, stats, rares = {}, {}, {}
+    local function count(t, slot, k) t[slot] = t[slot] or {}; t[slot][k] = (t[slot][k] or 0) + 1 end
+    for _, x in ipairs(list) do
+      for slot, name in pairs(x.p.uniques) do count(wear, slot, name) end
+      for slot, lines in pairs(x.p.rares) do rares[slot] = (rares[slot] or 0) + 1; for line in pairs(lines) do count(stats, slot, line) end end
+    end
+    return { ok = me ~= nil, me = me, n = #list, wear = wear, stats = stats, rares = rares }
+  end
+  -- the fight poe.ninja assumes for this build. Its settings follow the gems used, the evade chance and a few stats: read from
+  -- the 102 top builds, tools/check-ninja.js measures how well
+  if req.cmd == "fight" then
+    loadBuildFromXML(req.xml, "build")
+    build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
+    local env, gem, lines, banner = build.calcsTab.mainEnv, {}, {}
+    for _, g in ipairs(build.skillsTab.socketGroupList) do
+      local here = {}
+      for _, inst in ipairs(g.enabled ~= false and g.gemList or {}) do
+        local e = inst.enabled ~= false and (inst.grantedEffect or inst.gemData and inst.gemData.grantedEffect)
+        if e then gem[e.id] = true; here[e.id] = true end
+      end
+      banner = banner or here.WarBannerReservationPlayer and not here.EnduringLegacyReservationPlayer -- poe.ninja leaves that one's banners out
+    end
+    for _, n in pairs(env.allocNodes) do for _, l in ipairs(n.sd or {}) do lines[#lines + 1] = l end end
+    for _, item in pairs(env.player.itemList) do
+      for _, k in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do for _, l in ipairs(item[k] or {}) do lines[#lines + 1] = l.line end end
+    end
+    lines = table.concat(lines, "\n"):lower() .. "\n"
+    local function any(...) for _, id in ipairs({ ... }) do if gem[id] then return true end end end
+    local on = {}
+    local function put(when, name, value) if when then on[#on + 1] = { name, value == nil and true or value } end end
+    for _, k in ipairs({ "conditionCritRecently", "conditionEnemyBleeding", "conditionEnemyChilled", "conditionEnemyIgnited", "DisableEHPGainOnBlock" }) do put(true, k) end
+    put(true, "multiplierNearbyEnemies", 1); put(true, "multiplierNearbyRareOrUniqueEnemies", 1)
+    local evades = (env.player.output.EvadeChance or 0) >= 50
+    put(not evades, "conditionBeenHitRecently"); put(evades and any("WindDancerPlayer"), "windDancerStacks", 3)
+    local charges = any("SupportChargeProfusionPlayer", "SupportChargeProfusionPlayerTwo") or lines:find("gain a random charge", 1, true)
+    put(charges or any("SnipersMarkPlayer", "SupportChargedMarkPlayer", "CombatFrenzyPlayer"), "useFrenzyCharges")
+    put(charges or any("PowerSiphonPlayer"), "usePowerCharges"); put(charges, "useEnduranceCharges")
+    -- a line that asks for more ("if you've spent a Frenzy Charge", "when your Hit Ignites") is no source to poe.ninja
+    local source = lines:find("gain %d+ rage on melee hit\n") or lines:find("grants [%d%-%(%)]+ rage on hit\n") or lines:find("maximum rage per second", 1, true)
+    put(any("EternalRagePlayer", "SupportRagingCryPlayer") or source and (any("BerserkPlayer") or lines:find("to maximum rage", 1, true)), "multiplierRage", 30)
+    put(any("WitheringPresencePlayer", "SupportWitheringTouchPlayer"), "multiplierWitheredStackCount", 10)
+    put(banner, "bannerPlanted"); put(banner, "bannerValour", 50)
+    put(lines:find("while moving", 1, true), "conditionMoving")
+    for _, t in ipairs({ "Fire", "Cold", "Lightning" }) do put(any("SupportPotentExposurePlayer", "Support" .. t .. "ExposurePlayer"), "conditionEnemy" .. t .. "Exposure") end
+    put(any("SupportBloodMagicPlayer"), "buffLifetap"); put(any("SupportArcaneSurgePlayer"), "buffArcaneSurge"); put(any("SupportImpalePlayer"), "conditionImpaledRecently")
+    put(any("InfernalCryPlayer", "AncestralCryPlayer", "SeismicCryPlayer"), "conditionUsedWarcryRecently")
+    put(env.player.mainSkill.skillModList:Flag(nil, "Condition:LowLife"), "conditionLowLife")
+    local weak = env.player.mainSkill.skillModList:Flag(nil, "ApplyCriticalWeakness")
+    put(weak, "conditionEnemyCriticalWeakness"); put(weak, "enemyCriticalWeaknessStacks", 20)
+    local open = env.conditionsUsed.OpenWeaknessEnemyPresence
+    put(open, "conditionEnemyHasOpenWeakness"); put(open, "conditionOpenWeaknessEnemyPresence")
+    return { ok = true, on = on }
   end
   if req.cmd == "gems" then
     loadBuildFromXML(req.xml, "build")
@@ -1223,11 +1512,11 @@ local function handle(req)
     local kind = ok and item and item.type
     local out, orig = {}, build.mainSocketGroup
     for ws, suffix in ipairs({ "", " Swap", " Set 3" }) do
-      local fits = false
+      local fits, off = false, nil
       for _, hand in ipairs({ "Weapon 1", "Weapon 2" }) do
         local slot = build.itemsTab.slots[hand .. suffix]
         local held = slot and build.itemsTab.items[slot.selItemId or 0]
-        if kind and held and held.type == kind then fits = true end
+        if kind and held and held.type == kind then fits = true; if hand == "Weapon 2" then off = true end end
       end
       if fits then
         build.mainSocketGroup = orig
@@ -1235,7 +1524,7 @@ local function handle(req)
         local main = pickSkill(ws)
         local g = build.skillsTab.socketGroupList[main]
         local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
-        out[#out + 1] = { set = ws, suffix = suffix, group = main, active = g and g.mainActiveSkill or 1, skill = skill and skill.activeEffect.grantedEffect.name }
+        out[#out + 1] = { set = ws, off = off, suffix = suffix, group = g and g.inFile or main, active = g and g.mainActiveSkill or 1, skill = skill and skill.activeEffect.grantedEffect.name }
       end
     end
     return { ok = true, sets = out }
@@ -1256,9 +1545,28 @@ local function handle(req)
     local groups = build.skillsTab.socketGroupList
     local main = pickSkill(ws)
     ws = build.skillsTab:GetSocketGroupWeaponSet(groups[main])
+    local base = build.calcsTab.mainOutput
+    local function dealt(o) return (o.Minion and o.Minion.CombinedDPS) or o.CombinedDPS or 0 end
+    local here = dealt(base)
     local advice = treeAdvice(req.respec, ws)
     local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
     advice.skill = skill and skill.activeEffect.grantedEffect.name
+    -- points both weapon sets use: a swap that costs another set more damage than this one gains is no gain
+    if req.respec and advice.list and #advice.list > 0 then
+      for other = 1, 3 do
+        local slot = build.itemsTab.slots["Weapon 1" .. ({ "", " Swap", " Set 3" })[other]]
+        if other ~= ws and slot and (slot.selItemId or 0) > 0 then
+          build.itemsTab.activeItemSet.weaponSet = other; pickSkill(other)
+          local calcFunc, was = calculator()
+          local function nodes(list) local t = {} for _, id in ipairs(list or {}) do if build.spec.nodes[id] then t[build.spec.nodes[id]] = true end end return t end
+          for i = #advice.list, 1, -1 do
+            local s = advice.list[i]
+            local ok, o = pcall(calcFunc, { addNodes = nodes(s.add), removeNodes = nodes(s.remove) }, false)
+            if ok and dealt(was) - dealt(o) > math.max(0, here * s.dps / 100) + dealt(was) * 0.005 then table.remove(advice.list, i) end
+          end
+        end
+      end
+    end
     return advice
   end
   if req.cmd == "spirit" then
@@ -1271,7 +1579,7 @@ local function handle(req)
     loadBuildFromXML(req.xml, "build")
     if req.set then build.itemsTab.activeItemSet.weaponSet = req.set; pickSkill(req.set) end
     build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
-    local r = anoints()
+    local r = anoints(req.held)
     local skill = build.calcsTab.mainEnv and build.calcsTab.mainEnv.player.mainSkill
     r.set, r.skill = req.set, skill and skill.activeEffect.grantedEffect.name
     return r
@@ -1289,6 +1597,8 @@ end
 collectgarbage("setpause", 150)
 for line in io.lines() do
   local req = json.decode(line)
+  -- compiling pays off over the hundreds of calculations of a search, not over the few of a load: 25% faster without
+  if req and (req.cmd == "load" or req.cmd == "fight" or req.cmd == "pick" or req.cmd == "like") then jit.off() else jit.on() end
   local ok, res = pcall(handle, req or {})
   if not ok then res = { ok = false, error = tostring(res) } end
   stdout:write("@@", json.encode(res), "\n"); stdout:flush()

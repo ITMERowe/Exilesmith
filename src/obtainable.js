@@ -12,7 +12,7 @@ function baseTags(lines) {
   if (!bases) {
     bases = new Map();
     for (const f of fs.readdirSync(path.join(DATA, 'Bases'))) {
-      for (const m of fs.readFileSync(path.join(DATA, 'Bases', f), 'utf8').matchAll(/\bname = "([^"]+)",[\s\S]*?\btags = \{([^}]*)\}/g)) bases.set(m[1], new Set(m[2].match(/\w+(?= = true)/g)));
+      for (const m of fs.readFileSync(path.join(DATA, 'Bases', f), 'utf8').matchAll(/\bname = "([^"]+)",(?:\s*type = "([^"]+)",)?[\s\S]*?\btags = \{([^}]*)\}/g)) bases.set(m[1], Object.assign(new Set(m[3].match(/\w+(?= = true)/g)), { type: (m[2] || '').toLowerCase() }));
     }
   }
   const named = lines.find((l) => bases.has(l));

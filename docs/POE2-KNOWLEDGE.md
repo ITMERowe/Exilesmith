@@ -16,7 +16,7 @@ Related notes: [upgrade-checker-how-it-works.md](upgrade-checker-how-it-works.md
 
 ## How Exilesmith calculates
 
-Read from the code on 2026-12-27 (0.3.4). Change a number there and change it here in the same turn. PoB does the maths; these are the questions we ask it and how we judge the answers.
+Read from the code on 2026-12-27 (0.3.4), kept up to date since. Change a number there and change it here in the same turn. PoB does the maths; these are the questions we ask it and how we judge the answers.
 
 ### The score (gear, passives, anointments)
 
@@ -25,8 +25,22 @@ Read from the code on 2026-12-27 (0.3.4). Change a number there and change it he
 - The main skill is the one the build names. If it is locked to another weapon set, that set is judged by its own skill: one only in this set first, then any skill that is not the basic attack, then the hardest hitter among those.
 - Effective HP is PoB's `TotalEHP`: how much damage you can take under PoB's enemy settings.
 - Poison, bleeding, ignite and other damage over time count in full, everywhere. PoB leaves them out of the combined DPS of about 100 skills it measures per use (Viper Strike, Guillotine); we add its own `TotalDotDPS` back. Measured: a poison Viper Strike read 0.38M, now 16.3M, and poe.ninja shows 16M.
-- Rage: PoB counts none unless the build's settings give a number. When they don't, we count full Rage (30) only if something keeps feeding it: Eternal Rage, a Rage support on the main skill, or "Gain Rage on Melee Hit" on worn gear with a melee main skill, and no Rageforged on that skill. Shown under "assumed".
-  - poe.ninja sets it for 47 of 77 top builds. Where it doesn't, its damage is without Rage (five of five matched), often because the Rage support sits on another skill. In the few cases where worn gear feeds it, we read about 30% higher than poe.ninja: that is meant. Measured: Flicker Strike 15.3M to 19.8M (poe.ninja 17M).
+- The fight is the one poe.ninja assumes, because its numbers are the standard. Its exports hold those settings; any other build gets them from the engine (cmd `fight`), except where the player set something. Read from the 102 top builds:
+  - Always: crit recently; enemy bleeding, chilled and ignited; one nearby enemy that counts as rare or unique; nothing gained on block in the effective HP.
+  - Hit recently: evade chance under about 50% (102 of 102). At 50% or more, Wind Dancer has 3 stacks instead (25 of 25 with the gem).
+  - Power, frenzy and endurance charges at maximum: Charge Profusion (45 of the 47 to 53 builds that have them) or a "Gain a random Charge" line. Frenzy alone: Sniper's Mark, Charged Mark, Combat Frenzy. Power alone: Power Siphon. Two builds have endurance charges for no reason found.
+  - 30 Rage, whatever the maximum: Eternal Rage or Raging Cry; or passives or gear that give Rage on hit or every second with no further condition, together with Berserk or extra maximum Rage (102 of 102). "If you've spent a Frenzy Charge Recently" or "when your Hit Ignites" is no source to poe.ninja. A Rage support alone does not count.
+  - 10 Withered: Withering Presence or Withering Touch (43 of 43). War Banner planted with 50 Valour (31 of 31); banners held up by Enduring Legacy do not count, nor do the other banners.
+  - Exposure: Potent Exposure for all three, else the support of that element. Lifetap: the Blood Magic support. Arcane Surge, Impale: their supports. Warcry used: Infernal Cry or Ancestral Cry.
+  - Low life when the build reserves its way there. Moving: not settled, closest is a stat that works "while moving"; it changed no number on the 102.
+
+### What top builds like yours take (`engine/peers.lua`, `alike` and `share` in `engine/server.lua`)
+
+- Data: 102 top builds from poe.ninja (21 by main skill, 3 per ascendancy), without player names: main skill, damage types, weapon, notables, anointments, supports, Spirit skills, uniques per slot and the modifiers of their rares. Rebuilt with `node tools/build-peers.js <folder of build files>`.
+- Alike: the same kind (attack, spell, minion), then weight = 2 x shared damage types + 4 for the same skill + 2 for the same weapon + 1 each for damage over time and class. At least 4 to count, the top ten are used. Fewer than 4 alike: keystones are not held back.
+- It steers, it never decides alone: a measured gain counts for up to half more, by the share of alike builds that take it. The gain shown is always the measured one. This holds for passives, anointments, supports and Spirit supports.
+- Offered without a measured gain, because PoB shows no number for them: supports that leave the damage unchanged (under 0.5%) in an empty socket and are used by 40% or more (at least 3) of the players of that skill ("Also worth a socket"), and Spirit skills run by 30% or more (at least 3) of the alike builds that fit the free Spirit.
+- Gear searches: a stat on most of their rares for the slot moves up the list, counted from 3 rares; movement speed and Spirit are added when half have them. Up to two uniques that at least two of them wear are searched by name too, the five cheapest of each, and judged like any other item. That costs up to four more requests to the trade site.
 
 ### Judging an item (`judge`, `src/find.js` and `pobverdict.js`)
 
@@ -35,7 +49,7 @@ The item is put on in PoB and everything is recalculated. Its text is never comp
 - Added to the score: 0.5 per point of fire, cold or lightning resistance gained up to the cap (and taken off for points lost), and 0.3 per point of movement speed. Going from no damage to some counts as +25%.
 - 3 or more is an upgrade, 1 to 3 a small one, -1 or less a downgrade, the rest the same.
 - These count as breaking something: a resistance dropping off its cap (or further below it), 5% less damage, 3 points less movement speed, less than 75% of the life leech, Spirit below zero, attributes too low for the gear. With one of these an item is never called an upgrade.
-- An upgrade that still loses 1% or more damage or effective HP is called a trade-off.
+- An upgrade that still loses 1% or more damage or effective HP is called a trade-off. One that loses more than 15% of either, or more than 20 of a resistance you need, is hidden until you ask (our own limits).
 - Chaos resistance only counts when it falls off its cap; with Chaos Inoculation never.
 - Amulets are compared without their anointments. A ring is judged in its own slot. A jewel pasted on Check item is tried in every socket you have.
 
@@ -45,7 +59,7 @@ The item is put on in PoB and everything is recalculated. Its text is never comp
 - Best gain first, but an elemental resistance you would be short of (under 75% without this item) comes before the rest. Equal gains go by the stat's id.
 - A trade search asks for at least half a typical roll of the best five: 4 of 5, then 3, 2, 1, then 1 of the best 3, taking the strictest that finds 20 or more.
 - If the worn item gives skill levels or attributes you need, a second search asks for those too. For a weapon it also asks for at least 95% of its DPS.
-- A single search reads up to 150 listings, a sweep about 20 a slot.
+- A single search reads up to 50 listings (150 until 0.3.5), a sweep about 20 a slot. With more than 100 matches it reads both price ends, a weapon its strongest first.
 
 ### Rating worn gear (`rate`, `src/find.js`, and `weigh` on the page)
 
@@ -100,13 +114,16 @@ Two sockets on a skill with no supports, else one more, up to five. No lineage g
   - The next points: the whole road there, then what pays best along it or beside today's tree.
   - Order: the best score per point first, counting a second goal within 4 points behind it. Measured again after every step.
   - A keystone is only a goal with a score of 0.5 or more, at most 1% less damage and 5% less effective HP, and no line PoB can't read. Keystones PoB measures as nothing are not suggested.
+  - A keystone needs two alike top builds that take it. Points that serve only one goal are held to 7 for a keystone and 15 for a notable: in the 102 top trees a keystone costs 1 such point in the middle, 2 or fewer in 90%, never more than 7; a notable 3, 6 and 15.
+  - Mind Over Matter also needs unreserved mana of 60% of life and 2.5% of mana regained a second with it taken.
+  - Nodes are gone through by id and gains rounded to six places. Before, equal choices fell in memory order and the same build got a different plan from one run to the next.
   - Further out: up to three goals more than 7 points from today's tree and within 20 of the finished route, score 3 or more, the best keystone first.
   - "By level N" counts one point a level plus quest points.
   - Measured on the level 38 Knight, 28 points: 42% on roads and about +120% damage. The older plan that filled near clusters gave about +145% in the same points with 21% on roads, so the trip costs damage now. By level 90 it measures about 5% behind staying near.
 - The skill's own damage type decides (both ranges, not Respec's removals): a type is yours at a quarter of the hit or more. A notable that only names other types or their ailments (Flammability on a cold skill) is never suggested. One that names yours, or elemental, counts 10% more. "Gain as extra", damage taken, resistances, immunities and "+ to level of" skills don't count as naming a type (skill levels only count if they reach your skill, and then PoB measures them). Poison makes chaos yours, bleeding physical and ignite fire, once that ailment is a tenth of your damage, whatever the hit is.
   - Checked against 102 top builds: of the notables those players took, the rule turns away 58 of 2,668. None was worth more than 4% to its owner.
 - What three top damage builds (levels 93 to 98: bleeding Arctic Cyclone Knight, Master at Arms, poison Deadeye) have in common: 35 to 49% of points on roads, 24 to 27 separate clusters, 4.5 to 5.5 points per notable, most clusters left after the notable, and one damage type throughout.
-- Checked against real trees: 24 top builds, each cut back to its first 40 points and set to level 45, then planned. 75 of the 120 notables we picked are ones the player took. Weakest on companion builds (0 of 4).
+- Checked against real trees, corrected: 17 top builds cut back to 40 points that really connect to the class start, each left out of its own data, then planned. 58 to 60% of the notables we pick are ones the player took, whether habits count for nothing, half (as now) or six times that. Habits do move the plan toward damage (middle +112% instead of +82%) and away from effective HP (+54% instead of +78%). Earlier figures (75 of 120, 104 of 193 against 97 of 185) came from a broken cut whose 40 points were scattered over the tree in nearly every build: don't use them.
 - Suggest from level 75: every notable within 7 points, no keystones, ascendancy nodes or quest rewards. Score of 0.5 or more, ranked by score per point. The best is taken, then everything is measured again from there, to about 20 points or 8 steps. What your unspent points can reach comes first.
 - Unspent points = level - 1 + quest points of the acts passed + extra points - points used.
 - Respec hands back branches of up to 6 nodes and takes a notable within 7 points or a small node within 3. Loose small nodes that change nothing (under 0.5%) go first. It never hands back a line PoB cannot read, or a notable, leech or Rage node that measures as nothing.
@@ -116,6 +133,9 @@ Two sockets on a skill with no supports, else one more, up to five. No lineage g
 
 ### Anointments (`src/anoint.js`)
 
+- Zarokh's Gift is a jewel socket, not a notable. The socket and its jewel are measured like any other anointment you give up: 12.2% damage on knight-036, more than anything offered instead. 15 of the 104 study builds have it on the amulet.
+- An anointment for a damage type the main skill does not deal is not offered, and one that puts mana before life needs the same mana as Mind Over Matter (pool worth 60% of life, 2.5% back a second).
+- 36 of 102 top builds hold an anointment that measures nothing. The page then says it can't be measured, never that it is worthless.
 - Every notable that can be anointed is added on its own and compared with the one you have now.
 - Kept: score of 0.5 or more, at most 5% less damage and 15% less effective HP. The best five, always including the best for damage.
 - Ones that move neither number but add charges, Rage, leech, regeneration, speed or Spirit are listed apart, without a score.
@@ -134,7 +154,10 @@ Two sockets on a skill with no supports, else one more, up to five. No lineage g
 
 ### Trade site pace (`src/find.js`)
 
-- 1.5 s between requests, 15 a minute, 28 searches and listing reads in 5 minutes. The site refused the 31st in 5 minutes (2026-12-22). Other programs on the same connection use the same budget.
+- 1.5 s between requests, 15 a minute, 20 requests of any kind in 15 minutes. Other programs on the same connection use the same budget.
+- The site also refuses by a rule its headers don't show: a 429, "Rate limit exceeded", a wait of 600 seconds, no limits to read. Its exact form is not known. Seven refusals in 607 logged requests (22 to 28 December 2026) each came with 28 to 32 requests of any kind in the last 15 minutes, 26 to 28 of them in the last 5; up to 32 in 15 minutes also went through at times. Ruled out by live tests: 28 requests in 330 seconds, and 28 in 15 minutes, as a safe pace.
+- PoB's stat search asks for non-unique items only (`rarity: nonunique`). A search for a unique by name with that filter still on always finds nothing.
+- The site's stat list is kept a day on disk (`trade-stats.json`), so a restart costs no request and gear is rated during a block. Asking for it never waits for room in the 15 minutes, but it counts.
 - When the site says stop, nothing is sent until its time is up. Answers are kept for 10 minutes.
 
 ### Our own judgement, not PoB's or the game's
@@ -151,6 +174,23 @@ The 0.6 and 0.4 split, all score limits, the unique discounts, the 2% life line,
 - A unique belt on the owner's character keeps Execute III always active.
 - A coin gives 50% increased damage to ancestrally boosted attacks.
 - Martial Artist's Way of the Stonefist (ascendancy node) changes the equipped gloves' stats. PoB does not calculate this, so the app converts the gloves first (`src/stonefist.js`, table from poe2db in `web/stonefist.js`). A converted roll is placed at the same point of its new range; that is our assumption, not a documented rule. Support gems are not checked for it. Hollow Palm is a similar special case.
+
+### Uniques that change other gear (all 507 sorted, 39 tried in builds, 2026-12-28)
+
+- Two uniques block a slot: The Bringer of Rain ("Can't use Body Armour") and Thief's Torment ("Can't use other Rings"). PoB drops the blocked item's stats but keeps the skills it grants.
+- PoB calculates a two-hander with an off-hand the game would not allow, without complaint. Taking off what allows it (The Bringer of Rain, Treefingers, gloves with Giant's Blood) must empty a hand: one test build loses over half its damage.
+- "Only Soul Cores can be Socketed" (Atziri's Splendour) and "Only Runes can be Socketed" (Runeseeker's Call) only filter PoB's pick list. The calculation counts any augment.
+- Augments can count as another kind of gear: The Bringer of Rain as a body armour, Darkness Enthroned as the kind its variant names, Atziri's Splendour's soul cores as a body armour's and a helmet's.
+- From Nothing and Controlled Metamorphosis hold up passives with no path. PoB's quick comparison keeps those passives when the jewel goes, unless told to remove them.
+- An extra copy of a limited jewel counts for nothing.
+- PoB disables Raise Shield under "Cannot use Shield Skills", but leaves Infernal Cry on under "Cannot use Warcries".
+- Strugglescream holds 4 anointments; an ordinary amulet holds 1.
+- PoB's `CharmLimit` follows the gear, but charms above it are not removed.
+- PoB does not read 395 lines on 231 uniques, and only part of 106 lines on 90.
+- How the app handles these (`blockedBy`, `takesOff`, `emptied` in src/find.js): a blocked slot is not rated or searched, and every comparison is made with whatever comes off taken off. Measured: gloves without Giant's Blood on oracle-048 -63% damage, The Bringer of Rain on the Knight -9.6%, a rare jewel for Controlled Metamorphosis on first-12 -23.5%.
+- Strugglescream gives one anointment away and keeps the rest in comparisons; the first one listed is the one that moves, not the best.
+- Defence runes are left out for Darkness Enthroned: a belt has no armour to increase, but PoB raises all of yours.
+- Not settled: whether The Coming Calamity's Heralds reserve Spirit, and whether Kalandra's Touch can copy a unique ring in the game.
 
 ## The Knight's Squire
 
@@ -174,6 +214,10 @@ The 0.6 and 0.4 split, all score limits, the unique discounts, the 2% life line,
 - 14 to 30 clusters, 15 to 36 notables, 3.9 to 7.8 points per notable, most near 5. Clusters are left after the notable.
 - Damage nodes outnumber defence nodes about 3 to 1 or more. Defence comes from gear, Chaos Inoculation or Evasion and Energy Shield nodes.
 - One keystone or none is normal. Most taken: Withering Disintegration (23 of 102), Giant's Blood 18, Iron Reflexes 13, Mind Over Matter 12, Eldritch Battery and Chaos Inoculation 10 each.
+- Mind Over Matter's 12: six Archmage mana casters (mana 4,200 to 5,300, mostly with Eldritch Battery), three Spirit Walker companion builds, a Radiance Shaman, a Crushing Earth Blood Mage and a Thunderous Impact Acolyte with Chaos Inoculation. All regain 2.6% of their mana a second or more with it, and 11 have mana worth 60% of life or more. A melee build that refills slowly gets nothing from it.
+  - Why it is wrong for the owner's Knight at level 59, though PoB shows +64% effective HP: it halves mana regeneration (28 to 13.9 a second, 2.0% of the pool), costs 20 points that serve nothing else, and none of the 8 most similar top builds take it. The pool itself is large enough (694 against 1,069 life). Effective HP alone does not show that the mana runs dry.
+  - The same 20 points, measured there: Mind Over Matter +64% effective HP and 57 to 64% bigger hits survived, while the mana lasts; six defensive notables within 7 points of each other (19 points) +41% effective HP, mostly armour and evasion, with hits survived up only 0 to 9%, fire 27%; damage notables nearby +71% damage.
+  - His main skill (Arctic Cyclone from Shiversting) costs no mana, so it keeps working at zero. Engage (60), Bloodied Blade (45) and Cyclone (43 a second) do not: regeneration would pay for an Engage every 4.2 seconds instead of 2.1, and an emptied pool takes 49 seconds to refill instead of 24. The mana flask is not counted.
 - Notables found across many skills, each in 19 to 29 builds: Flow Like Water, Conservative Casting, Ruin, Pure Chaos, Killer Instinct, Mindful Awareness, Raw Power, Battle Trance, First Principle of the Hollow, Chakra of Impact, Subterfuge Mask, Crashing Wave.
 - Small nodes most taken: Attack Damage, Chaos Damage, Attack Speed, Evasion and Energy Shield, Critical Damage.
 - Anointments: Zarokh's Gift leads by far, then Killer Instinct, Bestial Rage, Cooked and Fervour.
@@ -186,6 +230,40 @@ The 0.6 and 0.4 split, all score limits, the unique discounts, the 2% life line,
 - Rare weapon: + levels of melee skills, attack speed, % physical, added damage; for casters more spell damage, cast speed, + spell levels.
 - Rare amulet: Spirit, maximum quality, + skill levels. Rings: all resistances, rarity, flat added damage. Gloves: + melee levels, life, attack speed. Boots: movement speed first, then resistances and life. Jewels: critical damage bonus, attack speed.
 
+### By kind and damage type (counted from `engine/peers.lua`, 2026-12-28)
+
+68 attack builds, 31 spell, 3 minion; 26 deal most of their damage over time. The number is how many builds take it. The builds were picked for variety (3 per ascendancy), so this shows habits, not how popular something is.
+
+| Main damage | Builds | Notables | Supports on the main skill |
+|---|---|---|---|
+| Physical | 30 | Intense Dose 17, Wasting 16, Fast Acting Toxins 13, Frenetic 10, Honed Blade 10 (many are poison builds) | Rageforged 19, Deadly Poison 11, Tacati's Ire 11, Swift Affliction 10, Heft 9 |
+| Cold | 15 | Harness the Elements 9, Frenetic 7, Lunaris' Despair 6, Blurred Motion 6 | Elemental Armament 11, Rageforged 9, Close Combat 9, Execute 7, Embitter 5 |
+| Lightning | 24 | Battle Trance 10, Last Stand 9, Thrill of Battle 9, Frantic Fighter 9, Mass Hysteria 8 | Execute 15, Elemental Armament 14, Vorana's Siege 8, Close Combat 6 |
+| Fire | 7 | Molten Being 4, Searing Heat 3, Molten Carapace 3, Flamekeeper 3 | Swift Affliction 4, Ignite 3, Dialla's Desire 3, Elemental Armament 3 |
+| Chaos | 25 | Pure Chaos 23, Withering Disintegration 23, Wither Away 18, Invocated Efficiency 14, Patient Barrier 14 | Overabundance 15, Spell Cascade 14, Doedre's Undoing 14, Imminent Doom 11, Execute 10 |
+| Over time (any type) | 26 | Wasting 18, Intense Dose 17, Fast Acting Toxins 15, Building Toxins 12, Low Tolerance 12 | Swift Affliction 17, Rageforged 12, Deadly Poison 12, Tacati's Ire 11 |
+
+- Attack builds share: Flow Like Water 25, Killer Instinct 25, Battle Trance 23, Frenetic 23, First Principle of the Hollow 22, Mindful Awareness 22, Chakra of Impact 22. Main supports: Rageforged 39, Close Combat 31, Elemental Armament 30, Execute 27, Heightened Charges 19.
+- Spell builds share: Raw Power 23, Ruin 22, Potent Incantation 19, Critical Overload 19, Invocated Efficiency 18, Practiced Signs 18. Main supports: Overabundance 16, Spell Cascade 15, Doedre's Undoing 15, Concentrated Area 12.
+- Spirit and buffs, attack: Berserk 38, War Banner 32, Eternal Rage 31, Charge Regulation 28, Wind Dancer 23, Ghost Dance 22, Herald of Ash 19. Spell: Blasphemy 21, Withering Presence 19, Mana Remnants 18, Archmage 11, with Sigil of Power 22 as the usual ground buff.
+- Anointments, attack: Zarokh's Gift 8, Killer Instinct 8, Bestial Rage 7, Greatsword 6, Fervour 5. Spell: Zarokh's Gift 7, Cooked 6, Honed Blade 4, Spaghettification 4.
+
+### What they wear, slot by slot
+
+| Slot | Attack builds (68) | Spell builds (31) |
+|---|---|---|
+| Weapon | Greentusk 11, Agnar 4, The Flame of Hope 4. 37 rares: melee levels 25, attack speed 23, % physical 21, accuracy 18 | Runeseeker's Call 4. 27 rares: % more spell damage 27, cast speed 20, mana 15, spell crit 15, spell levels 14 |
+| Helmet | Constricting Command 21. 33 rares: energy shield 27, cold resistance 22, life 18 | The Vertex 14. 13 rares: energy shield 12, crit chance 9 |
+| Body armour | Morior Invictus 32, Pragmatism 5 | Atziri's Splendour 5, Morior Invictus 5. 18 rares: energy shield 16, resistances |
+| Gloves | Plaguefinger 10, Treefingers 4. 46 rares: melee levels 39, life 23, added lightning 18 | Doedre's Tenure 4, Blueflame Bracers 3. 20 rares: energy shield 12, crit chance 10 |
+| Boots | Thunderstep 11. 53 rares: movement speed 52, resistances, life 25 | Windscream 11. 17 rares: movement speed 16, energy shield 10 |
+| Belt | Mageblood 40, Coward's Legacy 8, Ryslatha's Coil 5 | Mageblood 22 |
+| Amulet | Surefooted Sigil 5. 56 rares: Spirit 44, melee levels 40, quality 31 | Fireflower 3. 28 rares: spell levels 28, quality 28, spell damage 21, Spirit 21 |
+| Rings | Kalandra's Touch 23, Grip of Kulemak 5. 63 builds with rares: added lightning 44, all resistances 38, added cold or fire 34 each | Kalandra's Touch 15. 29 builds with rares: cast speed 18, all resistances 17, spell damage 16, mana 16 |
+
+- These are level 90 to 100 characters with a lot of currency. A unique most of them wear can still lose at your level: on the level 59 Knight the five cheapest Constricting Commands scored -9.2 to 4.4, while the best rare helmet scored 27.4 (6 divine).
+- Supports with a real effect nearly always show a damage number. Tried on the main skill of ten top builds, only one (a curse support) was both used by many and without a number. Those without are mostly for area, duration and mana on utility skills.
+
 ## Mana
 
 - The sums are under "Mana and life" above.
@@ -195,6 +273,25 @@ The 0.6 and 0.4 split, all score limits, the unique discounts, the 2% life line,
 
 - "+ to Level of all Melee Skills" counts from both daggers. Measured: about 5% damage per level.
 - A higher skill level can lose to more crit chance, added damage and a better rune. Compare total damage, not one line.
+- A listing is judged with the seller's rune, which hides its real worth: with the buyer's best rune 6 daggers for our Assassin rose 3 to 10 points and the first place changed; 28 swords for our Knight rose 6.9 in the middle. Being worked on, not in the app.
+- Rune picks must be checked as a set: three pieces can each offer the same fire resistance rune, and after the first the others add nothing. The finder's `runeApply` loses a skill the item grants (Shiversting) and shows a false loss; the app does not use it.
+- Enduring Legacy (The Fallen Formation) applies its socketed banners' auras all the time without placing them, but PoB only counts a banner, and Inspiring Leader (banners also grant +25% elemental resistances), when its setting "Is Banner Planted?" is on. Our level 59 Knight had it off: Arctic Cyclone 13.7k instead of 16.4k (+20%), effective HP 2,491 instead of 2,725, fire resistance 61% instead of 76% (PoB counts 22 of the 25; reason not checked), movement speed 115% instead of 128%. Not handled in the app yet.
+- Any skill an item gives is lost with it, and PoB's quick item comparison still counts it. The app now judges every replacement in the build without that skill (Upgrade search, gear rating of uniques, Check an item): a buff's loss shows in the numbers, a lost main skill is replaced by the strongest one left, and a lost second skill cuts the gain by 40% plus up to 50% by its share of the top damage. Knight, banners counted: without Shiversting the best left is Fangs of Agnar (16.4k to 9.7k before the new sword's own stats); without The Fallen Formation (Enduring Legacy) damage -16.7%, fire resistance 76% to 60%, movement speed -12.5 points. A swap that costs the main skill always reads Trade-off at best. Not counted: moving the lost skill's supports to the next skill, and skills the new item brings.
+- Rune advice (src/runes.js): every augment the level can use is measured in the worn item, and picks are checked together. Knight: Agnar takes Farrul's Rune of the Hunt + Thane Myrk's Rune of Summer (+21.4% damage), Shiversting takes Lady Hestra's Rune of Winter + Jiquani's Soul Core of Severing (+13%), all four +36.9%. Summer needs ignited enemies, Winter chilled ones: without Summer +25%. Assassin: Honour Barb takes Farrul's Rune of the Hunt (+6.7%).
+- An augment that gives Rage on hit (Boar Idol) is never swapped out: PoB reads Rage from its settings, so it shows no loss, while without that Rage the Knight does 23% less.
+- "Limited to: 1" is counted per group, not per name: the Gazes (Amanamu's, Kurgal's, Tecrod's, Ulaman's) and the other `AncientAugment` ones share one limit. PoB's `limitId` names the group.
+- Never advised: Amanamu's Gaze in boots (PoB cannot read "Other Modifiers to Movement Speed except for Sprinting do not apply", so it counts only the bonus) and any augment with a Runic Ward line. In PoB 0.28.0, 197 ward took one build from 14,826 to 178,346 effective HP while every maximum hit went down.
+- PoB picks an augment's line by the base's exact type (staff, quarterstaff, crossbow, shield), then by broad kind: weapon, armour, or caster for wands, staves and sceptres. A shield or focus takes the armour line.
+- PoB rebuilds rune lines itself from "Sockets:" and "Rune: <name>" lines. `<ModRange id>` counts every modifier line, rune lines included, so changing runes shifts saved rolls unless they are written into the lines.
+- A trade listing names what each socket holds: `item.sockets` has one entry per socket, `item.socketedItems[].typeLine` the augment and `.socket` its place. An entry without a place is not in a rune socket. An augment that allows one more modifier (Astrid's Creativity) is never swapped out, since the modifier would go with it.
+- A trade listing names the skills it gives in `item.grantedSkills`, not in its modifiers. `withGrants` writes them as "Grants Skill" lines, or every listing would look as if it lost the skill.
+- Giant's Blood on worn gear (9 of 102 top builds, on gloves; also The Bringer of Rain): PoB decides who may hold two two-handers before it reads gear, so trying either weapon emptied the other hand. `bigHands` says it in the settings too.
+- PoB's saved rolls (`<ModRange>`) are numbered by line. Any line taken out of an item must take those tags with it, or each roll lands on the next modifier.
+- Many Spirit skills cost less Spirit as they level (Skeletal Warriors: 60 at level 1, 20 at level 20), so the cost is read at the level the character can use.
+- The finder's `runeApply` loses a skill the item gives. Do not use it on such an item.
+- Augments in PoB's list: 319, of which 226 are "Limited to: 1" and 91 are bound to their socket.
+- Tried on the 102 top builds and dropped, no better than today: other weights for the passive planner, anoints, supports and Spirit skills.
+- A plain two-stat rare Emerald (damage against Rare and Unique enemies, plus attack speed or critical damage) beats the weakest jewel on both our builds by 3 to 4% damage. Not in the app yet.
 - Price a rune swap before buying a new weapon. Measured: Fenumus' Rune of Agony on the current dagger gave +7.3%; the 2 divine dagger with the same rune line gave +15%.
 - Rune lines PoB cannot read (for example Armour Break on ambushing hits) are not in any damage number.
 
@@ -215,12 +312,24 @@ The 0.6 and 0.4 split, all score limits, the unique discounts, the 2% life line,
 ## What Path of Building can and cannot tell us
 
 - It only measures what its engine reads. An effect it cannot read is unknown, not useless.
-- Stats with exactly the same worth come back in random order, so ties need a fixed order of our own or the advice changes between runs.
+- Lua walks a table keyed by objects (tree nodes) in memory order, new every run, and adding the same modifiers in another order changes the last digits. Sort by id and round before comparing. A test of old against new that skips this measures luck too. A cut-back tree must also be checked for being connected to the class start; ours was not.
+- Stats with exactly the same worth come back in random order, so ties need a fixed order of our own or the advice changes between runs. Supports and anointments now go by name.
 - A minion or companion skill has its damage in the minion's own numbers, not yours. The Skills page shows those, for one minion. Measured on three Spirit Walkers: 5.93M, 4.59M and 1.64M, poe.ninja 5.9M, 4.6M and 1.6M.
-- Our damage against poe.ninja on the last 25 builds: 19 within 5%, 22 within 10%. Off by more: a Fist of War build (next line), one Falling Thunder at 0.86 and one Crushing Earth at 1.16, cause not found.
-- Fist of War III: PoB 0.28.0 already adds its boost (up to +60%, by how often it is ready). poe.ninja reads about that much higher again on the three builds we have (Guillotine 6.9M here, 10M there), as if it counted it twice. We keep PoB's number.
+- Our numbers against the ones in poe.ninja's own exports, 2026-12-28, all 102 builds: damage within 5% on all 99 without a companion, effective HP on all 102. Measure again with `node tools/check-ninja.js <folder of exports>` after any change to the calculation.
+  - poe.ninja shows the larger of hit damage and damage over time, not the sum (96 of 99 exports). So does our headline. Advice still weighs both together.
+  - The list on its site shows another skill than the export's main one for chronomancer-016 (Detonate Dead) and disciple-of-varashta-022 (Comet); our number for that skill matches. infernalist-029 is listed with 8.2M, its damage per hit, where its own export says 5.93M per second.
+  - PoB 0.28.0 never gave quarterstaves the damage of Charged Staff (-10% to -22% on four builds). 0.28.1 fixes it, and poe.ninja already has that. Bundled since 0.4.0.
+  - PoB numbers skill groups anew when it drops one an item no longer gives (3 of 102 builds). `inFile` holds the number in the build file; use that when writing the file, `group` when asking the engine.
+  - A fourth fault, found last: PoB's first calculation of a build used skills the previous build left in its cache. Curse triggers (Witchtoads, Imminent Doom) then read the other build's limit and lost a third of their damage: 11 of 88 loads, always the same ones for the same order. After the fix 0 of 108. Any skill that leans on another skill could be hit, so a number that depends on which build was open before points here.
+  - poe.ninja lists a skill PoB rates by the use with the damage of one use. All 9 such builds of the 102 fit.
+  - Three faults in PoB kept builds off, mended by `src/patch-pob.js` (the app runs it at every start, since setup may take the player's own newer PoB; run it by hand after bundling a new one). Heightened Charges and a gem's own charge bonus reached the other lines of a skill on some starts only, so gemling-legionnaire-026 had one of four totals at random. With part of life loss prevented, Runic Ward made a build at 1 life outlive dozens of hits (first-11: 199,565 effective HP, now 12,885, poe.ninja 12,738). The third is Fist of War, below.
+- Fist of War III: +60% on one slam per 10 seconds. PoB 0.28.0 works the boost out and then never applies it to weapon attacks. Mended, all five builds that use it equal poe.ninja exactly (they were 4% to 38% low).
 - Keep it current: 0.26.0 read 50k damage where poe.ninja showed 55k, because quest rewards had moved to the tree.
 - One calculation takes about 5 ms, starting an engine about 3.5 s, loading a build 0.3 to 0.9 s, and an engine holds about 0.5 GB (measured). What costs time is repeated loading and waiting in line.
+- How many calculations one answer takes (level 45 Knight): passive plan about 1,600, supports for one skill 1,100, anointments 970, Spirit supports 210, loading a build 58. The first three can only get faster with fewer or cheaper calculations.
+- Every refresh of a build in PoB also works out what only its own window shows: a cost warning for every skill (a full calculation each) and the Calcs tab. The app skips both since 0.4.0: a load is about 4 times faster (7.4 to 1.8 s on our level 59 Knight), "why" about 3 times, Spirit advice about twice. The passive plan and support search are nearly unchanged: they are 1,000 to 2,700 real trials of about 12 ms. Two cost warnings must stay, the first skill of each other weapon set and the last skill, because they fill in that set's skill list; skipping them all silently lost the other set's skills. After every PoB update run `test/refresh.test.js`, which holds the short refresh against the whole one (`FULL_REFRESH=1`).
+- LuaJIT's compiler slows a load down and speeds a search up: over the few calculations of a load it costs more than it saves (off: 5 to 25% faster loads), over the hundreds of a passive or support search it pays (on: 15 to 35% faster). The engines switch it per request; the answers are the same both ways.
+- A support can bring the skill that deals the damage: with Doedre's Undoing, PoB names a curse group "Dark Consequences", not Despair. So a skill's numbers are matched by its place in the build file first, not only by name.
 
 ## Crafting (researched 2026-12-27, version 1.0)
 
@@ -271,11 +380,57 @@ Not known: how many of the three desecration choices are ordinary modifiers (we 
 
 ## The owner's builds (snapshot, December 2026)
 
-- Knight, level 38: Arctic Cyclone from Shiversting, with a Squire and two Heralds. The newer character, used for testing.
+- Knight, level 38 at first, 59 on 2026-12-28: Arctic Cyclone from Shiversting, with a Squire. The newer character, used for testing.
+  - At 59: Arctic Cyclone 13.7k DPS, Fangs of Agnar (from Agnar) 12.6k without any support, life 1,069, mana 694, 46 Spirit free, fire resistance 61%.
+  - Closest top builds: 8, cold two-hand sword attackers. All 8 run Berserk, 7 wear Mageblood, 5 Constricting Command, 3 Agnar. Their rare amulets all have melee levels, Spirit and quality.
+  - Biggest gains found: Concentrated Area on Arctic Cyclone +30.5%; Concentrated Area and Elemental Armament II on Fangs of Agnar +57.9% to that skill; gloves and both rings first among the gear.
 - Assassin, first noted at level 82 (88 on 2026-12-27), league Conquerors of Wraeclast. Dual daggers: Armageddon Barb and Entropy Bane.
 - The assassin's main skill is Blade of Night (48,957 DPS at level 82, about 130,000 at 88), then Shadow Assault. Effective HP went from 3,571 to about 6,500.
 
 ## Still to learn before "Generate a build"
 
 - Which other active skills, Spirit skills and utility skills support each playstyle. Research real builds; don't guess.
-- What counts as mid-tier gear at level 70 for each slot.
+- What counts as mid-tier gear at level 70 for each slot. The 102 top builds don't answer this: they are level 90 to 100.
+- More minion and companion builds: only 3 of the 102 count as minion builds, too few to learn from.
+- Builds per weapon type: started, stopped by the owner. Traps (1), spears (2), daggers (3) and crossbows (3) are thin.
+
+## Ascendancies: what they change for gear and advice
+
+From a study of all 508 ascendancy entries in Path of Building's `TreeData/1_0` (26 ascendancies, 496 takeable). Measured on the study builds.
+
+- Abyssal Lich is not a tree of its own: it is the Lich tree, with an "Abyssal Lich" option on the passives that differ.
+- Smith's Masterwork (9988): only a Normal body armour can be worn. Path of Building does not read that line, but drops the twelve "Body Armour grants" bonuses on any other rarity.
+- Unfurled Finger (34785) opens "Ring 3". An empty one is a plain gain: a rare ring there gave ritualist-056 +15% effective HP, while in the other two slots it was a loss.
+- Runic Meridians (39552): five sockets on the body, runes only, saved as `<RuneSlot>`. They count toward a rune's limit.
+- Crystalline Phylactery (17788): a jewel socket inside a passive, for a jewel that is not unique, at double effect. Path of Building also lets uniques in. Which jewels count as "Basic" is not settled; the app leaves out uniques and Time-Lost ones.
+- Counted as always on by Path of Building: Sorcery Ward's barrier, Eternal Life, the "less" of Phased Form. Counted only when told: Tailwind, Unbound, Demon Form, Rage. Effective HP on those builds looks odd for that reason.
+- Rage was counted at the build's own maximum for a few hours on 2026-12-28 and taken back the same day: only 50 of 99 builds then matched poe.ninja (shaman-059 24.8M against 11.1M). The owner's rule since: poe.ninja is the standard, and no number may be more than 5% from its.
+- Split Personality (jewel): you can also allocate from another class's starting point. Seven study builds wear it. Everything taken from that start hangs on the jewel, so replacing it is judged without those passives.
+- 101 of 264 ascendancy notables have a line Path of Building does not read, and 77 of 167 taken ones change no number when removed. Infiltrator, Chronomancer and Master at Arms warbands are nearly invisible to it. Never rank them by its numbers.
+- More resistance can lower damage: "Enemies in your Presence have Lightning Resistance equal to yours" (ritualist-054, -14% from +30% lightning resistance).
+- After every Path of Building update: `node src/patch-pob.js` first, then `node tools/check-ninja.js`. The patch stops when the code it expects has changed: see whether the new version mended that fault itself.
+- `web/tree.js` is drawn from Path of Building's data: run `tools/build-tree.py` after every Path of Building update, or new passives are missing from the page.
+
+## Keystones: what gear and advice must know
+
+From a study of the 38 keystones on the 1_0 tree, 20 of them taken in the 104 study builds. None sits in an ascendancy.
+
+- Keystones also come from 13 uniques, the Flesh Crucible jewel, three Legacy runes and two timeless jewels. Giant's Blood from a jewel counts like the one on the tree: replacing Flesh Crucible costs first-01 its second weapon, -67% damage.
+- Path of Building does not read 19 lines on 11 keystones, three each on Resonance, Ritual Cadence and Elemental Equilibrium, two on Unwavering Stance. So what a keystone swap changes is named, not only measured.
+- Chaos Inoculation: life, life regeneration and chaos resistance are worth nothing, and no search asks for them. Blood Magic: the same for mana. Embrace the Night: no Spirit at all.
+- Under Blood Magic a support raises the life cost, not the mana cost: skills on tactician-070 cost up to 294 life a use.
+- Iron Reflexes: Path of Building rates 12 of 13 builds higher in effective HP without it, up to +96%. Left as it is: changing it would change scoring for everyone.
+- Pain Attunement counts as always on when "been hit recently" is set; the real window is 8 seconds.
+
+## Main-tree notables: what advice must know
+
+From a study of the 1,069 notables on the main tree (28 with another version for some classes): 2,709 held ones taken away one at a time on 104 builds, every other one added once.
+
+- Path of Building reads 1,607 of their lines in full, 173 in part, 194 not at all; 299 notables have a line it does not read. 405 never move damage or effective HP on any build, and 102 of those are held by top builds (Battle Trance 23, Paranoia 16, Reverberating Parry 12). So a measured nothing is not worthless.
+- A respec judges every notable of a branch alone. One that measures under 0.5%, or whose loss looks like a gain because only its downside is read (Roil), is not handed back.
+- Free Spirit counts like an attribute requirement in passive advice: 21 held notables on 12 builds push it below zero when taken away (The Soul Meridian on 10).
+- With two weapon sets, a swap that costs the other set more damage than this one gains is dropped. The page opens on the set the build was saved with: 16 of 104 were saved on the second (deadeye-018: 1.1M on the first, 23.3M on the second).
+- Damage-type words match whole words: "Aftershock" is no lightning and "fire an additional Projectile" no fire.
+- A helmet or gloves can hold an anointment too (Raven-Touched Shard, 31 of 104 builds). Replacing the item loses it, and Check an item and the listings say so.
+- What gains rest on: charges, Withered stacks and active flasks are named with the other assumptions.
+- "Within 2 metres" is always on in Path of Building and "further than 6 metres" never, for bows too. Left as it is: poe.ninja does the same.

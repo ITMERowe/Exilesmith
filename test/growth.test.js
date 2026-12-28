@@ -17,9 +17,10 @@ const ask = (level, anoint) => new Promise((ok, no) => {
   p.stdout.on('data', (c) => { buf += c; const m = buf.match(/@@(.*)\r?\n/); if (m) { p.kill(); ok(JSON.parse(m[1])); } });
   p.stdin.write(JSON.stringify({ cmd: 'tree', xml: build(level, anoint), respec: false, set: 1 }) + '\n');
 });
-Promise.all([ask(20), ask(80)]).then(async ([low, high]) => {
+Promise.all([ask(20), ask(80), ask(20)]).then(async ([low, high, twin]) => {
   if (process.argv[2]) console.log(JSON.stringify([low, high], (k, v) => (k === 'changes' || k === 'add' ? undefined : v), 1));
   assert(low.ok, low.error); assert(high.ok, high.error);
+  assert.deepStrictEqual(twin.list.map((x) => x.name), low.list.map((x) => x.name), 'the same question gets the same plan');
   const route = low.list.filter((x) => !x.later), later = low.list.filter((x) => x.later);
   assert(route.length && route.some((x) => x.far), 'the route reaches new ground');
   assert.strictEqual(route.reduce((n, x) => n + x.points, 0), low.total);

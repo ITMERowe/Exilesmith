@@ -2,6 +2,43 @@
 
 Versions before 0.3.5 are described on the [releases page](https://github.com/ITMERowe/Exilesmith/releases).
 
+## 0.4.0
+
+The numbers now match poe.ninja, builds load several times faster, and every suggestion knows what your uniques, keystones and ascendancy do.
+
+### New
+
+- Damage and effective HP are within 5% of poe.ninja, checked on 102 top builds
+- Augment suggestions: which rune, soul core or idol to put in the gear you wear, and what better augments would add to an item on trade
+- Suggestions learn from top builds. Passives, supports, anointments and gear stats that builds like yours use count for more, and useful ones that no damage number shows are named too
+- Items that take a slot away are understood: The Bringer of Rain blocks body armour, one-ring uniques block the other ring, and Giant's Blood on gear holds up your second weapon. Trade results and Check an item say what comes off
+- Replacing an item that gives a skill warns you that the skill goes with it, and is compared without that skill
+- Trade results also show keystones and anointments you would lose or gain, and any line Path of Building can't count
+- The passive tree lists keystones from gear, jewels and runes, and shows what a timeless jewel turned your passives into
+- A third ring slot when Unfurled Finger opens one, up to six charms when your belt allows them, and rune tattoos from Runic Meridians
+
+### Improved
+
+- A build loads up to four times faster, and switching to another build no longer waits for the last one
+- Next steps shows what kind of step each one is, with round pictures for skills and passives and all details on hover
+- A gear search reads up to 50 listings instead of 150, and the app waits sooner between searches, so the trade site should lock you out less often
+- A gear search hides trade-offs with a big loss (over 15% damage or effective HP, or 20 resistance) until you ask to see them
+- Gear ratings use one scale: red up to 33%, yellow up to 66%, green above
+- The Upgrade button is back, on the Gear page only
+- Skills held by another skill, like the Squire's, look different from support gems
+- The page opens on the weapon set the build was saved with
+- A skill that Path of Building rates by the use shows damage per use, as poe.ninja does
+- Mind Over Matter and passives like it are suggested only when you have the mana and regeneration for them
+
+### Fixed
+
+- Some skills could show numbers from the build you had open before
+- A skill whose damage comes from a support, such as Despair with Doedre's Undoing, showed no damage
+- Respec swaps no longer hand back passives Path of Building can't measure, or cost your other weapon set damage
+- Damage of Fist of War and Charged Staff, and effective HP with Runic Ward, were wrong in some builds
+- Gear ratings failed after a restart while the trade site had you locked out
+- Maximum hit showed "NaNk" with Chaos Inoculation
+
 ## 0.3.5
 
 Damage over time, companions and Rage now count, and passive suggestions grow your tree toward what your main skill deals.
