@@ -1,0 +1,31 @@
+'use strict';
+// Damage over time and companion damage in the total, asked of the real engine: Path of Building leaves it out for skills it rates per use.
+const assert = require('assert'), path = require('path'), { spawn } = require('child_process');
+const engine = path.join(__dirname, '../engine'), cwd = path.join(engine, 'pob');
+const build = (skill, gem, mods, supports = []) => `<PathOfBuilding2><Build level="60" className="Shadow" ascendClassName="None" mainSocketGroup="1" targetVersion="0_1"/>
+<Skills activeSkillSet="1"><SkillSet id="1"><Skill enabled="true" mainActiveSkill="1"><Gem enabled="true" nameSpec="${skill}" skillId="${gem}" level="14" quality="0" count="1"/>${supports.map(([name, id]) => `<Gem enabled="true" nameSpec="${name}" skillId="${id}" level="1" quality="0" count="1"/>`).join('')}</Skill></SkillSet></Skills>
+<Items activeItemSet="1"><Item id="1">
+Rarity: NORMAL
+Glass Shank
+</Item><ItemSet id="1"><Slot name="Weapon 1" itemId="1"/></ItemSet></Items>
+<Config activeConfigSet="1"><ConfigSet id="1"><Input name="customMods" string="${mods}"/><Input name="multiplierRage" number="30"/></ConfigSet></Config></PathOfBuilding2>`;
+const p = spawn(path.join(engine, 'host', 'pobhost.exe'), ['../server.lua'], { cwd, windowsHide: true, env: { ...process.env, ENGINE_DIR: '..', HOST_DIR: '../host' } });
+let buf = '', next; p.stdout.setEncoding('utf8');
+p.stdout.on('data', (c) => { buf += c; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.startsWith('@@')) next(JSON.parse(l.slice(2))); } });
+const ask = (req) => new Promise((ok) => { next = ok; p.stdin.write(JSON.stringify(req) + '\n'); });
+(async () => {
+  const r = await ask({ cmd: 'load', xml: build('Viper Strike', 'ViperStrikePlayer', '100% chance to Poison on Hit') });
+  const o = r.ok && r.skills.find((s) => s.name === 'Viper Strike')?.out;
+  if (process.argv[2]) console.log(JSON.stringify(r, null, 1).slice(0, 4000));
+  assert(o, r.error || 'Viper Strike is calculated');
+  assert(o.PoisonDPS > 0 && o.CombinedDPS >= o.TotalDotDPS + o.AverageDamage - 1, 'poison is part of the total');
+  // a companion does the hitting: its damage is shown, under the name of the beast you tamed; life stays yours
+  const c = await ask({ cmd: 'load', xml: build('Companion: Zekoa, the Headcrusher', 'SummonBeastPlayer', '').replace('<Gem ', '<Gem gemId="Metadata/Items/Gems/SkillGemSummonBeast" skillMinion="Metadata/Monsters/Quadrilla/QuadrillaBossMinion2" skillMinionSkill="1" ').replace('targetVersion="0_1"/>', 'targetVersion="0_1"><BeastCompanion id="Metadata/Monsters/Quadrilla/QuadrillaBossMinion2"/></Build>') });
+  const z = c.ok && c.skills.find((s) => s.name === 'Companion: Zekoa, the Headcrusher')?.out;
+  assert(z, c.error || 'the companion keeps its name'); assert(z.CombinedDPS > 0 && z.TotalDPS > 0 && z.Speed > 0, 'its damage is shown'); assert.strictEqual(z.Life, o.Life);
+  // Rageforged spends Rage on every use: offered only when the build gains that much
+  const others = [['Escalating Poison', 'SupportEscalatingPoisonPlayer'], ['Ancestral Call II', 'SupportAncestralCallPlayerTwo'], ['Chaos Attunement', 'SupportAddedChaosDamagePlayer']]; // else these fill the three places
+  const rage = async (regen) => { const g = await ask({ cmd: 'gems', group: 1, xml: build('Viper Strike', 'ViperStrikePlayer', `Regenerate ${regen} Rage per second`, others) }); assert(g.ok, g.error); return JSON.stringify([g.sockets, g.pair]).includes('Rageforged'); };
+  assert.strictEqual(await rage(1), false); assert.strictEqual(await rage(200), true);
+  console.log('dots ok'); p.kill();
+})().catch((e) => { console.error(e); p.kill(); process.exit(1); });

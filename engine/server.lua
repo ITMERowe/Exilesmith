@@ -14,6 +14,17 @@ end
 dofile("HeadlessWrapper.lua")
 if not build then error(__mainObject__.promptMsg) end
 local json = require "dkjson"
+-- For a skill it rates per use (Viper Strike, grenades, traps: about a hundred) Path of Building leaves poison, bleeding,
+-- ignite and other damage over time out of the total. Everything here judges a build by that total, so they are added.
+do
+  local calcs = require("Modules.CalcBase")
+  local offence = calcs.offence
+  calcs.offence = function(env, actor, skill, ...)
+    offence(env, actor, skill, ...)
+    local o = actor.output
+    if skill.skillData.showAverage and o.CombinedDPS then o.CombinedDPS = o.CombinedDPS + (o.TotalDotDPS or 0) end
+  end
+end
 
 local function nums(t)
   local o = {}
@@ -151,6 +162,9 @@ local function snapshot(i, group)
   local triggered = damaging(group)
   local out = build.calcsTab.mainOutput
   local name = eff and eff.activeEffect and eff.activeEffect.grantedEffect and eff.activeEffect.grantedEffect.name or ("group " .. i)
+  -- a companion goes by the beast you tamed, as its gem says, not by the kind of beast
+  local gem = eff and eff.activeEffect and eff.activeEffect.srcInstance
+  if name:find("^Companion:") and gem and (gem.nameSpec or ""):find("^Companion:") then name = gem.nameSpec end
   local env = build.calcsTab.mainEnv
   local main = env and env.player and env.player.mainSkill
   -- a breakdown that fails must not take the numbers with it
@@ -158,6 +172,12 @@ local function snapshot(i, group)
   if not ok then print("breakdown: " .. tostring(why)) end
   pcall(function() for _, o in ipairs({ out, out.MainHand, out.OffHand }) do converted(main, o) end end)
   local shown = nums(out)
+  -- a minion or companion does the hitting: show its damage, crit and speed; everything else on the row stays yours
+  if out.Minion and (out.CombinedDPS or 0) == 0 then
+    for k, v in pairs(nums(out.Minion)) do
+      if k:find("DPS$") or k:find("StoredCombinedAvg$") or k:find("HitAverage$") or ({ AverageDamage = 1, AverageHit = 1, TotalDot = 1, Speed = 1, CritChance = 1, CritMultiplier = 1, HitChance = 1 })[k] then shown[k] = v end
+    end
+  end
   if triggered and (shown.AverageDamage or 0) > 0 then shown.TotalDPS, shown.CombinedDPS, shown.Speed = 0, shown.AverageDamage, 0 end
   return { group = i, name = name, out = shown, MainHand = nums(out.MainHand), OffHand = nums(out.OffHand), parts = ok and why or nil }
 end
@@ -190,6 +210,8 @@ local function basis()
     if v == true and k:find("^condition") then assumed[#assumed + 1] = (k:sub(10):gsub("(%l)(%u)", "%1 %2")) end
   end
   if (build.configTab.input.multiplierNearbyAlly or 0) > 0 then assumed[#assumed + 1] = "Ally near you" end
+  local rage = build.calcsTab.mainOutput and build.calcsTab.mainOutput.Rage or 0
+  if rage > 0 then assumed[#assumed + 1] = rage .. " Rage" end
   table.sort(skipped); table.sort(assumed)
   return skipped, assumed
 end
@@ -208,6 +230,31 @@ local function restricts(effect)
   end
   for _, level in pairs(effect.levels or {}) do if level.cooldown then return true end end
   return false
+end
+
+-- Rageforged spends Rage on every use, and Path of Building counts its bonus as always on. It only pays when the skill
+-- gains or regenerates at least what it spends; Minion Pact drains a minion's life each use, which nothing here can weigh.
+local function pays(effect, group, o)
+  local spend, skip = 0, 0
+  for _, set in ipairs(effect.statSets or {}) do
+    for _, stat in ipairs(set.constantStats or {}) do
+      if stat[1] == "support_minion_pact_damage_+%_final" then return false end
+      if stat[1] == "support_rageforged_consumes_X_rage_to_enrage_skill_use" then spend = stat[2] end
+      if stat[1] == "rage_skip_consume_chance_%" then skip = stat[2] end
+    end
+  end
+  if spend == 0 then return true end
+  local gain, env = 0, build.calcsTab.mainEnv
+  for _, inst in ipairs(group.gemList) do
+    for _, set in ipairs(inst.gemData and inst.enabled ~= false and inst.gemData.grantedEffect.statSets or {}) do
+      for _, stat in ipairs(set.constantStats or {}) do if stat[1] == "gain_x_rage_on_melee_hit" then gain = gain + stat[2] end end
+    end
+  end
+  -- shortcut: a line on gear or the tree counts as 1 Rage a hit, the usual roll; read the number if bigger ones appear
+  for _, m in ipairs(env and env.player.modDB.mods["Condition:CanGainRage"] or {}) do
+    if m.value == true and tostring(m.source):find("^[IT][tr]e[me]:") then gain = gain + 1 end
+  end
+  return (o.RageRegenRecovery or 0) + gain * (o.Speed or 0) >= spend * (1 - skip / 100) * (o.Speed or 0)
 end
 
 -- An ancestrally boosted Strike is echoed by two ancestral spirits, which Path of Building does not count.
@@ -304,7 +351,7 @@ local function bestSupports(i)
         local ok, out = pcall(calcFunc, nil, false, opts)
         if ok then
           local gain = (dps(out) - now) / now * 100
-          if gain >= 1 then
+          if gain >= 1 and pays(gem.grantedEffect, group, out) then
             found[#found + 1] = { name = gem.name, id = gem.grantedEffectId, gain = math.floor(gain * 10 + 0.5) / 10, used = elsewhere[gem.name] or false,
               estimate = (echoed or echoes(group, out) > 1) or nil,
               lineage = (gem.tags and gem.tags.lineage) and true or false,
@@ -337,7 +384,7 @@ local function bestSupports(i)
         if not taken[stem(gem.name)] and not (gem.tags and gem.tags.lineage) then
           fit(gem)
           local ok, out = pcall(calcFunc, nil, false, opts)
-          if ok and dps(out) > top then best, top = gem, dps(out) end
+          if ok and dps(out) > top and pays(gem.grantedEffect, group, out) then best, top = gem, dps(out) end
         end
       end
       if not best then group.gemList[start + k] = nil break end
@@ -553,6 +600,8 @@ local function treeAdvice(respec, ws)
     for _, part in ipairs(REWARD_PARTS) do if name:find(part, 1, true) then return true end end
     return REWARD[name] or (spec.hashOverrides[n.id] ~= nil and not ATTR[name] and was ~= nil and was.dn ~= name)
   end
+  -- an anointment or another item already gives this node, so points spent to reach it buy nothing
+  local function granted(n) return build.calcsTab.mainEnv.grantedPassives[n.id] end
   -- nodes and weapons of the other set do not count here
   local function mine(n) local m = n.allocMode or 0 return m == 0 or m == ws end
   local function joins(path, gone)
@@ -602,20 +651,49 @@ local function treeAdvice(respec, ws)
     if not ok then return nil end
     local d = d0 > 0 and (dps(o) - d0) / d0 * 100 or 0
     local e = e0 > 0 and ((o.TotalEHP or 0) - e0) / e0 * 100 or 0
-    return { dps = d, ehp = e, score = 0.6 * d + 0.4 * e, unmet = short(o) > short0, starves = starves(o), bleeds = recovery(o) < rec0 * 0.9, out = o }
+    return { dps = d, ehp = e, score = 0.6 * d + 0.4 * e, unmet = short(o) > short0, starves = starves(o), bleeds = recovery(o) < rec0 - math.abs(rec0) * 0.1, out = o }
   end
   local function plain(n) return not rewarded(n) and not n.ascendancyName and (n.type == "Normal" or n.type == "Notable") and mine(n) end
   local function set(list) local t = {} for _, n in ipairs(list) do t[n] = true end return t end
   local function ids(list) local t = {} for _, n in ipairs(list) do t[#t + 1] = n.id end return t end
   local function unread(n) for i in ipairs(n.sd or {}) do if n.mods and n.mods[i] and n.mods[i].extra then return true end end return false end
   local function round(x) return math.floor(x * 10 + 0.5) / 10 end
+  -- what the main skill deals: every type that is a quarter of its hit or more. A passive for another type may add a
+  -- little today, but it leads the tree away from the skill, so it is no goal; one that names your type counts for more.
+  local WORDS = { Physical = { "bleed", "physical damage" }, Fire = { "fire", "burn", "ignit", "flammab" }, Cold = { "cold", "chill", "freez", "frozen" },
+    Lightning = { "lightning", "shock", "electrocut" }, Chaos = { "chaos", "poison" } }
+  local deals, hits = {}, 0
+  for t in pairs(WORDS) do
+    deals[t] = 0
+    for _, o in ipairs({ base, base.MainHand or {}, base.OffHand or {} }) do deals[t] = math.max(deals[t], tonumber(o[t .. "HitAverage"]) or 0) end
+    hits = hits + deals[t]
+  end
+  -- a poison, bleeding or ignite build deals its damage after the hit: that type is its own too, whatever the hit is
+  for ailment, t in pairs({ Poison = "Chaos", Bleed = "Physical", Ignite = "Fire" }) do
+    if d0 > 0 and (base["Total" .. ailment .. "DPS"] or base[ailment .. "DPS"] or 0) >= d0 * 0.1 then deals[t] = math.max(deals[t], hits) end
+  end
+  local function fit(n)
+    if hits <= 0 then return 1 end
+    local mine, other = false, false
+    for _, line in ipairs(n.sd or {}) do
+      line = line:lower()
+      -- resistances of your own, damage taken and extra damage of a type help any build; skill levels only count if they reach yours
+      if not line:find("as extra") and not line:find("to level of") and not line:find("taken") and not line:find("immune") and not (line:find("resistance") and not line:find("penetrat") and not line:find("enem")) then
+        for t, words in pairs(WORDS) do
+          if t ~= "Physical" and t ~= "Chaos" and deals[t] >= hits * 0.25 and line:find("elemental", 1, true) then mine = true end
+          for _, w in ipairs(words) do if line:find(w, 1, true) then if deals[t] >= hits * 0.25 then mine = true else other = true end end end
+        end
+      end
+    end
+    return mine and 1.1 or other and 0 or 1
+  end
 
   -- below level 75 the tree still grows, so the route is planned as a whole and may cross to strong areas further away
   local level = build.characterLevel
   local growing = not respec and level < 75
   local adds = {}
   for _, node in pairs(growing and {} or spec.nodes) do
-    if not node.alloc and not rewarded(node) and not node.ascendancyName and node.type == "Notable" -- not keystones: they rewrite a build
+    if not node.alloc and fit(node) > 0 and not granted(node) and not rewarded(node) and not node.ascendancyName and node.type == "Notable" -- not keystones: they rewrite a build
      
       and node.path and #node.path > 0 and #node.path <= 7 and joins(node.path) then
       local m = measure(set(node.path))
@@ -658,10 +736,13 @@ local function treeAdvice(respec, ws)
     back0, cost0 = mana(base)
   end
   if growing then
-    local FAR, NEAR = 20, 7
+    local NEAR, TRIP = 7, 12 -- a trip is this many points or more: less is still the same neighbourhood
     -- what the next 20 levels give, never past level 75: 20 to 30 points
     local function gained(to) return spare + to - level + questAt(to) - questAt(level) end
     local budget = math.min(30, math.max(20, gained(math.min(75, level + 20))))
+    local FAR = budget - 2
+    -- a direction is judged by the tree it ends in around level 90, not by what the next few points give
+    local horizon = math.max(budget, math.min(60, gained(90)))
     -- the level by which a number of points is there to spend
     local function levelFor(points) for l = level, 100 do if gained(l) >= points then return l end end end
 
@@ -672,11 +753,13 @@ local function treeAdvice(respec, ws)
         and (n.type == "Normal" or n.type == "Notable" or n.type == "Keystone") then
         local key = n.isAttribute and "" or table.concat(n.sd or {}, "\n")
         same[key] = same[key] or (key ~= "" and measure({ [n] = true })) or { dps = 0, ehp = 0, score = 0 }
-        worth[n] = same[key]
+        local m, f = same[key], fit(n)
+        worth[n] = f == 1 and m or setmetatable({ score = m.score * f }, { __index = m })
       end
     end
     -- a keystone rewrites a build, so it may cost next to nothing on either side; what Path of Building can't read stays out
     local function goal(n)
+      if granted(n) or fit(n) == 0 then return false end
       local m = worth[n]
       if n.type == "Keystone" then return m.score >= 0.5 and m.dps > -1 and m.ehp > -5 and not unread(n) and not (m.unmet or m.starves or m.bleeds) end
       return n.type == "Notable" and not (m.unmet or m.starves or m.bleeds)
@@ -703,9 +786,9 @@ local function treeAdvice(respec, ws)
     end
     local function walk(n, from) local path = {} while from[n] do path[#path + 1] = n; n = from[n] end return path end
     -- spend what is left on the best nearby goals
-    local function fill(have, plan, left, total)
+    local function fill(have, plan, left, total, only)
       while left > 0 do
-        local dist, sum, from = routes(have, math.min(left, NEAR))
+        local dist, sum, from = routes(have, math.min(left, NEAR), only)
         local best, per
         for n, d in pairs(dist) do if d > 0 and sum[n] >= 0.5 and goal(n) and (not per or sum[n] / d > per) then best, per = n, sum[n] / d end end
         if not best then break end
@@ -714,28 +797,42 @@ local function treeAdvice(respec, ws)
       end
       return { plan = plan, total = total }
     end
-    -- one plan that stays near, one for each goal further away; the best by those sums are then measured whole
+    -- a whole tree for each goal further away, and one that stays near; the best by those sums are then measured whole
     local tree = owned()
     local dist0, sum0, from0 = routes(tree, FAR)
-    local near, plans = fill(owned(), {}, budget, 0), {}
+    local near, plans = fill(owned(), {}, horizon, 0), {}
     for n, d in pairs(dist0) do
-      if d > NEAR and worth[n].score >= 0.5 and goal(n) then
-        local have, path = {}, walk(n, from0)
+      if d >= TRIP and worth[n].score >= 3 and goal(n) then
+        -- the walk there, paid for by the weakest of what is near: values can't just be added up (penetration runs out)
+        local have, path, only = {}, walk(n, from0), {}
         for t in pairs(tree) do have[t] = true end
-        for _, p in ipairs(path) do have[p] = true end
-        plans[#plans + 1] = fill(have, set(path), budget - d, sum0[n])
+        for t in pairs(near.plan) do only[t] = true end
+        for _, p in ipairs(path) do have[p], only[p] = true, true end
+        plans[#plans + 1] = fill(have, set(path), horizon - d, sum0[n], only)
+        plans[#plans].path, plans[#plans].node = path, n
       end
     end
     table.sort(plans, function(a, b) return a.total > b.total end)
-    local plan, top = near.plan, nil
-    for i = 0, math.min(10, #plans) do
-      local p = i == 0 and near or plans[i]
+    -- going somewhere opens new ground, so it wins unless it ends clearly behind (8%) the tree that stays
+    local whole, top, seen, count = near, nil, {}, 0
+    local function value(p)
       local m = next(p.plan) and measure(p.plan)
-      if m then
-        local score = m.score - ((m.unmet or m.starves or m.bleeds) and 1000 or 0)
-        if not top or score > top then plan, top = p.plan, score end
+      return m and not (m.unmet or m.starves or m.bleeds) and 100 + m.score or 0
+    end
+    local stay = value(near) * 0.92
+    for _, p in ipairs(plans) do
+      local key = round(p.total)
+      if count < 12 and not seen[key] then
+        seen[key], count = true, count + 1
+        local v = value(p)
+        if v >= stay and v > (top or 0) then whole, top = p, v end
       end
     end
+    -- the next points: the whole road there, then what pays best along it or beside the tree
+    local have, road = {}, set(whole.path or {})
+    for n in pairs(tree) do have[n] = true end
+    for n in pairs(road) do have[n] = true end
+    local plan = fill(have, road, budget - #(whole.path or {}), 0, whole.plan).plan
 
     -- walk the plan in the order that pays soonest, measuring again after every step
     local list, out, total = {}, {}, 0
@@ -753,7 +850,7 @@ local function treeAdvice(respec, ws)
       local dist, _, from = routes(have, budget, plan)
       local best
       for n, d in pairs(dist) do
-        if d > 0 and n.type ~= "Normal" then
+        if d > 0 and n.type ~= "Normal" and not granted(n) then
           local path = walk(n, from)
           local m = measure(set(path))
           if m and m.score >= 0.5 then
@@ -762,7 +859,7 @@ local function treeAdvice(respec, ws)
             for t in pairs(have) do with[t] = true end
             for _, t in ipairs(path) do with[t] = true end
             local dist2, sum2 = routes(with, 4, plan)
-            for t, d2 in pairs(dist2) do if d2 > 0 and t.type ~= "Normal" then per = math.max(per, (m.score + sum2[t]) / (d + d2)) end end
+            for t, d2 in pairs(dist2) do if d2 > 0 and t.type ~= "Normal" and not granted(t) then per = math.max(per, (m.score + sum2[t]) / (d + d2)) end end
             if not best or per > best.per then best = { node = n, path = path, m = m, per = per } end
           end
         end
@@ -831,7 +928,7 @@ local function treeAdvice(respec, ws)
       rebase()
       best = nil
       for _, node in pairs(spec.nodes) do
-        if not node.alloc and not rewarded(node) and not node.ascendancyName and node.type == "Notable"
+        if not node.alloc and fit(node) > 0 and not granted(node) and not rewarded(node) and not node.ascendancyName and node.type == "Notable"
           and node.path and #node.path > 0 and #node.path <= 7 and joins(node.path) then
           local m = measure(set(node.path))
           if m and m.score >= 0.5 and (not best or m.score / #node.path > best.per) then best = { node = node, m = m, per = m.score / #node.path } end

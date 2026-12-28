@@ -14,11 +14,12 @@ Exilesmith is a fan project. It is not affiliated with or endorsed by Grinding G
 - With Way of the Stonefist, converts gloves into the Fists of Stone they become (table from poe2db) and searches and compares on that.
 - Two themes: dark and light.
 - Breaks down a skill's DPS: each weapon's damage step by step, and what adds to damage, speed and critical hits.
+- Counts poison, bleeding, ignite and other damage over time, and shows the damage of companions and minions.
 - Suggests better support gems, leaving out retired gems and ones that add a cooldown or condition.
 - Suggests supports for Spirit skills: first what the character is short of (mana, life), then damage or survival, within the Spirit you have left.
 - Upgrades and compares the jewels in your tree sockets.
 - Has gear slots for the Knight's Squire: paste an item to compare it, or search trade by its stats.
-- Suggests the next major passive, and respec swaps that show what you gain and lose.
+- Suggests the next passives as a route toward what your main skill deals, and respec swaps that show what you gain and lose.
 - Checks a single item you paste (copied in game or from trade): shows its item card and a verdict for each slot it could replace.
 
 ## Run it

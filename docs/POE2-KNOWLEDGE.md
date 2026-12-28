@@ -24,6 +24,9 @@ Read from the code on 2026-12-27 (0.3.4). Change a number there and change it he
 - Damage is one number, the same on both sides. Gear: Full DPS if the build uses it, else minion damage, else the main skill's combined DPS. Passives: the minion's combined DPS, else the main skill's.
 - The main skill is the one the build names. If it is locked to another weapon set, that set is judged by its own skill: one only in this set first, then any skill that is not the basic attack, then the hardest hitter among those.
 - Effective HP is PoB's `TotalEHP`: how much damage you can take under PoB's enemy settings.
+- Poison, bleeding, ignite and other damage over time count in full, everywhere. PoB leaves them out of the combined DPS of about 100 skills it measures per use (Viper Strike, Guillotine); we add its own `TotalDotDPS` back. Measured: a poison Viper Strike read 0.38M, now 16.3M, and poe.ninja shows 16M.
+- Rage: PoB counts none unless the build's settings give a number. When they don't, we count full Rage (30) only if something keeps feeding it: Eternal Rage, a Rage support on the main skill, or "Gain Rage on Melee Hit" on worn gear with a melee main skill, and no Rageforged on that skill. Shown under "assumed".
+  - poe.ninja sets it for 47 of 77 top builds. Where it doesn't, its damage is without Rage (five of five matched), often because the Rage support sits on another skill. In the few cases where worn gear feeds it, we read about 30% higher than poe.ninja: that is meant. Measured: Flicker Strike 15.3M to 19.8M (poe.ninja 17M).
 
 ### Judging an item (`judge`, `src/find.js` and `pobverdict.js`)
 
@@ -46,12 +49,15 @@ The item is put on in PoB and everything is recalculated. Its text is never comp
 
 ### Rating worn gear (`rate`, `src/find.js`, and `weigh` on the page)
 
-1. Take the 16 best stats for the slot, normal affixes only, each at the middle of the best tier your level has reached (PoB's modifier list, `src/obtainable.js`).
+1. Take the 16 best stats for the slot, normal affixes only, each at the middle of the best tier your level has reached, a stat's two best tiers left out (PoB's modifier list, `src/obtainable.js`). Only what the item's own base can roll counts, by the base's tags.
+   - Why: six top tiers on one item can't realistically be bought. With them, a 30 divine dagger rated Upgrade first (score 21, now 7), and boots were compared with body armour energy shield.
 2. Swap or add one at a time, keep the best, look again, up to 6 times. At most 3 prefixes, 3 suffixes and 6 modifiers. A swap on a rare must not break anything. A unique is compared with a rare on the same base, filled from empty.
 3. The score of the result is how much better the item could be. 12 or more: Upgrade first. 5: Worth upgrading. 2: Small gain. Less: Good already. Only the three worst can say Upgrade first.
 4. A unique's score is cut by what a rare would lose, up to 90%: 40% for a granted skill plus up to 50% more by its share of your top damage, 15% per special effect, 7% if the passive tree also offers the effect, nothing if you already have it there.
 5. With a granted skill it reads Keep under 12, Check trade-off from 12. With an effect found nowhere else, Check trade-off from 5.
-6. The ring is `1000 / (10 + score)` percent full.
+6. For a rare: `has = worth of yours / worth of the better one`, both counted from the bare base. From 85% it reads Good already. From 70% it is never urgent: Small gain, or Room to improve when the score was 5 or more.
+   - Measured on the level 90 Assassin: Honour Barb 76%, Glyph Song 86%. Level 38 Knight: rings 55% and 58%.
+7. The ring is `has` where there is one, else `1000 / (10 + score)` percent full.
 
 Gloves are not rated with Way of the Stonefist.
 
@@ -60,6 +66,7 @@ Gloves are not rated with Way of the Stonefist.
 - Every support that fits is tried in every socket, and in one empty one if there are fewer than five. Gains of 1% damage or more are kept, best three per socket.
 - With no supports at all, the best pair is found one after the other, and named only if both add 1%.
 - Left out: retired gems, ones that add a cooldown, a usage condition, Glory or Combo, the same support twice at any tier. A lineage gem is offered only if owned on another skill or if nothing else helps.
+- Rageforged is offered only if Rage income pays for it: regeneration plus Rage gained per hit x hits a second must cover what it spends. PoB assumes it is always on. Minion Pact is never offered: PoB counts its bonus without the minion, and none of the top builds use it.
 - Only damage counts here, not effective HP. Extra mana cost is shown.
 - A triggered skill is compared per hit.
 - Ancestral spirits: `damage x (1 + 2 x share of strikes that are boosted)`. For Ancestral Call the share is `1000 / (attacks per second x interval in ms)`, at most 1. It assumes both echoes hit the same target in full, so it is the most they can add.
@@ -84,18 +91,26 @@ Two sockets on a skill with no supports, else one more, up to five. No lineage g
 
 ### Passives (`treeAdvice`, `engine/server.lua`)
 
+- A notable an item already gives you (an anointment) is never suggested: Path of Building lists it in `mainEnv.grantedPassives`, not as allocated. Taking it on the tree too adds nothing (measured: 0), though the small passives on the way still count.
 - Suggest below level 75: the route is planned as a whole, because "best gain per point" alone never leaves the start and stays clumped.
   - Points: what the next 20 levels and their quests give, never past level 75, held between 20 and 30.
-  - Every node within 22 points is measured by itself. One plan stays near (goals within 7); one more is made for each notable or keystone 8 to 20 points away: walk there, then spend the rest on the best goals within 7. The near plan and the ten best others are measured whole, and the best score wins.
+  - Every node in reach (the points above, less 2) is measured by itself.
+  - Direction: judged by whole trees of up to 60 points, about level 90. One stays near (goals within 7). One more is made for each notable or keystone 12 or more points away: the walk there, paid for by dropping the weakest near picks. The best twelve are measured whole. The best trip wins unless it ends more than 8% behind the near tree.
+  - Why whole trees: single values can't be added up. Six cold penetration notables look best one by one (sum 151 against 121), but penetration runs out, and that tree measured +190% damage against +299%.
+  - The next points: the whole road there, then what pays best along it or beside today's tree.
   - Order: the best score per point first, counting a second goal within 4 points behind it. Measured again after every step.
   - A keystone is only a goal with a score of 0.5 or more, at most 1% less damage and 5% less effective HP, and no line PoB can't read. Keystones PoB measures as nothing are not suggested.
   - Further out: up to three goals more than 7 points from today's tree and within 20 of the finished route, score 3 or more, the best keystone first.
   - "By level N" counts one point a level plus quest points.
-  - Measured on the level 38 Knight with 20 points: +95% damage by crossing to Forces of Nature and Crystal Elixir, against +83% staying near. Mind Over Matter is 20 points out for +49% effective HP.
+  - Measured on the level 38 Knight, 28 points: 42% on roads and about +120% damage. The older plan that filled near clusters gave about +145% in the same points with 21% on roads, so the trip costs damage now. By level 90 it measures about 5% behind staying near.
+- The skill's own damage type decides (both ranges, not Respec's removals): a type is yours at a quarter of the hit or more. A notable that only names other types or their ailments (Flammability on a cold skill) is never suggested. One that names yours, or elemental, counts 10% more. "Gain as extra", damage taken, resistances, immunities and "+ to level of" skills don't count as naming a type (skill levels only count if they reach your skill, and then PoB measures them). Poison makes chaos yours, bleeding physical and ignite fire, once that ailment is a tenth of your damage, whatever the hit is.
+  - Checked against 102 top builds: of the notables those players took, the rule turns away 58 of 2,668. None was worth more than 4% to its owner.
+- What three top damage builds (levels 93 to 98: bleeding Arctic Cyclone Knight, Master at Arms, poison Deadeye) have in common: 35 to 49% of points on roads, 24 to 27 separate clusters, 4.5 to 5.5 points per notable, most clusters left after the notable, and one damage type throughout.
+- Checked against real trees: 24 top builds, each cut back to its first 40 points and set to level 45, then planned. 75 of the 120 notables we picked are ones the player took. Weakest on companion builds (0 of 4).
 - Suggest from level 75: every notable within 7 points, no keystones, ascendancy nodes or quest rewards. Score of 0.5 or more, ranked by score per point. The best is taken, then everything is measured again from there, to about 20 points or 8 steps. What your unspent points can reach comes first.
 - Unspent points = level - 1 + quest points of the acts passed + extra points - points used.
 - Respec hands back branches of up to 6 nodes and takes a notable within 7 points or a small node within 3. Loose small nodes that change nothing (under 0.5%) go first. It never hands back a line PoB cannot read, or a notable, leech or Rage node that measures as nothing.
-- A swap is dropped if attributes fall short, mana gets worse while already short, or life recovery falls under 90%.
+- A swap is dropped if attributes fall short, mana gets worse while already short, or life recovery falls by more than a tenth. A build that loses more life than it regenerates has a recovery below zero; the tenth is measured from there (it used to reject every passive for such builds).
 - Shown: two swaps with nothing lost (score 0.5 or more, at most 1% down on either side), two for damage (1% or more, at most 15% less effective HP), one for defence (2% or more, at most 10% less damage).
 - "Why" takes one item, support, notable or assumption away at a time and measures again. Listed if the gain moves by 8% of itself and at least 0.5 points.
 
@@ -153,6 +168,24 @@ The 0.6 and 0.4 split, all score limits, the unique discounts, the 2% life line,
 - Since PoB 0.27.0 campaign quest rewards sit on the passive tree. They are not bought with points: never suggest them or hand them back.
 - Weapon set points belong to one set. A node of the other set does not count for the skill being judged.
 
+### How top players build their tree (102 builds: 21 by main skill, 3 per ascendancy; levels 90 to 100)
+
+- 114 to 180 points on the tree, 27 to 65% of them on roads, most between 30 and 50%. Companion builds walk the most (54 to 65%).
+- 14 to 30 clusters, 15 to 36 notables, 3.9 to 7.8 points per notable, most near 5. Clusters are left after the notable.
+- Damage nodes outnumber defence nodes about 3 to 1 or more. Defence comes from gear, Chaos Inoculation or Evasion and Energy Shield nodes.
+- One keystone or none is normal. Most taken: Withering Disintegration (23 of 102), Giant's Blood 18, Iron Reflexes 13, Mind Over Matter 12, Eldritch Battery and Chaos Inoculation 10 each.
+- Notables found across many skills, each in 19 to 29 builds: Flow Like Water, Conservative Casting, Ruin, Pure Chaos, Killer Instinct, Mindful Awareness, Raw Power, Battle Trance, First Principle of the Hollow, Chakra of Impact, Subterfuge Mask, Crashing Wave.
+- Small nodes most taken: Attack Damage, Chaos Damage, Attack Speed, Evasion and Energy Shield, Critical Damage.
+- Anointments: Zarokh's Gift leads by far, then Killer Instinct, Bestial Rage, Cooked and Fervour.
+
+### Their gear and supports
+
+- Supports nearly everyone has somewhere: Magnified Area II, Prolonged Duration II, Cooldown Recovery II, Rapid Attacks II. On the main skill: Execute III, Close Combat II, Elemental Armament II, Swift Affliction II.
+- Spirit goes to Eternal Rage, Berserk, Withering Presence, War Banner, Wind Dancer, Charge Regulation, Ghost Dance, or Blasphemy with curses.
+- Uniques most worn, counted by copies: Heart of the Well 84 and Pale Sovereign's Demand 82 (jewels), Mageblood 62, Prism of Belief 48, Kalandra's Touch 42, Megalomaniac 41, Morior Invictus 40, Nascent Hope 42 with both charm places.
+- Rare weapon: + levels of melee skills, attack speed, % physical, added damage; for casters more spell damage, cast speed, + spell levels.
+- Rare amulet: Spirit, maximum quality, + skill levels. Rings: all resistances, rarity, flat added damage. Gloves: + melee levels, life, attack speed. Boots: movement speed first, then resistances and life. Jewels: critical damage bonus, attack speed.
+
 ## Mana
 
 - The sums are under "Mana and life" above.
@@ -183,6 +216,9 @@ The 0.6 and 0.4 split, all score limits, the unique discounts, the 2% life line,
 
 - It only measures what its engine reads. An effect it cannot read is unknown, not useless.
 - Stats with exactly the same worth come back in random order, so ties need a fixed order of our own or the advice changes between runs.
+- A minion or companion skill has its damage in the minion's own numbers, not yours. The Skills page shows those, for one minion. Measured on three Spirit Walkers: 5.93M, 4.59M and 1.64M, poe.ninja 5.9M, 4.6M and 1.6M.
+- Our damage against poe.ninja on the last 25 builds: 19 within 5%, 22 within 10%. Off by more: a Fist of War build (next line), one Falling Thunder at 0.86 and one Crushing Earth at 1.16, cause not found.
+- Fist of War III: PoB 0.28.0 already adds its boost (up to +60%, by how often it is ready). poe.ninja reads about that much higher again on the three builds we have (Guillotine 6.9M here, 10M there), as if it counted it twice. We keep PoB's number.
 - Keep it current: 0.26.0 read 50k damage where poe.ninja showed 55k, because quest rewards had moved to the tree.
 - One calculation takes about 5 ms, starting an engine about 3.5 s, loading a build 0.3 to 0.9 s, and an engine holds about 0.5 GB (measured). What costs time is repeated loading and waiting in line.
 

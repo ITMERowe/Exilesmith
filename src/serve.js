@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '..'), WEB = path.join(ROOT, 'web'), ENGINE = 
 process.env.PBV_STATE = process.env.PBV_STATE || path.join(process.env.APPDATA || os.homedir(), 'Exilesmith-web');
 const { createEngine } = require('../upgrade-checker/src/pobengine.js');
 const verdict = require('../upgrade-checker/src/core/pobverdict.js');
-const { squireNear, status, find, rate, judge, unanoint, tradeoff, bare, amuletId, activeBlock } = require('./find.js');
+const { squireNear, fullRage, status, find, rate, judge, unanoint, tradeoff, bare, amuletId, activeBlock } = require('./find.js');
 const { rank, anointNames } = require('./anoint.js');
 const pool = require('./pool.js');
 const SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Belt', 'Amulet', 'Ring 1', 'Ring 2'];
@@ -18,7 +18,7 @@ const ITEM_SLOTS = [[/^Helmets?$/i, ['Helmet']], [/^Body Armours?$/i, ['Body Arm
   [/^Rings?$/i, ['Ring 1', 'Ring 2']], [/^(Shields?|Foci|Focus|Quivers?|Bucklers?)$/i, ['Weapon 2']], [/(Wands?|Sceptres?|Daggers?|Claws?|One Hand|Spears?|Flails?)/i, ['Weapon 1', 'Weapon 2']], [/(Bows?|Staves|Staff|Two Hand|Crossbows?|Talismans?)/i, ['Weapon 1']]];
 
 // what Path of Building has to be told first: Way of the Stonefist rewrites the gloves, and the Squire is an ally near you
-const stone = require('./stonefist.js'), worn = (xml) => squireNear(stone.convertBuild(xml));
+const stone = require('./stonefist.js'), worn = (xml) => fullRage(squireNear(stone.convertBuild(xml)));
 
 // reopening on the same build needs no engine at all: every answer about it is kept, until the code or data behind them changes
 const keep = require('./calccache.js')(path.join(process.env.PBV_STATE, 'last-calc.json'), [

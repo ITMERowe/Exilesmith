@@ -56,8 +56,8 @@ main{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr) auto;g
 .tip{display:none;position:absolute;z-index:20;top:0;width:min(480px,92vw);
   background:#0a0806;border:1px solid var(--c);border-radius:8px;padding:12px;text-align:left;color:var(--text);font-size:13px;
   box-shadow:0 8px 24px #000b}
-.slot:hover,.slot:focus-visible,.slot.open{z-index:50}
-.slot:hover .tip,.slot:focus-visible .tip,.slot.open .tip{display:block}
+.slot:hover,.slot:focus-visible{z-index:50}
+.slot:hover .tip,.slot:focus-visible .tip{display:block}
 
 .sw{display:flex;gap:6px;align-items:center}
 .sw button{width:32px;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--muted);cursor:pointer;font:inherit}
@@ -262,13 +262,13 @@ html body .v-check #citem{height:96px;min-height:96px;margin:0;resize:vertical;f
 @media(max-width:1100px){html body .v-check .panel{grid-template-columns:1fr}html body .v-check #cres{grid-column:1;grid-row:2}}
 
 .brk{margin:0 0 12px;padding-left:18px;color:#ff9c8f}
-.slot .tip::before{content:"";position:absolute;top:0;bottom:0;left:-12px;width:12px}
 .hit{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:6px}.hit summary{cursor:pointer;font-size:12px}.hit pre{white-space:pre-wrap;font-size:12px;margin:8px 0 0}
 #sheet{position:fixed;inset:0 0 0 auto;margin:0;width:min(560px,100%);height:100%;max-height:100%;max-width:100%;padding:20px;border:0;border-left:1px solid var(--line);background:var(--panel);color:inherit;overflow:auto}
 #sheet::backdrop{background:#0009}.sh{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}.sh h2{margin:0}
 
 .gl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0}.gl h4{margin:0 0 4px;font-size:12px}.gl .good h4{color:#6fcf8f}.gl .bad h4{color:#ff7a6b}.gl ul{margin:0;padding-left:16px;font-size:12px}
-.slot>button.bestup{position:absolute;left:3px;right:3px;bottom:3px;z-index:2;padding:0;height:20px;min-height:0;min-width:0;font-size:11px;line-height:16px;justify-content:center;opacity:0;pointer-events:none}.slot:hover>button.bestup,.slot:focus-within>button.bestup{opacity:1;pointer-events:auto}@media(hover:none){.slot>button.bestup{opacity:1;pointer-events:auto}}.slot:has(>.bestup) .tip a[href*="/trade2/"]{display:none}
+/* the popup belongs to the item alone: the pointer passes through it, so it holds no links */
+.slot .tip,.peek .tip{pointer-events:none}.slot .tip .blk:has(>.meta),.peek .tip .blk:has(>.meta){display:none}.slot[data-up]{cursor:pointer}
 #sheet{width:min(640px,100%)}
 .hit{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding:16px;margin-bottom:10px;border-radius:10px}
 .hit.good{border-color:#6fcf8f66}.hit.warn{border-color:#e8c46a66}.hit.bad{border-color:#ff7a6a66}
@@ -322,7 +322,6 @@ main,#msg{max-width:none}main{padding:12px 20px}
 .slot .sname{font-size:11px;color:var(--muted)}
 .eq .inv>.slot .nm{position:static;width:auto;height:auto;clip:auto;display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .slot .lbl{color:var(--muted)}
-.eq .inv>.slot>button.bestup{position:static;flex:none;height:28px;padding:0 12px;font-size:12px}
 .slot[aria-current=true],.slot.spot{box-shadow:0 0 0 2px var(--gold)}
 .charms{width:100%;justify-content:flex-start;margin-top:5px}.charms .slot,.extra .slot{width:40px;height:40px}
 .charms .sname,.extra .sname{display:none}
@@ -375,7 +374,7 @@ html[data-theme=light] .rating .tag.good{background:var(--good-bg);color:var(--g
 /* beside the row; on one column the row is full width, so inside its right edge, clear of Upgrade */
 @media(min-width:1101px){.slot .tip{left:calc(100% - 1px)}}
 @media(min-width:821px) and (max-width:1100px){.slot .tip{right:120px}.slot[data-slot="Flask 1"] .tip,.charms .slot .tip,.extra .slot .tip{left:0;right:auto}}
-@media(min-width:1101px) and (max-height:800px){.eq .inv>.slot{height:34px}.eq .inv>.slot img{width:28px;height:28px}.eq .inv>.slot>button.bestup{height:26px}.charms .slot,.extra .slot{width:36px;height:36px}.sw button{height:28px}.v-build .eq{padding-top:10px;padding-bottom:8px}.extra{margin-top:4px}.eq .inv{gap:2px}.charms{margin-top:2px}}
+@media(min-width:1101px) and (max-height:800px){.eq .inv>.slot{height:34px}.eq .inv>.slot img{width:28px;height:28px}.charms .slot,.extra .slot{width:36px;height:36px}.sw button{height:28px}.v-build .eq{padding-top:10px;padding-bottom:8px}.extra{margin-top:4px}.eq .inv{gap:2px}.charms{margin-top:2px}}
 .tip .badge,.tip .gut,.tip .note{font-size:12px}
 .tip .meta+.meta::before{content:"\b7";margin-right:4px;display:inline-block}
 
@@ -389,13 +388,10 @@ html[data-theme=light] .rating .tag.good{background:var(--good-bg);color:var(--g
 /* tooltip grows from the item it belongs to */
 .slot .tip{transform-origin:left top;transition:opacity .15s var(--ease-out),scale .15s var(--ease-out)}
 @starting-style{.slot:hover .tip,.slot:focus-visible .tip{opacity:0;scale:.97}}
-/* the item's details belong to the item, not its Upgrade button; the short delay lets the pointer cross the button to reach an open popup */
-.slot:has(>.bestup:hover) .tip{display:none;transition:display .2s allow-discrete}
 /* press feedback */
 button{transition:background-color .15s ease,border-color .15s ease,color .15s ease,scale .12s var(--ease-out)}
 button:active:not(:disabled):not(.slot *){scale:.97}
 @media(hover:hover) and (pointer:fine){.slot img{transition:scale .15s var(--ease-out)}.slot.full:hover img{scale:1.05}}
-.slot>button.bestup{transition:opacity .12s ease}
 /* search results arrive one after another */
 .hit{animation:hit .25s var(--ease-out) backwards}
 .hit:nth-of-type(2){animation-delay:40ms}.hit:nth-of-type(3){animation-delay:80ms}.hit:nth-of-type(4){animation-delay:120ms}.hit:nth-of-type(n+5){animation-delay:160ms}
@@ -430,7 +426,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 /* ---- one scale: space 4/8/12/16/24, type 12/13/14/17/19, controls 36 (28 inside lists), corners 6 and 10 ---- */
 html body :is(button,#_),html body :is(input,#_):not([type=checkbox]):not([type=range]),html body :is(select,#_){border-radius:6px;font-size:14px}
 html body :is(.top,#_) button,html body :is(.top,#_) input[type=text],html body .flt .go button,html body .flt .go select,html body .flt input[type=number],html body .smod input[type=number],html body #cgo,html body .nl button{height:36px;min-height:0}
-html body .sw button,html body .eq .inv>.slot>button.bestup{height:28px;min-height:0;font-size:12px}
+html body .sw button{height:28px;min-height:0;font-size:12px}
 html body .panel{padding:16px;border-radius:10px}
 html body .panel h2{font-size:18px;margin:0 0 12px}
 html body .panel h3{font-size:14px;font-weight:600;margin:12px 0 8px}
@@ -441,7 +437,7 @@ html body .sw{gap:8px}
 html body .extra{gap:8px;margin-top:8px}
 html body .extra h3{margin:4px 0 0}
 html body .v-build,html body .v-skills,html body .v-check{column-gap:16px}
-@media(min-width:1101px) and (max-height:800px){html body .eq .inv{gap:2px}html body .eq .inv>.slot>button.bestup{height:26px}}
+@media(min-width:1101px) and (max-height:800px){html body .eq .inv{gap:2px}}
 html body .top .import{align-items:center}
 html body .top label.btn{height:36px;min-height:0;display:inline-flex;align-items:center;border-radius:6px;font-size:14px}
 html body .v-skills .gh{font-size:18px;margin:0 0 12px}
@@ -481,14 +477,6 @@ html body .eq.eq .inv>.slot{height:46px;padding:6px 12px;gap:12px}
 html body .eq.eq .charms{margin-top:8px;gap:8px}
 html body .eq.eq .extra{margin-top:12px}
 @media(max-height:800px){html body .eq.eq .inv{gap:4px}html body .eq.eq .inv>.slot{height:34px;padding:2px 12px}html body .eq.eq .inv>.slot img{width:26px;height:26px}html body .eq.eq .charms,html body .eq.eq .extra{margin-top:2px}}
-/* Upgrade button: a quiet green that sits with the Bone palette */
-html body .eq .inv>.slot>button.bestup:is(.bestup,#_){background:#203c2bf2;border:1px solid #5a9a70;border-radius:6px;color:var(--text);font-weight:600;box-shadow:0 2px 8px #0009}
-html body .eq .inv>.slot>button.bestup:is(.bestup,#_):hover{background:#2b533a;border-color:#7fbf93}
-/* list view button */
-html body .eq.eq .inv>.slot>button.bestup:is(.bestup,#_){background:#203c2bf2;border:1px solid #5a9a70;border-radius:6px;color:var(--text);gap:4px}
-html body .eq.eq .inv>.slot>button.bestup:is(.bestup,#_):hover{background:#2b533a;border-color:#7fbf93}
-html body .eq.eq .inv>.slot>button.bestup::before{content:"";flex:none;width:11px;height:11px;background:#a6dcb5;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l7-6 7 6M5 19l7-6 7 6'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l7-6 7 6M5 19l7-6 7 6'/%3E%3C/svg%3E") center/contain no-repeat}
-/* inside the slot: small word and chevron so there is still padding */
 /* status messages float at the bottom so the page doesn't jump */
 html body #msg:is(#msg,#_){position:fixed;left:50%;bottom:24px;translate:-50% 0;z-index:300;width:max-content;max-width:min(640px,90vw);margin:0;padding:12px 16px;background:var(--panel-2);border:1px solid var(--line-hi);border-radius:10px;box-shadow:0 8px 24px #000a;font-size:13px;pointer-events:none}
 html body #msg.err:is(#msg,#_){border-color:#ff8a7a80}
@@ -648,6 +636,8 @@ html body .v-skills .sk .chips:is(.chips,#_){column-gap:6px}
 @media(min-width:1200px) and (orientation:landscape){
 html body .v-skills .sk summary:is(summary,#_),html body .v-skills .sk.plain .sum:is(.sum,#_){column-gap:clamp(16px,6vw - 56px,40px)}
 html body .v-skills .sk .big small{display:none}
+html body .v-skills .sk .big.dot:is(.big,#_):is(.big,#_){padding:0;white-space:nowrap}
+.dotp{display:inline-block;margin-right:6px;padding:0 6px;border-radius:4px;background:var(--line);color:var(--text);font-size:11px;font-weight:600;line-height:18px;vertical-align:2px}
 }
 html body .skills button.gembtn:is(.gembtn,#_){flex:none;display:grid;place-items:center;width:28px;height:28px;min-height:0;align-self:center;padding:0;border:1px dashed var(--muted);border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;position:relative;--ac:var(--gold)}
 html body .v-skills .sk .chips:is(.chips,#_){flex-wrap:nowrap}
@@ -753,7 +743,6 @@ html body .seg:is(.seg,#_){box-sizing:border-box;height:var(--h);border-radius:v
 html body .seg button:is(button,#_){height:calc(var(--h) - 2px);min-height:0;border-radius:calc(var(--rc) - 1px)}
 html body .sw button:is(button,#_){width:var(--h)}
 html body .slot:is(.slot,#_),html body .brk li{border-radius:var(--rc)}
-html body .slot>button.bestup:is(button,#_){border-radius:calc(var(--rc) - 4px)}
 html body .brk li{border-radius:999px}
 html body :is(.hit,textarea,#tsvg,.homecard):is(:not(#_),#_){border-radius:var(--rk)}
 html body :is(.panel,.fbox):is(:not(#_),#_){border-radius:var(--r)}
@@ -768,7 +757,6 @@ html body .eq .inv{justify-items:stretch}
 /* equipment rows: the same height as the buttons, the two flasks filling one row */
 html body .eq.eq .inv>.slot:is(.slot,#_){height:42px}
 /* inside the 42px row, with room above and below */
-html body .eq .inv>.slot>button.bestup:is(:not(#_),#_):is(.bestup,#_){height:28px;min-height:0;margin-right:-4px;border-radius:4px}
 html body .eq.eq .inv>.slot[data-slot^="Flask"]:is(.slot,#_){flex:1 1 0;width:auto;min-width:0}
 html body .top .import:is(.import,#_){position:relative;flex:none;min-width:0;max-width:none;margin:0 0 0 auto;-webkit-app-region:no-drag}
 .import .fbox{width:min(420px,calc(100vw - 32px));inset:calc(100% + 8px) 0 auto auto;-webkit-app-region:no-drag}
@@ -842,7 +830,7 @@ html[data-theme=light]{color-scheme:light;--bg:#f2f2f2;--panel:#fff;--panel-2:#f
 /* item popups and the passive tree keep their dark ground, where the rarity colours belong */
 /* the popup on an upgrade's picture; its trade link would repeat the card's own */
 .peek .tip:popover-open{display:block;position:fixed;inset:auto;margin:0;max-height:calc(100vh - 16px);overflow:auto}
-.peek .tip .meta+.meta{display:none}.peek .tip .cor{color:#ff7a6a;padding:6px 12px 12px}
+.peek .tip .cor{color:#ff7a6a;padding:6px 12px 12px}
 html[data-theme=light] :is(.tip,.ntip,#tsvg){color-scheme:dark;--panel:#191918;--panel-2:#212120;--line:#31302e;--line-hi:#53504b;--gold:#e9e2d0;--gold-dim:#b5ae9c;--text:#e7e5e0;--muted:#a5a29a;--rare:#ffe36e;--magic:#9a9aff;--unique:#e07a35;--normal:#d0d0d0;--fire:#ff7a5c;--cold:#6cc0ff;--light:#ffe05c;--chaos:#d070e0;color:var(--text)}
 html[data-theme=light] :is(input[type=text],input[type=number],input[type=search],textarea,select,.flt input,.flt select,#citem){background:#fff;color:var(--text);border-color:var(--line-hi)}
 html[data-theme=light] body .btn:not(.primary):is(.btn,#_){background:var(--panel-2);border-color:transparent}html[data-theme=light] body .btn:not(.primary):is(.btn,#_):hover{background:#e0e0e0}
@@ -876,7 +864,6 @@ html[data-theme=light] .skills .a-str{color:#b3301f!important}html[data-theme=li
 html[data-theme=light] img[src="icon-ui.png"]{content:url(icon-light.png)}
 html[data-theme=light] .tip:not(.pv) :is(.tn,.tb){filter:brightness(2.1)}
 html[data-theme=light] .nl .nt{color:var(--rare)}html[data-theme=light] .nl .ks{color:var(--unique)}html[data-theme=light] .nl li.nd.n img{--ac:#b98516}html[data-theme=light] .nl li.nd.k img{--ac:#c9601a}
-html[data-theme=light] body .eq .inv>.slot>button.bestup:is(.bestup,#_){color:#eaf6ee}
 
 .gpair{display:grid;gap:8px;padding-bottom:12px;margin-bottom:8px;border-bottom:1px solid var(--line)}.gpair>span{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.gpair i{font-style:normal;font-weight:600;color:var(--good,#5fe08a)}
 /* Suggestions: the advice beside the gear rating */
@@ -944,7 +931,7 @@ html[data-theme=light] .slotlist :is(.good,.warn,.bad) small{color:var(--v)}
 .inv.game .slot img{width:100%;height:100%;min-height:0;object-fit:contain}
 .inv.game .slot.hasimg>.id,.inv.game .sname{display:none}
 .inv.game .slot .nm,.inv.game .slot .lbl{font-size:10px;overflow:hidden}
-@media(min-width:821px){.inv.game .slot.left .tip{left:auto;right:calc(100% - 1px);transform-origin:right top}.inv.game .slot.left .tip::before{left:auto;right:-12px}}
+@media(min-width:821px){.inv.game .slot.left .tip{left:auto;right:calc(100% - 1px);transform-origin:right top}}
 @media(max-width:1100px){.v-suggest{grid-template-columns:1fr;height:auto}.v-suggest .panel{overflow:visible}}
 </style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('theme')||'dark'}catch(e){}</script></head><body>
@@ -992,7 +979,7 @@ html[data-theme=light] .slotlist :is(.good,.warn,.bad) small{color:var(--v)}
   <section class="v-build">
     <div class="panel eq"><div class="ehead"><h2 id="title">Equipment</h2></div>
       <div class="inv" id="inv"></div><div class="extra" id="extra"></div></div>
-    <div class="panel bench" id="bench" aria-labelledby="sheettitle"><h2 id="sheettitle">Upgrades</h2><div id="sheetbody"><p class="hint">Press Upgrade on an item.</p></div></div>
+    <div class="panel bench" id="bench" aria-labelledby="sheettitle"><h2 id="sheettitle">Upgrades</h2><div id="sheetbody"><p class="hint">Click an item to find upgrades.</p></div></div>
   </section>
   <section class="v-suggest">
     <div class="panel st"><h2>Stats</h2><div class="bwho" id="bwho" hidden></div><div class="stats" id="stats"><span class="sub">Nothing loaded yet.</span></div></div>
@@ -1099,7 +1086,7 @@ async function load(t){
   try{
     const d=new DOMParser().parseFromString(await toXml(t),'text/xml');
     if(!d.querySelector('Build'))throw new Error('No build found in that data.');
-    window.XML=await toXml(t); document.body.classList.add('has-build'); try{localStorage.setItem('build',window.XML)}catch(e){} window.ENG=null; $('cres').innerHTML=CHINT; window.PICK=null; $('sheettitle').textContent='Upgrades'; $('sheetbody').innerHTML='<p class="hint">Press Upgrade on an item.</p>'; window.WAIT=/^https?:/.test(location.protocol); render(d); setMsg('');
+    window.XML=await toXml(t); document.body.classList.add('has-build'); try{localStorage.setItem('build',window.XML)}catch(e){} window.ENG=null; $('cres').innerHTML=CHINT; window.PICK=null; $('sheettitle').textContent='Upgrades'; $('sheetbody').innerHTML='<p class="hint">Click an item to find upgrades.</p>'; window.WAIT=/^https?:/.test(location.protocol); render(d); setMsg('');
     runEngine(window.XML,d);
   }catch(e){setMsg("Couldn't read that build: "+e.message+" Check you copied the full import code.",true)}
 }
@@ -1212,6 +1199,9 @@ function filterForm(slot){
 const RATED=['Weapon 1','Weapon 2','Helmet','Body Armour','Gloves','Boots','Belt','Amulet','Ring 1','Ring 2'];
 const rankOf=s=>s>=12?['Upgrade first','bad']:s>=5?['Worth upgrading','warn']:s>=2?['Small gain','']:['Good already','good'];
 // Overview: each column (stats, gear, skills) says what to do about its own part
+// damage per second with poison, bleeding, ignite and other damage over time: TotalDPS alone is hits only
+const allDps=o=>(o?.TotalDPS||0)+(o?.TotalDotDPS||0);
+const dotParts=o=>[['Poison',o.TotalPoisonDPS||o.PoisonDPS],['Bleeding',o.BleedDPS],['Ignite',o.TotalIgniteDPS||o.IgniteDPS],['Damage over time',o.TotalDot]].filter(([,v])=>v>=1).sort((a,b)=>b[1]-a[1]);
 function skillList(){
   const seen=new Set(), out=[];
   window.LAST?.querySelectorAll('Skills Skill').forEach(s=>{
@@ -1220,7 +1210,7 @@ function skillList(){
     const act=gems.find(g=>!sup(g)), name=act?.getAttribute('nameSpec');
     if(!name||seen.has(name)||act.getAttribute('skillId')==='SquireCompanionPlayer'||/PlayerDefault/.test(act.getAttribute('gemId')))return; seen.add(name);
     const e=window.ENG&&window.ENG[name];
-    out.push({name,dps:e?.TotalDPS||e?.CombinedDPS||0,group:e?.group,spirit:!!(typeof GEMS!=='undefined'&&(GEMS[act.getAttribute('skillId')]||[])[0]),supports:gems.filter(sup).length});
+    out.push({name,dps:allDps(e)||e?.CombinedDPS||0,group:e?.group,spirit:!!(typeof GEMS!=='undefined'&&(GEMS[act.getAttribute('skillId')]||[])[0]),supports:gems.filter(sup).length});
   });
   return out.sort((a,b)=>b.dps-a.dps);
 }
@@ -1364,19 +1354,22 @@ function weigh(r){
     r.tree.push(has?`${line}: you already have it from ${at[1][3]} on your tree.`:`${line}: also on the passive tree (${at[1][3]}), if you spend points there.`);
   }
   r.adj=Math.max(r.score,0)*(1-Math.min(.9,skill+effects));
+  // a rare that already has most of a strong one's worth is no urgent buy, however much the slot moves your damage
+  if(r.has>=.7)r.adj=Math.min(r.adj,r.has>=.85?1.9:4.9);
 }
 async function rateSlots(pane,xml,slots){
   const rows=[], notes=[], key=pane.dataset.key, live=()=>pane.xml===xml&&pane.dataset.key===key;
   const pc=x=>(x>0?'+':'')+Math.round(x||0)+'%';
   const paint=busy=>{rows.forEach(weigh);
     rows.sort((a,b)=>b.adj-a.adj||slots.indexOf(a.slot)-slots.indexOf(b.slot)).forEach((r,i)=>{let [lab,cls]=r.empty?['Empty','bad']:rankOf(i<3?r.adj:Math.min(r.adj,11)); // only the top three are urgent
+      if(r.has>=.7&&r.has<.85&&r.score>=5)[lab,cls]=['Room to improve',''];
       if(r.keep.length)[lab,cls]=r.adj<12?['Keep','good']:['Check trade-off','warn']; else if(r.only?.length>r.tree?.length&&r.adj>=5)[lab,cls]=['Check trade-off','warn'];
       const name=r.slot.replace(' Swap',' (set II)').replace(' Set 3',' (set III)'), stats=[...new Set((r.mods||[]).map(statName))], item=EQ[r.slot]?tip(EQ[r.slot]).name:'';
       const gives=[...r.keep.map(n=>'your '+n),...(r.only||[])], gains=[r.dps>=0.5&&`${pc(r.dps)} damage`,r.ehp>=0.5&&`${pc(r.ehp)} EHP`,r.res>0&&`+${r.res} res`].filter(Boolean).join(' · ');
       const line=r.empty?'Anything here is a gain':r.keep.length?`Gives your ${r.keep.join(', ')}`:gains||(stats.length?'A little of each':'Nothing ordinary beats it');
-      const more=[item,stats.length&&`Look for: ${stats.join(', ')}`,r.keep.length&&gains&&`A rare's stats: ${gains}`,gives.length&&`A rare would lose: ${gives.join('; ')}`,...(r.tree||[])].filter(Boolean).join('\n');
+      const more=[item,r.has!=null&&`Has ${Math.round(r.has*100)}% of what a strong rare here gives you`,stats.length&&`Look for: ${stats.join(', ')}`,r.keep.length&&gains&&`A rare's stats: ${gains}`,gives.length&&`A rare would lose: ${gives.join('; ')}`,...(r.tree||[])].filter(Boolean).join('\n');
       // how good the worn item is, out of 100: the more a better one would add, the lower it goes
-      r.lab=lab; r.cls=cls; r.pct=r.empty?0:Math.round(1000/(10+r.adj));
+      r.lab=lab; r.cls=cls; r.pct=r.empty?0:r.has!=null?Math.round(r.has*100):Math.round(1000/(10+r.adj));
       Object.assign(r,{name,line,more}); });
     pane.innerHTML=[...notes,...(SUGG.all&&rows.some(r=>r.unique&&!r.drop.length)?['Uniques are compared with a rare on the same base. Path of Building can’t weigh every special effect.']:[])].map(n=>`<p class="sub" role="status">${esc(n)}</p>`).join('');
     SUGG.rows=rows; SUGG.busy=busy; renderSugg(); paintSlots(slots,rows,busy); if(!busy)calcDone(); tickCool()};
@@ -1395,9 +1388,9 @@ async function rateSlots(pane,xml,slots){
   if(pane.xml===xml&&(live()||!pane.dataset.key))paint(false);
 }
 document.addEventListener('click',e=>{
-  const a=e.target.closest('.bestup'); if(!a)return; e.preventDefault();
+  const a=e.target.closest('.bestup,.slot[data-up]'); if(!a)return; e.preventDefault();
   if(a.closest('.v-suggest'))setView('build');
-  openBench(a.dataset.slot,e.detail===0);
+  openBench(a.dataset.up||a.dataset.slot,e.detail===0);
 });
 // one pane per slot, so switching slots keeps filters and results without searching again
 // the price a new search starts with; an empty one means no limit
@@ -1449,7 +1442,7 @@ function openBench(slot,byKey){
   const pane=getPane(slot);
   [...body.children].forEach(p=>p.hidden=p!==pane);
   $('sheettitle').textContent=slotName(slot).replace(' Swap',' (set II)').replace(' Set 3',' (set III)')+' upgrades'; window.PICK=slot; drawInv(); stopPill(pane); tickCool();
-  if(byKey)document.querySelector(`.eq .bestup[data-slot="${slot}"]`)?.focus();   // drawInv replaced the button
+  if(byKey)document.querySelector(`.eq .slot[data-up="${slot}"]`)?.focus();   // drawInv replaced the slot
   if(!finding&&Date.now()>=coolUntil&&!pane.querySelector('.res').childElementCount)pane.querySelector('.fbox').show();
 }
 document.addEventListener('click',e=>{
@@ -1463,9 +1456,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySele
 // Enter or Space on an item opens its search; Esc goes back to the item
 document.addEventListener('keydown',e=>{
   const t=e.target;
-  if((e.key==='Enter'||e.key===' ')&&t.matches('.slot')){const b=t.querySelector('.bestup'); if(b){e.preventDefault();b.click()}}
+  if((e.key==='Enter'||e.key===' ')&&t.matches('.slot[data-up]')){e.preventDefault();t.click()}
   if(e.key!=='Escape')return;
-  if(t.closest('#bench')&&window.PICK)document.querySelector(`.bestup[data-slot="${window.PICK}"]`)?.focus();
+  if(t.closest('#bench')&&window.PICK)document.querySelector(`.eq .slot[data-up="${window.PICK}"]`)?.focus();
   else if(t.closest('.slot'))t.blur();
 });
 // list your item's mods by section, then search with the ticked ones
@@ -1647,7 +1640,7 @@ const dpsParts=o=>{
   const how=steps?`<div class="steps">${steps}</div>`:'';
   const part=(title,body)=>body?`<div class="part"><h4>${title}</h4>${body}</div>`:'';
   const fig=(v,l)=>`<span><b>${v}</b><small>${l}</small></span>`;
-  const sum=o.AverageDamage&&o.Speed?`<div class="eq">${fig(f(o.AverageDamage),hands.length>1?'damage per use, both hands averaged':'damage per use')}<i>×</i>${fig(f(o.Speed,2),'uses per second')}<i>=</i>${fig(f(o.TotalDPS),'DPS')}</div>`:'';
+  const sum=o.AverageDamage&&o.Speed?`<div class="eq">${fig(f(o.AverageDamage),hands.length>1?'damage per use, both hands averaged':'damage per use')}<i>×</i>${fig(f(o.Speed,2),'uses per second')}<i>=</i>${fig(f(o.TotalDPS),o.TotalDotDPS>0?'DPS from hits':'DPS')}</div>`:'';
   const damage=how+cols(pick('Added damage','Converted','Gained as extra'),pick('Increased damage'),pick('More damage'));
   const rest=cols(pick('More speed','Increased speed'),pick('Added critical chance','Increased critical chance'),pick('Critical damage bonus','Increased critical damage'));
   return `<div class="parts"><button type="button" class="partsbtn" aria-expanded="false">DPS breakdown</button><div hidden><div class="top">${sum}${sum?dpsTips(o,hands):''}</div>${part('Damage',damage)}${part('Speed and critical hits',rest)}</div></div>`;
@@ -1658,7 +1651,7 @@ const engTable=o=>{const f=(v,n=0)=>Number(v).toLocaleString('en',{maximumFracti
   const ele=[['Fire','fire'],['Cold','cold'],['Lightning','light']].filter(([t])=>hit(t)).map(([t,c])=>`<b style="color:var(--${c})" data-n="${t}" aria-label="${t} ${hit(t)}">${hit(t)}</b>`).join(' / ');
   const hits=(hit('Physical')?row('Physical per hit',hit('Physical')):'')+(ele?row('Elemental per hit',ele):'')+(hit('Chaos')?row('Chaos per hit',`<b style="color:var(--chaos)">${hit('Chaos')}</b>`):'');
   // two rows of tiles, each filling the width: what a hit is made of, then how it lands and adds up
-  return [(o.AverageHit?row('Average hit',f(o.AverageHit)):'')+hits,(o.TotalDPS?row('Attacks or casts per second',f(o.Speed,2)):'')+row('Crit chance / multiplier',f(o.CritChance,1)+'% / '+f(o.CritMultiplier*100)+'%')+row('Hit chance',f(o.HitChance,0)+'%')+(o.TotalDPS?row('Total DPS',f(o.TotalDPS)):'')].filter(Boolean).map(r=>`<div class="tiles">${r}</div>`).join('')};
+  return [(o.AverageHit?row('Average hit',f(o.AverageHit)):'')+hits,(o.TotalDPS?row('Attacks or casts per second',f(o.Speed,2)):'')+row('Crit chance / multiplier',f(o.CritChance,1)+'% / '+f(o.CritMultiplier*100)+'%')+row('Hit chance',f(o.HitChance,0)+'%')+dotParts(o).map(([l,v])=>row(l+' per second',f(v))).join('')+(allDps(o)?row('Total DPS',f(allDps(o))):'')].filter(Boolean).map(r=>`<div class="tiles">${r}</div>`).join('')};
 
 // Parses text copied from poe.ninja's "Main skills" section: name, "3.3/s · 34% / 260% crit · 96% hit", dps, then label/value lines.
 function parseSkills(t){
@@ -1834,7 +1827,8 @@ function slotHtml(n,pos,it,side,i){
   if(!it)return `<div class="slot${side}" data-slot="${esc(n)}"${/^Squire /.test(n)?` tabindex="0" role="button" aria-label="${esc(n)}: add item"`:''} style="${pos}"><span class="lbl">${slotName(n)}</span></div>`;
   const t=tip(it);
   const im=t.icon?`<img src="${t.icon.img}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.remove('hasimg');this.remove()">`:'';
-  return `<div class="slot full${side}${t.icon?' hasimg':''}" tabindex="0" aria-label="${esc(t.name)}" data-slot="${esc(n)}"${window.PICK===n?' aria-current="true"':''} style="${pos};--c:${COL[t.rar]||COL.NORMAL};--i:${i}">${im}<span class="id"><span class="sname">${esc(slotName(n))}</span><span class="nm">${esc(t.name)}</span></span><div class="tip" role="tooltip">${t.html}</div>${window.XML&&/^(Weapon [12]|Helmet|Body Armour|Gloves|Boots|Belt|Amulet|Ring [12]|Jewel \d+)$/.test(n)?`<button type="button" class="btn primary bestup" data-slot="${esc(n+(SETS[swap[n]]||''))}" aria-label="Find upgrades for ${esc(slotName(n))}">Upgrade</button>`:''}</div>`;
+  const up=window.XML&&/^(Weapon [12]|Helmet|Body Armour|Gloves|Boots|Belt|Amulet|Ring [12]|Jewel \d+)$/.test(n); // a click finds upgrades for it
+  return `<div class="slot full${side}${t.icon?' hasimg':''}" tabindex="0"${up?` role="button" data-up="${esc(n+(SETS[swap[n]]||''))}"`:''} aria-label="${esc(t.name)}${up?`: find upgrades for ${esc(slotName(n))}`:''}" data-slot="${esc(n)}"${window.PICK===n?' aria-current="true"':''} style="${pos};--c:${COL[t.rar]||COL.NORMAL};--i:${i}">${im}<span class="id"><span class="sname">${esc(slotName(n))}</span><span class="nm">${esc(t.name)}</span></span><div class="tip" role="tooltip">${t.html}</div></div>`;
 }
 function drawInv(){
   let i=0; const eq=EQ;
@@ -1849,7 +1843,8 @@ function drawInv(){
   const groups={}; rest.forEach(k=>(groups[grp(k)]=groups[grp(k)]||[]).push(k));
   $('inv').innerHTML=h; $('worn').innerHTML=h;
   const sq=squireGear(); if(Object.keys(sq).length)groups.Squire=Object.keys(sq);
-  $('extra').innerHTML=Object.entries(groups).map(([g,ks])=>`<h3>${g}</h3>`+ks.map(k=>slotHtml(k,'',k in sq?sq[k]:eq[k],'',i++)).join('')).join('');
+  // gear first, then jewels, then what only an ascendancy brings
+  $('extra').innerHTML=['Other','Jewels','Coins','Squire'].filter(g=>groups[g]).map(g=>`<h3>${g}</h3>`+groups[g].map(k=>slotHtml(k,'',k in sq?sq[k]:eq[k],'',i++)).join('')).join('');
 }
 
 // ---- passive tree + ascendancy (data: tree.js, generated from Path of Building's tree) ----
@@ -2055,7 +2050,7 @@ function render(d){
   const ps={}; d.querySelectorAll('PlayerStat').forEach(p=>ps[p.getAttribute('stat')]=+p.getAttribute('value'));
   const C={str:'var(--c-str,#ff5a4a)',dex:'var(--c-dex,#4cd04c)',int:'var(--c-int,#4a9aff)',phys:'var(--c-phys,#b8b8b8)',fire:'var(--c-fire,#ff6a5c)',cold:'var(--c-cold,#4a8ad6)',light:'var(--c-light,#ffd23f)',chaos:'var(--c-chaos,#e46ab4)'};
   // the saved number leaves out the Squire as an ally near you; ours counts it
-  const main=/SquireCompanionPlayer/.test(window.XML||'')&&Object.values(window.ENG||{}).find(e=>e.group===+d.querySelector('Build')?.getAttribute('mainSocketGroup')); if(main?.TotalDPS)ps.TotalDPS=main.TotalDPS;
+  const main=/SquireCompanionPlayer/.test(window.XML||'')&&Object.values(window.ENG||{}).find(e=>e.group===+d.querySelector('Build')?.getAttribute('mainSocketGroup')); if(allDps(main))ps.TotalDPS=main.TotalDPS||0,ps.TotalDotDPS=main.TotalDotDPS||0;
   const has=k=>ps[k]!=null, n0=v=>Math.round(v).toLocaleString(), kk=v=>(v/1000).toFixed(1)+'k';
   const sp=(c,t)=>`<span style="color:${c}">${t}</span>`, join=a=>a.join('<span class="sl"> / </span>');
   const row=(l,v)=>`<div class="stat"><span>${l}</span><span>${v}</span></div>`;
@@ -2082,7 +2077,7 @@ function render(d){
     has('EnergyShieldRechargeDelay')&&row('Recharge delay',ps.EnergyShieldRechargeDelay.toFixed(2)+'s')
   ].filter(Boolean)));
   R.push(sec('Offence',[
-    has('TotalDPS')&&row('Total DPS',kk(ps.TotalDPS)), has('CritChance')&&row('Crit chance',ps.CritChance.toFixed(1)+'%'),
+    has('TotalDPS')&&row('Total DPS',kk(allDps(ps))), has('CritChance')&&row('Crit chance',ps.CritChance.toFixed(1)+'%'),
     has('CritMultiplier')&&row('Crit multiplier',Math.round(ps.CritMultiplier*100)+'%'), has('Speed')&&row('Attack rate',ps.Speed.toFixed(2)+'/s')
   ].filter(Boolean)));
   const html=R.join('');
@@ -2095,9 +2090,9 @@ function render(d){
   renderTree(d);
 
   const mainIdx=(+B.getAttribute('mainSocketGroup')||0)-1;
-  const k=v=>v>=10000?Math.round(v/1000)+'k':v>=1000?(v/1000).toFixed(1)+'k':Math.round(v)+'';
+  const k=v=>v>=999500?(v/1e6).toFixed(1)+'M':v>=10000?Math.round(v/1000)+'k':v>=1000?(v/1000).toFixed(1)+'k':Math.round(v)+'';
   const hitAvg=ps.AverageDamage??ps.AverageHit;
-  const mk=lv=>[['Gem level',lv],['Attack rate',ps.Speed!=null&&ps.Speed.toFixed(2)+'/s'],['Crit chance',ps.CritChance!=null&&ps.CritChance.toFixed(1)+'%'],['Crit multiplier',ps.CritMultiplier!=null&&Math.round(ps.CritMultiplier*100)+'%'],['Hit chance',ps.HitChance!=null&&Math.round(ps.HitChance)+'%'],['Average hit',hitAvg!=null&&k(hitAvg)],['Life leech',ps.LifeLeechGainRate>0&&Math.round(ps.LifeLeechGainRate)+'/s'],['Total DPS',ps.TotalDPS!=null&&k(ps.TotalDPS)]]
+  const mk=lv=>[['Gem level',lv],['Attack rate',ps.Speed!=null&&ps.Speed.toFixed(2)+'/s'],['Crit chance',ps.CritChance!=null&&ps.CritChance.toFixed(1)+'%'],['Crit multiplier',ps.CritMultiplier!=null&&Math.round(ps.CritMultiplier*100)+'%'],['Hit chance',ps.HitChance!=null&&Math.round(ps.HitChance)+'%'],['Average hit',hitAvg!=null&&k(hitAvg)],['Life leech',ps.LifeLeechGainRate>0&&Math.round(ps.LifeLeechGainRate)+'/s'],['Total DPS',ps.TotalDPS!=null&&k(allDps(ps))]]
     .filter(r=>r[1]).map(([l,v])=>`<div class="dr"><span>${l}</span><span>${esc(v)}</span></div>`).join('');
   const sum=ps.Speed!=null?`${ps.Speed.toFixed(1)}/s · ${Math.round(ps.CritChance)}% / ${Math.round(ps.CritMultiplier*100)}% crit · ${Math.round(ps.HitChance)}% hit`:'';
   const num=t=>{const m=String(t||'').match(/^([\d.]+)([km]?)$/);return m?+m[1]*(m[2]==='k'?1e3:m[2]==='m'?1e6:1):-1};
@@ -2112,7 +2107,7 @@ function render(d){
     const src=el.getAttribute('source')||''; if(/^Default Attack/.test(src))return;
     const gems=[...el.querySelectorAll('Gem')].filter(g=>g.getAttribute('enabled')!=='false'), act=gems.filter(g=>!isSup(g)), sup=gems.filter(isSup);
     const main=act[0]||gems[0]; if(!main)return;
-    const id=main.getAttribute('skillId')||gemName(main), prev=cards.find(c=>c.id===id);
+    const id=main.getAttribute('skillId')||gemName(main), prev=cards.find(c=>c.id===id&&(gemName(c.main)===gemName(main)||!/^Companion:/.test(gemName(main))));
     const from=/^Item:/.test(src)?src.split(':').slice(2).join(':').split(',')[0]:/^Tree:/.test(src)?'ascendancy':'';
     if(prev){if(from&&!prev.also.includes(from))prev.also.push(from);if(!src&&prev.src){Object.assign(prev,{src:'',main,act,sup,isMain:n===mainIdx});prev.also.push(prev.fromOld)}return}
     cards.push({id,src,fromOld:from,main,act,sup,isMain:n===mainIdx,also:[]});
@@ -2125,14 +2120,16 @@ function render(d){
     const name=gemName(c.main), en=squire?undefined:(window.ENG||{})[name], sd=SD[name], info=GM[c.id]||[0,1], spirit=info[0], isMain=c.isMain&&!squire;
     // a triggered skill has no rate of its own, so it shows what one hit does instead of damage per second
     const perHit=!!en&&!en.TotalDPS&&en.CombinedDPS>0&&en.AverageDamage>0;
-    const eng=en&&(en.TotalDPS>0||perHit), wait=window.WAIT&&name!==c.id&&info[1]&&!spirit; // its numbers are still being calculated: the row is drawn as a skeleton
-    const dps=perHit?0:eng?en.TotalDPS:sd&&sd.dps?num(sd.dps):isMain&&ps.TotalDPS!=null?ps.TotalDPS:-1;
+    const eng=en&&(allDps(en)>0||perHit), wait=window.WAIT&&name!==c.id&&info[1]&&!spirit; // its numbers are still being calculated: the row is drawn as a skeleton
+    const dps=perHit?0:eng?allDps(en):sd&&sd.dps?num(sd.dps):isMain&&ps.TotalDPS!=null?allDps(ps):-1;
     const hasData=dps>=0||isMain, canOpen=hasData||(info[1]&&!spirit);
     const lvl=esc(c.main.getAttribute('level')||'');
     // who grants it: the item, or the passive node (source="Tree:<node id>")
     const from=c.src?(/^Tree:/.test(c.src)?(TN[c.src.slice(5)]||[])[3]||'ascendancy':c.fromOld):'';
-    const sub=wait?'0.0/s · 00% / 000% crit · 100% hit':perHit?`Per hit · ${Math.round(en.CritChance)}% / ${Math.round(en.CritMultiplier*100)}% crit`:eng?`${en.Speed.toFixed(1)}/s · ${Math.round(en.CritChance)}% / ${Math.round(en.CritMultiplier*100)}% crit · ${Math.round(en.HitChance)}% hit`:sd?esc(sd.sum):isMain&&sum?esc(sum):spirit?`Level ${lvl} · ${spirit} Spirit`:`Level ${lvl}`;
-    const big=wait?'00k':eng?k(perHit?en.AverageDamage:en.TotalDPS):sd&&sd.dps?esc(sd.dps):isMain&&ps.TotalDPS!=null?k(ps.TotalDPS):'';
+    const sub=wait?'0.0/s · 00% / 000% crit · 100% hit':perHit?`Per hit · ${Math.round(en.CritChance)}% / ${Math.round(en.CritMultiplier*100)}% crit`:eng&&!(en.Speed>0)?'Damage over time':eng?`${en.Speed.toFixed(1)}/s · ${Math.round(en.CritChance)}% / ${Math.round(en.CritMultiplier*100)}% crit · ${Math.round(en.HitChance)}% hit`:sd?esc(sd.sum):isMain&&sum?esc(sum):spirit?`Level ${lvl} · ${spirit} Spirit`:`Level ${lvl}`;
+    const big=wait?'00k':eng?k(perHit?en.AverageDamage:allDps(en)):sd&&sd.dps?esc(sd.dps):isMain&&ps.TotalDPS!=null?k(allDps(ps)):'';
+    // mostly damage over time: a pill says so in place of the bar, which only splits the hit
+    const dot=eng&&!perHit&&!wait&&en.TotalDotDPS>(en.TotalDPS||0)?` data-n="${dotParts(en).map(([l,v])=>l+' '+k(v)).join(', ')||'Damage over time'}"`:'';
     const supGems=[...c.act.slice(1),...c.sup], sups=supGems.map(gemName);
     // gems are split by attribute: red Strength, green Dexterity, blue Intelligence
     const attr=gid=>['','str','dex','int'][(GM[gid]||[])[2]]||'', ATTR={str:'Strength',dex:'Dexterity',int:'Intelligence'};
@@ -2144,7 +2141,7 @@ function render(d){
     // the button sits with the support icons it would change
     const better=wait?'<i class="gembtn"></i>':en&&en.group!=null&&(eng||spirit)?`<button type="button" class="gembtn" data-group="${en.group}"${spirit?' data-spirit':''} popovertarget="gems-${en.group}" aria-label="Find better supports" data-n="Find better supports"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l7-6 7 6M5 19l7-6 7 6"/></svg></button>`:'';
     const chips=sups.length||better?`<span class="chips">${sups.length?supGems.map(chip).join(''):''}${better}</span>`:'';
-    const ic=gemImg(name,'gi'+(attr(c.main.getAttribute('skillId'))?' a-'+attr(c.main.getAttribute('skillId')):''),"this.closest('.sn').classList.remove('gi-on');this.remove()"), head=`<span class="sn${ic?' gi-on':''}"><span class="main">${ic}<span${tint(c.main)}>${esc(name)}</span>${wpn}</span><span class="lv">${sub}</span>${chips}</span>${big?`<span class="big"${wait?' style="--g:none"':typeBar(eng?en:null)}>${big}${eng?`<small> ${perHit?'per hit':'DPS'}</small>`:''}</span>`:''}`;
+    const ic=gemImg(name,'gi'+(attr(c.main.getAttribute('skillId'))?' a-'+attr(c.main.getAttribute('skillId')):''),"this.closest('.sn').classList.remove('gi-on');this.remove()"), head=`<span class="sn${ic?' gi-on':''}"><span class="main">${ic}<span${tint(c.main)}>${esc(name)}</span>${wpn}</span><span class="lv">${sub}</span>${chips}</span>${big?`<span class="big${dot?' dot"':'"'}${wait?' style="--g:none"':dot||typeBar(eng?en:null)}>${dot?'<b class="dotp">DoT</b>':''}${big}${eng?`<small> ${perHit?'per hit':'DPS'}</small>`:''}</span>`:''}`;
     const dmg=eng?engTable(en)+dpsParts(en):sd&&sd.rows.length?sdTable(sd):isMain?mk(c.main.getAttribute('level')||''):`<div class="dr"><span>Gem level</span><span>${lvl}</span></div><p class="sub">No damage numbers. Paste poe.ninja&rsquo;s Main skills text in Load build.</p>`;
     // the chips already list the supports, so opening a skill goes straight to the numbers
     const body=`<div class="dmg">${dmg}</div>`;
@@ -2179,8 +2176,6 @@ $('checkupd').onclick=async()=>{const b=$('checkupd'),out=$('updstate'); b.disab
   b.disabled=false};
 setView(location.hash.slice(1));
 fetch('/api/ping').then(r=>r.json()).then(r=>{if(r.version)$('appver').textContent=r.version}).catch(()=>{});
-// focus moving into a popup's link: the slot loses focus first, which would hide the popup before the link gets it
-document.addEventListener('focusout',e=>{const s=e.target.closest?.('.slot'),to=e.relatedTarget; s?.classList.toggle('open',!!to&&s.contains(to)&&!!to.closest('.tip'))});
 // keep an item tooltip on screen: slide it up when it would run off the bottom
 ['mouseover','focusin'].forEach(ev=>document.addEventListener(ev,e=>{const sl=e.target.closest?.('.slot'),t=sl&&sl.querySelector('.tip');if(!t)return;t.classList.toggle('up',sl.getBoundingClientRect().top>innerHeight/2);t.style.top='0px';const r=t.getBoundingClientRect();if(r.bottom>innerHeight-8)t.style.top=-Math.min(r.top-70,r.bottom-innerHeight+8)+'px'}));
 

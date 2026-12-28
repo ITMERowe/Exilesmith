@@ -6,7 +6,7 @@ const { listingToItem } = require('../upgrade-checker/src/core/listing.js');
 const { buildStatIndex } = require('../upgrade-checker/src/core/trade/stats.js');
 const verdict = require('../upgrade-checker/src/core/pobverdict.js');
 const stone = require('./stonefist.js');
-const { obtainable } = require('./obtainable.js');
+const { obtainable, baseTags } = require('./obtainable.js');
 const API = 'https://www.pathofexile.com/api/trade2', LEAGUE = 'Conquerors of Wraeclast';
 
 let last = 0, statIndex = null, statsAsked = null;
@@ -264,8 +264,9 @@ async function rate(engine, xml, slot) {
   // only ordinary affixes, not one-off special mods
   // measured against what your level can realistically get, not against the best the game has
   const level = Number((xml.match(/<Build\b[^<>]*?\blevel="(\d+)"/) || [])[1]) || 100;
+  const tags = item && baseTags(item.head);
   const pool = mods.filter((m) => AFFIX[norm(m.text.replace(/ \(Local\)$/i, ''))])
-    .map((m) => { const roll = obtainable(slot, m.text, level); return roll === undefined ? m : roll && { ...m, roll }; })
+    .map((m) => { const roll = obtainable(slot, m.text, level, tags); return roll === undefined ? m : roll && { ...m, roll }; })
     .filter(Boolean).slice(0, 16).map(modLine);
   if (!item || !pool.length) return { ok: false, error: 'Path of Building found no stat that helps here.' };
   const read = (sets) => engine.evalItems(sets.map((set) => ({ slot, text: [...item.head, ...set].join('\n') })));
@@ -287,11 +288,19 @@ async function rate(engine, xml, slot) {
     best = pick; set = pick.set;
   }
   const gain = best.score > 0;
+  // how much of that better item's worth yours already has, both counted from the bare base. Weapon stats move damage so
+  // much that a strong weapon would otherwise look poor beside a weak belt.
+  let has;
+  if (!item.unique && gain) {
+    const [blank, top] = await read([[], set]);
+    const worth = (r) => (blank?.ok && r?.ok ? judge(blank.after, r.after, opts).score : 0), all = worth(top);
+    if (all > 0) has = Math.max(0, Math.min(1, worth(now) / all));
+  }
   // what a rare can't bring: skills the unique grants, and effects. A plain number line (life, spirit, damage) is
   // only a stat, which the comparison already weighs, so a unique worn for its stats is rated like anything else.
   const grants = item.unique ? [...item.head, ...item.own].map((l) => (l.match(/Grants Skill: Level \d+ (.+)/) || [])[1]).filter(Boolean) : [];
   const only = item.unique ? item.own.map(shown).filter((l) => !/^([+-]?\d|Adds |Leeches |Gain |Grants Skill)/.test(l)) : [];
-  return { grants, only, ok: true, score: gain ? best.score : 0, dps: gain ? best.dps.pct : 0, ehp: gain ? best.ehp.pct : 0, res: gain ? best.resGain : 0, unique: item.unique,
+  return { grants, only, has, ok: true, score: gain ? best.score : 0, dps: gain ? best.dps.pct : 0, ehp: gain ? best.ehp.pct : 0, res: gain ? best.resGain : 0, unique: item.unique,
     mods: gain ? set.filter((l) => !item.own.includes(l)) : [], drop: gain && !item.unique ? item.own.filter((l) => !set.includes(l)).map(shown) : [] };
 }
 
@@ -330,12 +339,31 @@ function activeBlock(xml, tag, holder, attr) {
 function squireNear(xml) {
   const skills = xml.slice(...activeBlock(xml, 'SkillSet', 'Skills', 'activeSkillSet'));
   const out = skills.split(/(?=<Skill\b)/).some((s) => /^<Skill\b[^<>]*\benabled="true"/.test(s) && (s.match(/<Gem\b[^<>]*>/g) || []).some((g) => /\bskillId="SquireCompanionPlayer"/.test(g) && !/\benabled="false"/.test(g)));
-  if (!out) return xml;
+  return out ? setting(xml, 'multiplierNearbyAlly', 1) : xml;
+}
+// Path of Building reads no Rage unless the settings say how much. It is full in a fight only if something keeps feeding it:
+// Eternal Rage, a Rage support on the main skill, or "Gain Rage on Melee Hit" on worn gear with a melee main skill, and Rageforged is not spending it.
+// shortcut: passives that give Rage on hit are not looked at, and spear skills count as thrown; read both from PoB if builds turn up without the setting
+const GEMS = new Function(require('fs').readFileSync(require('path').join(__dirname, '../web/gems.js'), 'utf8') + ';return GEMS')();
+function fullRage(xml) {
+  const skills = xml.slice(...activeBlock(xml, 'SkillSet', 'Skills', 'activeSkillSet')).split(/(?=<Skill\b)/).filter((s) => /^<Skill\b/.test(s))
+    .map((s) => /^<Skill\b[^<>]*\benabled="false"/.test(s) ? [] : (s.match(/<Gem\b[^<>]*>/g) || []).filter((g) => !/\benabled="false"/.test(g)).map((g) => (g.match(/\bskillId="([^"]*)"/) || [])[1] || ''));
+  const main = skills[((xml.match(/<Build\b[^<>]*\bmainSocketGroup="(\d+)"/) || [])[1] || 1) - 1] || [], has = (l, re) => l.some((id) => re.test(id));
+  const worn = () => {
+    const ids = new Set([['ItemSet', 'Items', 'activeItemSet'], ['Spec', 'Tree', 'activeSpec']].flatMap((a) => [...xml.slice(...activeBlock(xml, ...a)).matchAll(/\bitemId="([1-9]\d*)"/g)].map((m) => m[1])));
+    return xml.split(/(?=<Item\b)/).some((s) => ids.has((s.match(/^<Item\b[^<>]*\bid="(\d+)"/) || [])[1]) && /^\s*(\{[^}\n]*\})*Gain \d+ Rage on Melee Hit/m.test(s));
+  };
+  const fed = skills.some((l) => has(l, /^EternalRagePlayer$/)) || !has(main, /^SupportRageforged/) &&
+    (has(main, /^SupportRagePlayer/) || main.some((id) => /Sword|Mace|Axe|Dagger|Quarterstaff|Flail|Any weapon/.test((GEMS[id] || [])[3])) && worn());
+  return fed ? setting(xml, 'multiplierRage', 30) : xml;
+}
+// a number in the settings in use, unless the build has its own
+function setting(xml, name, number) {
   const tag = /<ConfigSet\b/.test(xml) ? 'ConfigSet' : 'Config', [at, end] = activeBlock(xml, tag, 'Config', 'activeConfigSet');
-  const open = xml.slice(at).match(new RegExp(`^<${tag}\\b[^<>]*>`)), input = '<Input name="multiplierNearbyAlly" number="1"/>';
+  const open = xml.slice(at).match(new RegExp(`^<${tag}\\b[^<>]*>`)), input = `<Input name="${name}" number="${number}"/>`;
   if (!open) return xml.replace('</PathOfBuilding2>', `<Config>${input}</Config></PathOfBuilding2>`);
   if (/\/>$/.test(open[0])) return xml.slice(0, at) + open[0].replace(/\s*\/>$/, '>') + input + `</${tag}>` + xml.slice(at + open[0].length);
-  if (/<Input\b[^<>]*\bname="multiplierNearbyAlly"/.test(xml.slice(at, end))) return xml;
+  if (new RegExp(`<Input\\b[^<>]*\\bname="${name}"`).test(xml.slice(at, end))) return xml;
   return xml.slice(0, at + open[0].length) + input + xml.slice(at + open[0].length);
 }
 // the item id in the amulet slot of the item set in use
@@ -598,4 +626,4 @@ async function find(engine, xml, slot, want = {}) {
   let r, error = '';
   try { r = await findInner(engine, xml, slot, want); r.sent = took(); return r; } catch (e) { error = e.message; throw e; } finally { afterBatch = null; tradeLog(slot, want.quick ? 'quick' : 'full', took(), r, error); }
 }
-module.exports = { squireNear, slotText, rate, parts, variants, limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent, room, spent5, BUDGET };
+module.exports = { squireNear, fullRage, slotText, rate, parts, variants, limitedCheck, markLimited, status, find, waitFor, givenRes, keeps, judge, unanoint, tradeoff, rolls, bare, spread, activeBlock, amuletId, paced, sent, room, spent5, BUDGET };

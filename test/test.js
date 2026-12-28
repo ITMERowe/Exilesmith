@@ -21,6 +21,14 @@ const assert = require('assert'), http = require('http');
   assert.strictEqual(squireNear(b('')), b(`<Config>${one}</Config>`));
   for (const x of [b(two('', ''), 'false'), b(two('', ''), 'true', 2)]) assert.strictEqual(squireNear(x), x); // switched off, or in a skill set not in use
 }
+{ // Rage is full only when something keeps feeding it, unless the build says how much
+  const { fullRage } = require('../src/find.js'), on = '<Input name="multiplierRage" number="30"/>', gem = (id) => `<Gem enabled="true" skillId="${id}"/>`;
+  const b = (skills, conf = '', item = '') => `<PathOfBuilding2><Build mainSocketGroup="1"/><Tree activeSpec="1"><Spec nodes="1"></Spec></Tree><Skills activeSkillSet="1"><SkillSet id="1">${skills.map((s) => `<Skill enabled="true">${s.map(gem).join('')}</Skill>`).join('')}</SkillSet></Skills><Items activeItemSet="1"><Item id="4">\nRarity: RARE\n${item}\n</Item><ItemSet id="1"><Slot name="Weapon 1" itemId="4"/></ItemSet></Items><Config>${conf}</Config></PathOfBuilding2>`;
+  const flick = ['FlickerStrikePlayer'], hit = '{fractured}Gain 1 Rage on Melee Hit', yes = (...a) => assert.strictEqual(fullRage(b(...a)), b(a[0], on, a[2])), no = (...a) => assert.strictEqual(fullRage(b(...a)), b(...a));
+  yes([flick, ['EternalRagePlayer']]); yes([['FlickerStrikePlayer', 'SupportRagePlayerThree']]); yes([flick], '', hit);
+  no([flick]); no([flick, ['ViperStrikePlayer', 'SupportRagePlayerThree']]); no([['SpiralVolleyPlayer']], '', hit); no([['FlickerStrikePlayer', 'SupportRageforgedPlayerTwo']], '', hit);
+  no([flick, ['EternalRagePlayer']], '<Input name="multiplierRage" number="0"/>');
+}
 { // a trade listing's text, for the popup on an upgrade's picture
   const { squireLines } = require('../web/squire.js');
   assert.deepStrictEqual(squireLines('Item Class: Amulet\nRarity: Rare\nEmpyrean Charm\nJade Amulet\n--------\nItem Level: 80\n--------\nGrants Skill: Level 11 Discipline (implicit)\n+12 to Dexterity (implicit)\n--------\n+30 to maximum Life\n--------\n+9% to Fire Resistance (desecrated)\n--------\nCorrupted'),
