@@ -243,6 +243,7 @@ The 0.6 and 0.4 split, all score limits, the unique discounts, the 2% life line,
 | Chaos | 25 | Pure Chaos 23, Withering Disintegration 23, Wither Away 18, Invocated Efficiency 14, Patient Barrier 14 | Overabundance 15, Spell Cascade 14, Doedre's Undoing 14, Imminent Doom 11, Execute 10 |
 | Over time (any type) | 26 | Wasting 18, Intense Dose 17, Fast Acting Toxins 15, Building Toxins 12, Low Tolerance 12 | Swift Affliction 17, Rageforged 12, Deadly Poison 12, Tacati's Ire 11 |
 
+- By the damage that lands on the enemy, poison as chaos and bleeding as physical (2026-12-31): Chaos 36, Lightning 24, Physical 19, Cold 13, Fire 10. The table above counts poison builds as physical, hence its 30. Eviscerate is the most common main skill (25): 10 mostly physical, 9 cold, 6 chaos through poison.
 - Attack builds share: Flow Like Water 25, Killer Instinct 25, Battle Trance 23, Frenetic 23, First Principle of the Hollow 22, Mindful Awareness 22, Chakra of Impact 22. Main supports: Rageforged 39, Close Combat 31, Elemental Armament 30, Execute 27, Heightened Charges 19.
 - Spell builds share: Raw Power 23, Ruin 22, Potent Incantation 19, Critical Overload 19, Invocated Efficiency 18, Practiced Signs 18. Main supports: Overabundance 16, Spell Cascade 15, Doedre's Undoing 15, Concentrated Area 12.
 - Spirit and buffs, attack: Berserk 38, War Banner 32, Eternal Rage 31, Charge Regulation 28, Wind Dancer 23, Ghost Dance 22, Herald of Ash 19. Spell: Blasphemy 21, Withering Presence 19, Mana Remnants 18, Archmage 11, with Sigil of Power 22 as the usual ground buff.
