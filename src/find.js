@@ -183,7 +183,7 @@ function keeps(xml, slot, st, dps) {
 
 // PoB's stat picks for a slot, kept so searching again is quicker
 let cache = {};
-async function prepare(engine, xml, slot) {
+async function prepare(engine, xml, slot, pen) {
   // always load: the engine may hold another character by now, and listings are judged in whatever it holds
   const info = await engine.loadBuild(xml);
   if (cache.xml === xml && cache.slot === slot) return cache;
@@ -205,7 +205,7 @@ async function prepare(engine, xml, slot) {
   const names = new Map(statIndex.all.map((e) => [e.id, e.text]));
   const isShort = (m) => +short.some((e) => names.get(m.id) === `#% to ${e} Resistance`);
   // every stat worth having on this slot, best first
-  const mods = (pq.modWeights || []).filter((m) => m.id.startsWith('explicit.') && m.weight > 0 && names.has(m.id) && rolls(slot, names.get(m.id)) && !/ and .*(Resistances|Strength|Dexterity|Intelligence)/.test(names.get(m.id))).sort((a, b) => b.mean - a.mean || (a.id < b.id ? -1 : 1)) // equal stats come in a random order
+  const mods = (pq.modWeights || []).filter((m) => m.id.startsWith('explicit.') && m.weight > 0 && names.has(m.id) && !runes.overpens(names.get(m.id), pen) && rolls(slot, names.get(m.id)) && !/ and .*(Resistances|Strength|Dexterity|Intelligence)/.test(names.get(m.id))).sort((a, b) => b.mean - a.mean || (a.id < b.id ? -1 : 1)) // equal stats come in a random order
     .sort((a, b) => isShort(b) - isShort(a))
     .map((m) => ({ id: m.id, text: names.get(m.id), roll: m.mean / m.weight }));
   const key = slot === 'Gloves' && stone.has(xml) ? await stoneKey(engine, xml)
@@ -394,7 +394,7 @@ function lessen(v, swap, text) {
   return { ...v, score, ...(/^(upgrade|small)$/.test(v.verdict) && { verdict: score >= 3 ? 'upgrade' : score >= 1 ? 'small' : 'same' }) };
 }
 
-async function rate(engine, xml, slot, loss) {
+async function rate(engine, xml, slot, loss, pen) {
   if (slot === 'Gloves' && stone.has(xml)) return { ok: false, error: 'Way of the Stonefist rewrites gloves, so they are not rated.' };
   if (slot === 'Amulet') xml = bare(xml);
   const saved = slotText(xml, slot);
@@ -406,7 +406,7 @@ async function rate(engine, xml, slot, loss) {
   const off = takesOff(xml, slot)('');
   if (off.length && item?.unique) loss = { lost: [], ...loss, xml: emptied(loss ? loss.xml : xml, off).xml };
   else if (off.length && item) { const kept = item.own.filter((l) => GIANT.test(shown(l))); item.head.push(...kept); item.own = item.own.filter((l) => !kept.includes(l)); }
-  const swap = await swapper(engine, xml, slot, loss), { st, mods } = await prepare(engine, loss ? loss.xml : xml, slot);
+  const swap = await swapper(engine, xml, slot, loss), { st, mods } = await prepare(engine, loss ? loss.xml : xml, slot, pen);
   // only ordinary affixes, not one-off special mods
   // measured against what your level can realistically get, not against the best the game has
   const level = Number((xml.match(/<Build\b[^<>]*?\blevel="(\d+)"/) || [])[1]) || 100;
@@ -654,7 +654,7 @@ async function findInner(engine, xml, slot, want = {}) {
   if (slot === 'Amulet') xml = bare(xml);
   const loss = want.loss && slot === 'Amulet' ? { ...want.loss, xml: bare(want.loss.xml) } : want.loss;
   const swap = await swapper(engine, xml, slot, loss);
-  const { st, all, key: own } = await prepare(engine, loss ? loss.xml : xml, slot), key = habit(own, slot, want.like, st.Spirit ?? 1);
+  const { st, all, key: own } = await prepare(engine, loss ? loss.xml : xml, slot, want.like?.pen), key = habit(own, slot, want.like, st.Spirit ?? 1);
   // nothing ticked: Path of Building's own stats. Ticked stats are required, all of them.
   const picked = (Array.isArray(want.stats) ? want.stats : []).filter((k) => /^(explicit|implicit|rune|pseudo)\.\w+$/.test(k.id))
     .map((k) => ({ id: k.id, value: { min: Math.max(1, Math.floor((Number(k.min) || 1) * (100 - slack) / 100)) } }));
@@ -741,7 +741,7 @@ async function findInner(engine, xml, slot, want = {}) {
   };
   // only the slot asked about: a ring for one finger says nothing about replacing the other
   const slots = [slot], ci = verdict.hasCI(st), done = [];
-  const runeGain = runes.listingRunes(swap.run, xml, slot, (a, b) => judge(a, b, { ignoreChaos: ci }));
+  const runeGain = runes.listingRunes(swap.run, xml, slot, (a, b) => judge(a, b, { ignoreChaos: ci }), want.like?.pen);
   let judgedTo = 0, fetched = 0;
   const judgeNew = async () => {
     const from = judgedTo; judgedTo = raw.length;

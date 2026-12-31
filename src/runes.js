@@ -23,6 +23,9 @@ const PIECE = { Helmet: 'helmet', Gloves: 'gloves', Boots: 'boots', 'Body Armour
 // shortcut: Path of Building cannot read that Amanamu's Gaze switches off your other movement speed, and a little Runic Ward
 // multiplies its effective HP many times over, so neither is offered; take them back once it counts them right
 const UNSOUND = /Runic Ward|^Other Modifiers to Movement Speed/;
+// The owner's rule (engine/server.lua, ENOUGH_PEN): from 20% penetration more of it is never suggested.
+// pen: the engine's "like" answer, by element
+const overpens = (text, pen) => /Penetrate/.test(text) && (pen?.[(text.match(/(\w+) Resistance/) || [])[1]] || 0) >= 20;
 // a belt has no armour of its own to increase, but Path of Building raises all of yours instead
 const BELT = /increased Armour, Evasion and Energy Shield$/;
 // The best tier of each augment the level can use. A weapon slot can hold any weapon, shield or focus: one that does not fit
@@ -36,10 +39,10 @@ function socketRules(slot, text) {
   const also = lines.map((l) => l.match(/^This item gains bonuses from Socketed Soul Cores as though it was also (?:a )?(.+)$/)).filter(Boolean).map((m) => kind(m[1]));
   return { only, as, also, own: !!(only || as || also.length) };
 }
-function candidates(slot, level, rules = {}) {
+function candidates(slot, level, rules = {}, pen) {
   const piece = rules.as || PIECE[slot], best = {};
   for (const [name, a] of Object.entries(AUG)) {
-    if (a.bound || a.req > level || (rules.only && a.type !== rules.only) || !a.kinds.some((k) => fits(k, piece) || (a.type === 'SoulCore' && rules.also?.includes(k))) || Object.entries(a.gives).some(([k, g]) => fits(k, piece) && g.some((l) => UNSOUND.test(l) || (slot === 'Belt' && BELT.test(l))))) continue;
+    if (a.bound || a.req > level || (rules.only && a.type !== rules.only) || !a.kinds.some((k) => fits(k, piece) || (a.type === 'SoulCore' && rules.also?.includes(k))) || Object.entries(a.gives).some(([k, g]) => fits(k, piece) && g.some((l) => overpens(l, pen) || UNSOUND.test(l) || (slot === 'Belt' && BELT.test(l))))) continue;
     const family = name.replace(/^(Lesser|Greater|Perfect) /, '');
     if (!best[family] || a.req > AUG[best[family]].req) best[family] = name;
   }
@@ -84,7 +87,7 @@ function wornElse(xml, slot) {
 // The augments worth most in one item: each tried in the item itself, then socket by socket, every step counted with the
 // ones before it. judge(before, after) is the app's verdict. order: an earlier answer's ranking, to skip trying them all again.
 // now: what the sockets hold; write(names): the item's text with those in them; run: evalItems
-async function bestRunes(run, slot, now, write, { level, elsewhere = [], judge, order, rules }) {
+async function bestRunes(run, slot, now, write, { level, elsewhere = [], judge, order, rules, pen }) {
   const open = now.map((_, i) => i).filter((i) => !stays(now[i]));
   if (!open.length) return null;
   const read = async (sets) => (await run(sets.map((names) => ({ slot, text: write(names) })))).map((o) => (o && o.ok ? o : null));
@@ -93,7 +96,7 @@ async function bestRunes(run, slot, now, write, { level, elsewhere = [], judge, 
   const put = (set, i, name) => set.map((n, k) => (k === i ? name : n));
   if (!order) {
     // every candidate in one socket, the others as they are: what each is worth to this item
-    const names = candidates(slot, level, rules), out = await read(names.map((n) => put(now, open[0], n)));
+    const names = candidates(slot, level, rules, pen), out = await read(names.map((n) => put(now, open[0], n)));
     order = names.map((n, i) => ({ n, j: out[i] && judge(base.after, out[i].after) })).filter((x) => x.j && !x.j.breaks.length).sort((a, b) => b.j.score - a.j.score).slice(0, 8).map((x) => x.n);
   }
   let set = now, best = base, left = open;
@@ -123,13 +126,13 @@ function inListing(text, names) {
 const sub = (a, b) => { const out = a.slice(); for (const x of b) { const i = out.indexOf(x); if (i >= 0) out.splice(i, 1); } return out; };
 // what better augments would add to each listing, on top of what it does with its own (asListed: its numbers as sold)
 // shortcut: all are tried in the first listing and the best eight of those in the rest; rank per base type if picks look odd
-function listingRunes(run, xml, slot, judge) {
+function listingRunes(run, xml, slot, judge, pen) {
   const level = Number((xml.match(/<Build\b[^<>]*?\blevel="(\d+)"/) || [])[1]) || 100, elsewhere = wornElse(xml, slot);
   let order;
   return async (text, now, asListed) => {
     if (!now.length || now.some((n) => n !== 'None' && !AUG[n])) return undefined;
     const rules = socketRules(slot, text); // one with rules of its own gets its own ranking
-    const r = await bestRunes(run, slot, now, (names) => inListing(text, names), { level, elsewhere, judge, rules, order: rules.own ? undefined : order });
+    const r = await bestRunes(run, slot, now, (names) => inListing(text, names), { level, elsewhere, judge, rules, pen, order: rules.own ? undefined : order });
     // written back with its own augments it must be the listing it was, or the gain would be made up
     const same = r && ['CombinedDPS', 'TotalEHP'].every((k) => Math.abs((r.base[k] || 0) - (asListed[k] || 0)) <= 0.001 * Math.abs(asListed[k] || 0));
     if (!same) return undefined;
@@ -141,7 +144,7 @@ function listingRunes(run, xml, slot, judge) {
 const SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Belt'], KIND = { SoulCore: 'Soul core', AbyssalEye: 'Abyssal eye' };
 // Every item of the set in use. The item that gains most is changed first, written into the build, and the rest are measured
 // again with it in place: two pieces that fix the same resistance are not both advised, and a Limited augment goes in once.
-async function advice(engine, xml) {
+async function advice(engine, xml, pen) {
   const { slotText, parts, judge } = require('./find.js');
   const level = Number((xml.match(/<Build\b[^<>]*?\blevel="(\d+)"/) || [])[1]) || 100;
   const first = (await engine.loadBuild(xml)).stats || {}, opts = { ignoreChaos: verdict.hasCI(first) }, jd = (a, b) => judge(a, b, opts);
@@ -152,14 +155,14 @@ async function advice(engine, xml) {
     for (const slot of left.slice()) {
       const ink = tattoos(cur).find((t) => t.slot === slot);
       if (ink) { // the engine takes a tattoo's rune by name
-        const r = await bestRunes((x) => engine.evalItems(x), slot, [ink.rune], ([name]) => name, { level, elsewhere: wornElse(cur, slot), judge: jd, order: orders[slot], rules: { only: 'Rune', as: slot.replace(/ Rune #\d$/, '').toLowerCase() } });
+        const r = await bestRunes((x) => engine.evalItems(x), slot, [ink.rune], ([name]) => name, { level, elsewhere: wornElse(cur, slot), judge: jd, pen, order: orders[slot], rules: { only: 'Rune', as: slot.replace(/ Rune #\d$/, '').toLowerCase() } });
         if (!r) { left = left.filter((s) => s !== slot); continue; }
         orders[slot] = r.order;
         if (r.changed && r.score >= MIN && (!win || r.score > win.score)) win = { slot, ink, item: { head: ['', `${slot.replace(/ Rune #\d$/, '')} tattoo`] }, rules: { as: slot.replace(/ Rune #\d$/, '').toLowerCase(), also: [] }, ...r };
         continue;
       }
       const saved = slotText(cur, slot), rules = socketRules(slot, saved), item = (slot !== 'Belt' || rules.as) && saved && parts(saved);
-      const r = item && await bestRunes((x) => engine.evalItems(x), slot, item.head.filter((l) => /^Rune: /.test(l)).map((l) => l.slice(6)), (names) => lines(item, names).join('\n'), { level, elsewhere: wornElse(cur, slot), judge: jd, order: orders[slot], rules });
+      const r = item && await bestRunes((x) => engine.evalItems(x), slot, item.head.filter((l) => /^Rune: /.test(l)).map((l) => l.slice(6)), (names) => lines(item, names).join('\n'), { level, elsewhere: wornElse(cur, slot), judge: jd, pen, order: orders[slot], rules });
       if (!r) { left = left.filter((s) => s !== slot); continue; }
       orders[slot] = r.order;
       if (r.changed && r.score >= MIN && (!win || r.score > win.score)) win = { slot, saved, item, rules, ...r };
@@ -177,4 +180,4 @@ async function advice(engine, xml) {
   const all = picks.length ? jd(first, last) : null;
   return { ok: true, picks, total: all && { score: Math.round(all.score * 10) / 10, dps: Math.round((all.dps.pct || 0) * 10) / 10, ehp: Math.round((all.ehp.pct || 0) * 10) / 10 } };
 }
-module.exports = { tattoos, tattooed, wornElse, AUG, socketRules, stays, candidates, lines, inBuild, held, inListing, listingRunes, advice };
+module.exports = { overpens, tattoos, tattooed, wornElse, AUG, socketRules, stays, candidates, lines, inBuild, held, inListing, listingRunes, advice };

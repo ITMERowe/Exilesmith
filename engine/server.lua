@@ -365,6 +365,54 @@ local function restricts(effect)
   return false
 end
 
+-- The owner's rule: from 20% penetration (or once the resistance is ignored) more of it is never suggested, though Path of
+-- Building still counts a little. What the main skill penetrates now, by element; Elemental is the one it hits hardest with.
+local ENOUGH_PEN, ELEMENTS = 20, { "Fire", "Cold", "Lightning" }
+local function penetration()
+  local env, pen = build.calcsTab.mainEnv, {}
+  local actor = env and (env.minion and env.minion.mainSkill and env.minion or env.player)
+  local skill, out, most = actor and actor.mainSkill, actor and actor.output or {}, 0
+  if not skill or not skill.skillModList then return pen end
+  local cfg = skill.weapon1Cfg or skill.skillCfg
+  for _, t in ipairs(ELEMENTS) do
+    pen[t] = skill.skillModList:Flag(cfg, "Ignore" .. t .. "Resistance", "IgnoreElementalResistances") and 100 or skill.skillModList:Sum("BASE", cfg, t .. "Penetration", "ElementalPenetration")
+    for _, o in ipairs({ out, out.MainHand or {}, out.OffHand or {} }) do
+      local hit = tonumber(o[t .. "HitAverage"]) or 0
+      if hit > most then most, pen.main = hit, t end
+    end
+  end
+  pen.Elemental = pen[pen.main] or 0
+  return pen
+end
+-- the penetration a support gives: its element and how much
+local SUPPORT_PEN = { ["base_penetrate_elemental_resistances_%"] = "Elemental", ["base_reduce_enemy_fire_resistance_%"] = "Fire", ["base_reduce_enemy_cold_resistance_%"] = "Cold", ["base_reduce_enemy_lightning_resistance_%"] = "Lightning" }
+local function penOf(effect)
+  for _, set in ipairs(effect and effect.statSets or {}) do
+    for _, stat in ipairs(set.constantStats or {}) do if SUPPORT_PEN[stat[1]] then return SUPPORT_PEN[stat[1]], stat[2] end end
+    -- the second tier ignores the resistance, which counts as all of it
+    for _, stat in ipairs(set.stats or {}) do local t = stat:match("^hits_ignore_enemy_(%a+)_resistance") if t then return t:sub(1, 1):upper() .. t:sub(2), 100 end end
+  end
+end
+-- without: the support it would take the place of; with: one picked just before, not in the build yet
+local function overpens(effect, without, with)
+  local t = penOf(effect)
+  if not t then return false end
+  local pen = penetration()
+  local function part(other) local e, n = penOf(other) return (e == "Elemental" or e and e == (t == "Elemental" and pen.main or t)) and n or 0 end
+  return (pen[t] or 0) - part(without) + part(with) >= ENOUGH_PEN
+end
+-- a passive with a line that penetrates what is penetrated enough
+local function overpensNode(node)
+  local pen
+  for _, line in ipairs(node.sd or {}) do
+    if line:find("Penetrates", 1, true) then
+      pen = pen or penetration()
+      if (pen[line:match("(%a+) Resistance")] or 0) >= ENOUGH_PEN then return true end
+    end
+  end
+  return false
+end
+
 -- Rageforged spends Rage on every use, and Path of Building counts its bonus as always on. It only pays when the skill
 -- gains or regenerates at least what it spends; Minion Pact drains a minion's life each use, which nothing here can weigh.
 local function pays(effect, group, o)
@@ -486,7 +534,7 @@ local function bestSupports(i)
         if ok then
           local gain = (dps(out) - now) / now * 100
           if added and math.abs(gain) < 0.5 then silent[gem.name] = true end
-          if gain >= 1 and pays(gem.grantedEffect, group, out) then
+          if gain >= 1 and pays(gem.grantedEffect, group, out) and not overpens(gem.grantedEffect, keep.gemData and keep.gemData.grantedEffect) then
             found[#found + 1] = { name = gem.name, id = gem.grantedEffectId, gain = math.floor(gain * 10 + 0.5) / 10, rank = gain * (1 + 0.5 * habit(gem.name)), used = elsewhere[gem.name] or false,
               estimate = (echoed or echoes(group, out) > 1) or nil,
               lineage = (gem.tags and gem.tags.lineage) and true or false,
@@ -509,7 +557,7 @@ local function bestSupports(i)
   -- a new skill has two empty sockets: the pair that works together, picked one after the other
   local pair
   if now > 0 and #supports == 0 then
-    local start, taken, picks, total = #group.gemList, {}, {}, now
+    local start, taken, picks, total, first = #group.gemList, {}, {}, now, nil
     for k = 1, 2 do
       local inst = { level = 1, quality = 0, count = 1, enabled = true, enableGlobal1 = true, enableGlobal2 = true }
       group.gemList[start + k] = inst
@@ -519,11 +567,11 @@ local function bestSupports(i)
         if not taken[stem(gem.name)] and not (gem.tags and gem.tags.lineage) then
           fit(gem)
           local ok, out = pcall(calcFunc, nil, false, opts)
-          if ok and dps(out) > top * (1 + 1e-9) and pays(gem.grantedEffect, group, out) then best, top = gem, dps(out) end
+          if ok and dps(out) > top * (1 + 1e-9) and pays(gem.grantedEffect, group, out) and not overpens(gem.grantedEffect, nil, first) then best, top = gem, dps(out) end
         end
       end
       if not best then group.gemList[start + k] = nil break end
-      fit(best); total, taken[stem(best.name)] = top, true
+      fit(best); total, taken[stem(best.name)], first = top, true, best.grantedEffect
       picks[#picks + 1] = { name = best.name, id = best.grantedEffectId }
     end
     while #group.gemList > start do table.remove(group.gemList) end
@@ -537,7 +585,7 @@ local function bestSupports(i)
   table.sort(can, function(a, b) return (a.Tier or 0) > (b.Tier or 0) end) -- the best tier of each first
   for _, gem in ipairs(can) do
     local part, n = habit(gem.name)
-    if (silent[gem.name] or now <= 0 and #supports < 5) and n >= 3 and part >= 0.4 and not have[stem(gem.name)] and not (gem.tags and gem.tags.lineage) and pays(gem.grantedEffect, group, base) then
+    if (silent[gem.name] or now <= 0 and #supports < 5) and n >= 3 and part >= 0.4 and not have[stem(gem.name)] and not (gem.tags and gem.tags.lineage) and pays(gem.grantedEffect, group, base) and not overpens(gem.grantedEffect) then
       have[stem(gem.name)] = true; usual[#usual + 1] = { name = gem.name, id = gem.grantedEffectId, n = n, of = users, alike = alikes }
     end
   end
@@ -706,7 +754,7 @@ local function spiritSupports(ws)
       while s.open > 0 and own(base) > 0 do
         local now, list = own(base), {}
         for _, gem in ipairs(s.can) do
-          if not s.own[stem(gem.name)] then
+          if not s.own[stem(gem.name)] and not overpens(gem.grantedEffect) then
             local o = try(s, gem)
             local v = o and (own(o) - now) / now * 100 or 0
             if v >= 1 and (o.SpiritUnreserved or 0) >= 0 then list[#list + 1] = { s = s, gem = gem, v = v, r = v * (1 + 0.5 * s.habit(gem.name)), o = o, cost = (base.SpiritUnreserved or 0) - (o.SpiritUnreserved or 0) } end
@@ -782,6 +830,7 @@ local function fitting(base, dealt)
     if dealt > 0 and (base["Total" .. ailment .. "DPS"] or base[ailment .. "DPS"] or 0) >= dealt * 0.1 then deals[t] = math.max(deals[t], hits) end
   end
   return function(n)
+    if overpensNode(n) then return 0 end
     if hits <= 0 then return 1 end
     local mine, other = false, false
     for _, line in ipairs(n.sd or {}) do
@@ -1057,7 +1106,7 @@ local function treeAdvice(respec, ws)
       local dist, _, from = routes(have, budget, plan)
       local best
       for n, d in byId(dist) do
-        if d > 0 and n.type ~= "Normal" and not granted(n) then
+        if d > 0 and n.type ~= "Normal" and not granted(n) and not overpensNode(n) then
           local path = walk(n, from)
           local m = measure(set(path))
           if m and m.score >= 0.5 then
@@ -1223,7 +1272,7 @@ local function treeAdvice(respec, ws)
   -- a respec need not reach a major node: a couple of minor ones count too
   local minors = {}
   for _, node in pairs(spec.nodes) do
-    if not node.alloc and not rewarded(node) and not node.ascendancyName and node.type == "Normal" and not node.isAttribute
+    if not node.alloc and not rewarded(node) and not node.ascendancyName and node.type == "Normal" and not node.isAttribute and not overpensNode(node)
       and node.path and #node.path > 0 and #node.path <= 3 and joins(node.path) then
       local m = measure(set(node.path))
       if m and (m.dps >= 0.5 or m.ehp >= 0.5) then minors[#minors + 1] = { node = node, m = m, per = m.score / #node.path } end
@@ -1452,7 +1501,7 @@ local function handle(req)
       for slot, name in pairs(x.p.uniques) do count(wear, slot, name) end
       for slot, lines in pairs(x.p.rares) do rares[slot] = (rares[slot] or 0) + 1; for line in pairs(lines) do count(stats, slot, line) end end
     end
-    return { ok = me ~= nil, me = me, n = #list, wear = wear, stats = stats, rares = rares }
+    return { ok = me ~= nil, me = me, n = #list, wear = wear, stats = stats, rares = rares, pen = penetration() }
   end
   -- the fight poe.ninja assumes for this build. Its settings follow the gems used, the evade chance and a few stats: read from
   -- the 102 top builds, tools/check-ninja.js measures how well

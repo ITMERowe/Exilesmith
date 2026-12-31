@@ -30,5 +30,13 @@ const ask = (req) => new Promise((ok) => { next = ok; p.stdin.write(JSON.stringi
   const others = [['Escalating Poison', 'SupportEscalatingPoisonPlayer'], ['Ancestral Call II', 'SupportAncestralCallPlayerTwo'], ['Chaos Attunement', 'SupportAddedChaosDamagePlayer']]; // else these fill the three places
   const rage = async (regen) => { const g = await ask({ cmd: 'gems', group: 1, xml: build('Viper Strike', 'ViperStrikePlayer', `Regenerate ${regen} Rage per second`, others) }); assert(g.ok, g.error); return JSON.stringify([g.sockets, g.pair]).includes('Rageforged'); };
   assert.strictEqual(await rage(1), false); assert.strictEqual(await rage(200), true);
+  // from 20% penetration no more of it is suggested, by a support or as an anointment; below that it still is
+  const cold = (pen) => build('Viper Strike', 'ViperStrikePlayer', `Adds 400 to 500 Cold Damage to Attacks\nDamage Penetrates ${pen}% Cold Resistance`, others).replace('<Input ', '<Input name="enemyColdResist" number="75"/><Input ');
+  const offers = async (pen) => {
+    const g = await ask({ cmd: 'gems', group: 1, xml: cold(pen) }), a = await ask({ cmd: 'anoint', xml: cold(pen) }), l = await ask({ cmd: 'like', xml: cold(pen) });
+    assert(g.ok, g.error); assert(a.ok, a.error); assert.strictEqual(l.pen.Elemental, pen);
+    return [/"name":"(Elemental|Cold) Penetration/.test(JSON.stringify([g.sockets, g.pair])), a.results.some((n) => n.stats.some((s) => /Penetrates \d+% Cold/.test(s)))];
+  };
+  assert.deepStrictEqual(await offers(19), [true, true]); assert.deepStrictEqual(await offers(20), [false, false]);
   console.log('dots ok'); p.kill();
 })().catch((e) => { console.error(e); p.kill(); process.exit(1); });

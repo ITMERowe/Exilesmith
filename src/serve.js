@@ -34,6 +34,8 @@ const keep = require('./calccache.js')(path.join(process.env.PBV_STATE, 'last-ca
   'engine/server.lua', 'engine/peers.lua', 'engine/pob/manifest.xml', ...pob.FILES.map((f) => 'engine/pob/' + f),
   'upgrade-checker/pob/server.lua', 'src/serve.js', 'src/find.js', 'src/runes.js', 'src/obtainable.js', 'src/stonefist.js', 'web/mods.js', 'web/tiers.js'].map((f) => path.join(ROOT, f)));
 const kept = (req) => keep(req.xml, JSON.stringify({ ...req, xml: undefined }), () => ask(req));
+// what the build penetrates, by element; without an answer nothing is held back
+const penOf = (xml) => kept({ cmd: 'like', xml }).then((r) => r.pen, () => undefined);
 
 // calc engine: a persistent PoB process speaking JSON lines (engine/server.lua)
 function calcEngine() {
@@ -273,12 +275,12 @@ module.exports = http.createServer(async (req, res) => {
         if (!s.ok) return send(res, 200, s);
         build = inSet(build, s); mine = inSet(xml, s); set = s.set;
       }
-      return send(res, 200, await keep(build, 'rate ' + slot, async () => { const loss = await lossOf(mine, slot, set); return inTurn((finder) => rate(finder, build, slot, loss)); }).catch((e) => ({ ok: false, error: String(e.message || e) })));
+      return send(res, 200, await keep(build, 'rate ' + slot, async () => { const [loss, pen] = [await lossOf(mine, slot, set), await penOf(build)]; return inTurn((finder) => rate(finder, build, slot, loss, pen)); }).catch((e) => ({ ok: false, error: String(e.message || e) })));
     }
     // the augments worth swapping in the gear of the set in use, each item's change measured with the earlier ones in place
     if (req.method === 'POST' && req.url === '/api/runes') {
       const build = await worn(JSON.parse(await readBody(req)).xml);
-      return send(res, 200, await keep(build, 'runes', () => inTurn((finder) => runes.advice(finder, build))).catch((e) => ({ ok: false, error: String(e.message || e) })));
+      return send(res, 200, await keep(build, 'runes', async () => { const pen = await penOf(build); return inTurn((finder) => runes.advice(finder, build, pen)); }).catch((e) => ({ ok: false, error: String(e.message || e) })));
     }
     // every notable tried as the amulet's anointment, against the one it has now
     if (req.method === 'POST' && req.url === '/api/anoint') {

@@ -13,6 +13,9 @@ const { createEngine } = require('../upgrade-checker/src/pobengine.js');
 }
 
 { // one limit for the whole group, and nothing Path of Building measures wrong
+  // from 20% penetration no more of it is offered
+  const topotante = (pen) => runes.candidates('Weapon 1', 100, {}, pen).includes('Soul Core of Topotante');
+  assert(topotante() && topotante({ Elemental: 19 }) && !topotante({ Elemental: 20 }) && !runes.overpens('#% increased Cold Damage', { Cold: 99 }));
   const { AUG } = runes, names = runes.candidates('Boots', 100);
   assert(AUG["Tecrod's Gaze"].limit && AUG["Tecrod's Gaze"].limit === AUG["Amanamu's Gaze"].limit && AUG["Farrul's Rune of the Hunt"].limit === "Farrul's Rune of the Hunt");
   assert(!names.includes("Amanamu's Gaze") && names.includes("Tecrod's Gaze") && !names.includes('Perfect Ward Rune') && runes.candidates('Body Armour', 100).includes("Amanamu's Gaze"));
