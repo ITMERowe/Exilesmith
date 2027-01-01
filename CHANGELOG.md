@@ -45,6 +45,21 @@ The numbers now match poe.ninja, builds load several times faster, and every sug
 - The banners counted as planted are listed under "Assumed true" in the support suggestions
 - Elemental penetration is no longer suggested once your passives, jewels, gear and supports already give 20% for that element
 
+### Hotfix 2
+
+- Passive tree advice, support suggestions and gear ratings are ready sooner, and a build opens faster when you paste its code
+- Passives that only help weapons your main skill can't use are no longer tried or suggested. This goes by the skill, not by what you wear, so Hollow Palm and Facebreaker builds keep theirs
+- Loading another build stops the old one's trade search, and its late answers no longer show up in the new build
+- Builds with several passive trees are read from the tree that is chosen
+- Upgrade searches for another weapon set judge the skill you use with that set
+- Suggested Spirit skills fit in the Spirit that the suggested supports leave
+- A weapon search asks the trade site for the strongest weapons first, with fewer requests
+- Check an item shows quality, requirements and modifier tiers correctly, also on two-handed weapons, and no longer hangs when you edit the text
+- Typing a minimum life in the Upgrade filters now counts
+- Limited runes tattooed with Runic Meridians count as worn
+- Settings can be opened before a build is loaded, and an empty gear slot opens its upgrade search
+- The installer checks for free disk space first, and an update that did not work is offered instead of tried again at every start
+
 ## 0.3.5
 
 Damage over time, companions and Rage now count, and passive suggestions grow your tree toward what your main skill deals.
