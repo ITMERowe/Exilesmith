@@ -8,7 +8,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node src/stonefist.js && node test/test.js && node test/memo.js && node test/limited.js && node test/stream.js && node src/calccache.js && node src/pool.js && node src/patch-pob.js && node test/obtainable.test.js && node test/spirit.test.js && node test/growth.test.js && node test/dots.test.js && node test/peers.test.js && node test/runes.test.js && node test/slots.test.js && node test/refresh.test.js",
+    "test": "node src/stonefist.js && node test/test.js && node test/memo.js && node test/limited.js && node test/stream.js && node src/calccache.js && node src/pool.js && node src/update.js && node src/patch-pob.js && node test/obtainable.test.js && node test/spirit.test.js && node test/growth.test.js && node test/dots.test.js && node test/peers.test.js && node test/runes.test.js && node test/slots.test.js && node test/refresh.test.js",
     "predist": "powershell -ExecutionPolicy Bypass -File setup.ps1",
     "dist": "powershell -ExecutionPolicy Bypass -File installer/build.ps1"
   },

@@ -41,6 +41,9 @@ const mace = (id) => item(id, 'RARE', 'Test Maul ' + id, 'Oak Greathammer', '100
   assert.deepStrictEqual([F.takesOff(xml, 'Jewel 77')(bare), F.keystones(xml, 'Jewel 77')(bare), F.bigHands(xml) !== xml], [['Weapon 2'], ["Loses Giant's Blood"], true]);
   assert.deepStrictEqual(F.keystones(xml, 'Helmet')("Giant's Blood\nBlood Magic (rune)"), ['Gains Blood Magic']);
   assert.deepStrictEqual(F.keystones(doc(two, {}, { ...at, nodes: '77,32349' }), 'Jewel 77')(bare), [], 'the tree has it');
+  // the same jewel in a second tree: it counts only while that tree is the one in use (trees have no id, only their place)
+  const other = xml.replace(/(<Tree\b[^<>]*>)/, '$1<Spec nodes="1"><Sockets/></Spec>'), second = other.replace(/activeSpec="\d+"/, 'activeSpec="2"');
+  assert.deepStrictEqual([F.bigHands(other) !== other, F.bigHands(second) !== second], [false, true]);
 }
 { // passives that change a slot: a third ring, a Normal body armour only, runes tattooed on the body
   const ring = item(3, 'UNIQUE', "Thief&apos;s Torment", 'Prismatic Ring', "Can&apos;t use other Rings");

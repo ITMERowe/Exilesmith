@@ -548,6 +548,19 @@ public class SetupForm : Form
         return Ours(dir) || Path.GetFileName(dir.TrimEnd('\\')).Equals("Exilesmith", StringComparison.OrdinalIgnoreCase) ? dir : Path.Combine(dir, "Exilesmith");
     }
 
+    // what unpacking adds on top of the files already there, and room for the setup step's two copies of Path of Building
+    static long Needed(string target)
+    {
+        long size = 150L << 20;
+        using (var zip = new ZipArchive(Assembly.GetExecutingAssembly().GetManifestResourceStream("app.zip")))
+            foreach (var e in zip.Entries)
+            {
+                var old = new FileInfo(Path.Combine(target, e.FullName));
+                size += e.Length - (old.Exists ? old.Length : 0);
+            }
+        return size;
+    }
+
     public static bool Install(string target, bool desktop)
     {
         if (!Path.IsPathRooted(target) || Path.GetPathRoot(target).TrimEnd('\\') == target.TrimEnd('\\'))
@@ -559,6 +572,10 @@ public class SetupForm : Form
             throw new Exception("That folder already has other files in it. Choose an empty one.");
         if (File.Exists(Path.Combine(target, @"resources\app\portable")))
             throw new Exception("That folder holds a portable copy. Choose another folder.");
+        // checked before anything is deleted: a full disk must not leave half an app
+        string root = Path.GetPathRoot(target);
+        long need = Needed(target), have = root.StartsWith(@"\\") ? long.MaxValue : new DriveInfo(root).AvailableFreeSpace; // a network folder does not say
+        if (have < need) throw new Exception("Not enough disk space: " + (need - have) / 1048576 + " MB more is needed.");
         if (File.Exists(exe))
         {
             try { File.Delete(exe); } catch { throw new Exception("Close Exilesmith, then try again."); }

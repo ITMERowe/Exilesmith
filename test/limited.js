@@ -20,6 +20,9 @@ assert(g.not.length && !ids(g).includes('rune.stat_3398787959'));
 assert(ids(g).every((id) => id.startsWith('rune.')));
 assert.deepStrictEqual(limitedCheck(xml, 'Ring 1').not, [], 'no limited augment fits a ring');
 assert.deepStrictEqual(limitedCheck('<Items activeItemSet="1"><ItemSet id="1"></ItemSet></Items>', 'Gloves').not, [], 'nothing worn, nothing excluded');
+// a rune tattooed on the body (Runic Meridians) is worn too
+const inked = xml.replace('<Items ', '<Tree activeSpec="1"><Spec nodes="39552"></Spec></Tree><Items ').replace('Rune: Fenumus&apos; Rune of Agony', 'Sockets: S').replace('</ItemSet>', '<RuneSlot runeName="Fenumus&apos; Rune of Agony" slotName="Gloves Rune #1"/></ItemSet>');
+assert(ids(limitedCheck(inked, 'Weapon 1')).includes('rune.stat_3398787959'));
 // marks: the same line at the same value; another value or another line is not marked
 const marks = [{ name: 'Rune X', key: 'gain #% of damage as extra chaos damage', num: 13 }];
 assert(/Rune X/.test(markLimited('Item Class: Bows\n+4 to Level (enchant)\nGain 13% of Damage as Extra Chaos Damage (rune)', marks)));
@@ -38,11 +41,11 @@ global.fetch = async (url, o) => {
 const engine = { loadBuild: async () => ({ stats: {} }), makeQuery: async () => ({ query: { query: { filters: {}, stats: [] } }, modWeights: [{ id: 'explicit.stat_1', weight: 1, mean: 10 }] }), evalItems: async () => [] };
 const hasNot = (b) => JSON.stringify(b).includes('"not"');
 (async () => {
-  const first = await find(engine, xml, 'Weapon 1', { quick: true });
+  const first = await find(engine, xml, 'Weapon 1', {});
   assert(first.ok && first.sent.search === bodies.length && first.sent.data === 1, 'the count of searches sent is what was sent');
   assert(bodies.length > 0 && bodies.every(hasNot) && JSON.stringify(bodies[0]).includes('rune.stat_3398787959'), 'every search carries the group');
   bodies.length = 0; global.refuse = true;
-  assert((await find(engine, xml, 'Weapon 1', { quick: true, price: 5 })).ok);
+  assert((await find(engine, xml, 'Weapon 1', { price: 5 })).ok);
   assert(bodies.length > 1 && hasNot(bodies[0]) && !hasNot(bodies[bodies.length - 1]), 'refused with the group, asked again without it');
   assert(bodies.slice(2).every((b) => !hasNot(b)), 'once dropped, never again in that search');
   console.log('ok'); process.exit(0);

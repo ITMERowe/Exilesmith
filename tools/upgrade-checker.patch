@@ -1,5 +1,5 @@
 diff --git a/pob/server.lua b/pob/server.lua
-index b8204a6..040fe2e 100644
+index b8204a6..793e486 100644
 --- a/pob/server.lua
 +++ b/pob/server.lua
 @@ -6,6 +6,7 @@
@@ -166,7 +166,15 @@ index b8204a6..040fe2e 100644
      end)
      res[i] = ok and r or { ok = false, error = tostring(r) }
    end
-@@ -924,6 +992,7 @@ while true do
+@@ -917,6 +985,7 @@ local HEAVY = { setmain = true, load = true, equip = true, pairs = true, runeapp
+ 
+ reply(enc({ ready = true, version = pobVersion() }))
+ 
++local live = 0 -- the heap after the last full collection
+ while true do
+   local line = io.read("*l")
+   if not line then break end
+@@ -924,6 +993,7 @@ while true do
    local id = req and req.id
    if type(req) ~= "table" then req = {} end
    local ok, res = pcall(function()
@@ -174,3 +182,11 @@ index b8204a6..040fe2e 100644
      if req.cmd == "load" then
        local xml = tostring(req.xml or "")
        local root = GAME == "poe1" and "PathOfBuilding" or "PathOfBuilding2"
+@@ -1034,5 +1104,6 @@ while true do
+   -- full recalculations leave a lot of garbage, and LuaJIT doesn't give the memory back once the heap
+   -- has grown: collect after the heavy ones (after answering, so nobody waits for it). Measured: five
+   -- build loads left ~405 MB without this, ~325 MB with it.
+-  if req and HEAVY[req.cmd] then collectgarbage("collect") end
++  -- It takes 0.3 s and the next request does wait, so only once the heap has grown by more than half.
++  if req and HEAVY[req.cmd] and collectgarbage("count") > live * 1.6 then collectgarbage("collect"); live = collectgarbage("count") end
+ end

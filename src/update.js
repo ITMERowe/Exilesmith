@@ -55,5 +55,10 @@ if (require.main === module) {
   assert(newer('v0.10.0', '0.9.1') && newer('v0.1.1', '0.1.0') && !newer('v0.1.0', '0.1.0') && !newer('v0.1.0', '0.2.0'));
   const r = { tag_name: 'v0.1.2', name: 'Exilesmith 0.1.2 hotfix 1' };
   assert(isUpdate(r, '0.1.2') === '0.1.2 hotfix 1' && !isUpdate(r, '0.1.2', 1) && !isUpdate(r, '0.1.3') && isUpdate(r, '0.1.1') === '0.1.2');
-  findUpdate('0.0.0').then((u) => console.log('from 0.0.0:', u)).then(() => findUpdate('0.1.0')).then((u) => console.log('from 0.1.0:', u));
+  // a download is kept only when it matches GitHub's checksum
+  const dest = require('path').join(require('os').tmpdir(), `update-test-${process.pid}`), digest = 'sha256:' + createHash('sha256').update('good').digest('hex');
+  const get = (body) => { global.fetch = async () => new Response(body); return download({ url: 'x', digest, size: 4 }, dest); };
+  get('good').then(() => { assert.strictEqual(fs.readFileSync(dest, 'utf8'), 'good'); return assert.rejects(get('evil'), /checksum/); })
+    .then(() => { assert(!fs.existsSync(dest), 'a wrong file is deleted'); console.log('update ok'); })
+    .catch((e) => { fs.rmSync(dest, { force: true }); console.error(e); process.exit(1); });
 }

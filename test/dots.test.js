@@ -33,8 +33,11 @@ const ask = (req) => new Promise((ok) => { next = ok; p.stdin.write(JSON.stringi
   // from 20% penetration no more of it is suggested, by a support or as an anointment; below that it still is
   const cold = (pen) => build('Viper Strike', 'ViperStrikePlayer', `Adds 400 to 500 Cold Damage to Attacks\nDamage Penetrates ${pen}% Cold Resistance`, others).replace('<Input ', '<Input name="enemyColdResist" number="75"/><Input ');
   const offers = async (pen) => {
-    const g = await ask({ cmd: 'gems', group: 1, xml: cold(pen) }), a = await ask({ cmd: 'anoint', xml: cold(pen) }), l = await ask({ cmd: 'like', xml: cold(pen) });
+    const g = await ask({ cmd: 'gems', group: 1, xml: cold(pen) }), a = await ask({ cmd: 'anoint', xml: cold(pen) }), l = await ask({ cmd: 'load', xml: cold(pen) });
     assert(g.ok, g.error); assert(a.ok, a.error); assert.strictEqual(l.pen.Elemental, pen);
+    // Viper Strike is a dagger skill: a passive that is only for other weapons is not offered, one for daggers is
+    const only = (re) => a.results.some((n) => n.stats.every((s) => re.test(s)));
+    assert.deepStrictEqual([only(/with (Quarterstaves|Bows|Crossbows|Spears|Axes|Maces|Swords|Flails)/), a.results.some((n) => n.stats.some((s) => /with Daggers/.test(s)))], [false, true]);
     return [/"name":"(Elemental|Cold) Penetration/.test(JSON.stringify([g.sockets, g.pair])), a.results.some((n) => n.stats.some((s) => /Penetrates \d+% Cold/.test(s)))];
   };
   assert.deepStrictEqual(await offers(19), [true, true]); assert.deepStrictEqual(await offers(20), [false, false]);

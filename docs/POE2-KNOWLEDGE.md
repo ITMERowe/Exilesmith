@@ -59,7 +59,7 @@ The item is put on in PoB and everything is recalculated. Its text is never comp
 - Best gain first, but an elemental resistance you would be short of (under 75% without this item) comes before the rest. Equal gains go by the stat's id.
 - A trade search asks for at least half a typical roll of the best five: 4 of 5, then 3, 2, 1, then 1 of the best 3, taking the strictest that finds 20 or more.
 - If the worn item gives skill levels or attributes you need, a second search asks for those too. For a weapon it also asks for at least 95% of its DPS.
-- A single search reads up to 50 listings (150 until 0.3.5), a sweep about 20 a slot. With more than 100 matches it reads both price ends, a weapon its strongest first.
+- A single search reads up to 50 listings (150 until 0.3.5), a sweep about 20 a slot. With more than 100 matches it reads both price ends, a weapon its strongest first: the site sorts by DPS itself (`sort: { dps: 'desc' }`, checked live 2027-01-02), so that takes one search.
 
 ### Rating worn gear (`rate`, `src/find.js`, and `weigh` on the page)
 
@@ -77,7 +77,8 @@ Gloves are not rated with Way of the Stonefist.
 
 ### Supports for damage skills (`bestSupports`, `engine/server.lua`)
 
-- Every support that fits is tried in every socket, and in one empty one if there are fewer than five. Gains of 1% damage or more are kept, best three per socket.
+- Every support that fits is tried once on top of the ones the skill has. Only those that change something there are tried in place of each worn support too: of about 229 that fit, some 60 do. Gains of 1% damage or more are kept, best three per socket.
+- A support that brings a skill of its own (Eonyr's Thunder, Volatile Shades: an explosion) is always tried in every place: it can do nothing on top and 70% in place of another. So is a lineage one: Uhtred's supports ask for an exact number of others.
 - With no supports at all, the best pair is found one after the other, and named only if both add 1%.
 - Left out: retired gems, ones that add a cooldown, a usage condition, Glory or Combo, the same support twice at any tier. A lineage gem is offered only if owned on another skill or if nothing else helps.
 - Rageforged is offered only if Rage income pays for it: regeneration plus Rage gained per hit x hits a second must cover what it spends. PoB assumes it is always on. Minion Pact is never offered: PoB counts its bonus without the minion, and none of the top builds use it.
@@ -88,7 +89,7 @@ Gloves are not rated with Way of the Stonefist.
 
 ### Supports for Spirit skills (`spiritSupports`, `engine/server.lua`)
 
-In this order, sharing the free Spirit and never going over it:
+In this order, sharing the free Spirit and never going over it. New Spirit skills are suggested only from what these leave:
 
 1. Mana, if the main skill spends more a second than you get back. The cheapest support that closes the gap, else the biggest.
 2. Life, if leech and regeneration give under 2% of life a second and life is larger than energy shield. Regeneration first, else life on kill.
@@ -122,9 +123,10 @@ Two sockets on a skill with no supports, else one more, up to five. No lineage g
   - Measured on the level 38 Knight, 28 points: 42% on roads and about +120% damage. The older plan that filled near clusters gave about +145% in the same points with 21% on roads, so the trip costs damage now. By level 90 it measures about 5% behind staying near.
 - The skill's own damage type decides (both ranges, not Respec's removals): a type is yours at a quarter of the hit or more. A notable that only names other types or their ailments (Flammability on a cold skill) is never suggested. One that names yours, or elemental, counts 10% more. "Gain as extra", damage taken, resistances, immunities and "+ to level of" skills don't count as naming a type (skill levels only count if they reach your skill, and then PoB measures them). Poison makes chaos yours, bleeding physical and ignite fire, once that ailment is a tenth of your damage, whatever the hit is.
   - Checked against 102 top builds: of the notables those players took, the rule turns away 58 of 2,668. None was worth more than 4% to its owner.
+- A passive whose every line is for weapons the main skill can't be used with is never measured or suggested (anointments too). It goes by the skill's own weapon list (`weaponTypes`), not by what is equipped: Hollow Palm and Facebreaker use a weapon's skills with empty hands.
 - What three top damage builds (levels 93 to 98: bleeding Arctic Cyclone Knight, Master at Arms, poison Deadeye) have in common: 35 to 49% of points on roads, 24 to 27 separate clusters, 4.5 to 5.5 points per notable, most clusters left after the notable, and one damage type throughout.
 - Checked against real trees, corrected: 17 top builds cut back to 40 points that really connect to the class start, each left out of its own data, then planned. 58 to 60% of the notables we pick are ones the player took, whether habits count for nothing, half (as now) or six times that. Habits do move the plan toward damage (middle +112% instead of +82%) and away from effective HP (+54% instead of +78%). Earlier figures (75 of 120, 104 of 193 against 97 of 185) came from a broken cut whose 40 points were scattered over the tree in nearly every build: don't use them.
-- Suggest from level 75: every notable within 7 points, no keystones, ascendancy nodes or quest rewards. Score of 0.5 or more, ranked by score per point. The best is taken, then everything is measured again from there, to about 20 points or 8 steps. What your unspent points can reach comes first.
+- Suggest from level 75: every notable within 7 points, no keystones, ascendancy nodes or quest rewards. Score of 0.5 or more, ranked by score per point. The best is taken, then measured again from there, to about 20 points or 8 steps. Ones that changed nothing at their last try (171 of 229 on the Knight) are not tried again. One with a small gain is: it can be worth up to 8 times as much after another pick. What your unspent points can reach comes first.
 - Unspent points = level - 1 + quest points of the acts passed + extra points - points used.
 - Respec hands back branches of up to 6 nodes and takes a notable within 7 points or a small node within 3. Loose small nodes that change nothing (under 0.5%) go first. It never hands back a line PoB cannot read, or a notable, leech or Rage node that measures as nothing.
 - A swap is dropped if attributes fall short, mana gets worse while already short, or life recovery falls by more than a tenth. A build that loses more life than it regenerates has a recovery below zero; the tenth is measured from there (it used to reject every passive for such builds).
@@ -196,6 +198,7 @@ The 0.6 and 0.4 split, all score limits, the unique discounts, the 2% life line,
 
 - Esteemed Mentor grants Summon Squire. The Squire wears its own gear: two weapons, helmet, body armour, gloves and boots.
 - PoB 0.28.0 knows nothing of the Squire's gear, and a build code has no place for it, so those items are pasted by hand. PoB would rate the Squire's skill as yours, so the app shows no damage for it.
+- Squire support is being written for PoB (read 2027-01-02, not tried): [pull request 3009](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/pull/3009) gives him his own item set, skills and damage. Open, not in 0.28.1. Even there, "Allies/Enemies in your Presence" lines on his items do not reach the player ([issue 3063](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/issues/3063)); until then they only count as Custom Modifiers.
 - Uniques there that help you too (read from PoB's item data, assuming you count as the Squire's ally; not checked in game): Leer Cast (50% increased damage, but the Squire deals 25% less), Lochtonial Caress (shares charges), The Hollow Mask (its Remnants also affect you), Corona of the Red Sun (you also get the life it leeches), The Fallen Formation (an aura of defence, regeneration or attack damage), The Brass Dome (part of its armour), The Coming Calamity (lower enemy elemental resistances).
 - The items' attribute requirements are checked against the Squire, not you.
 - The Squire is an ally in your Presence. PoB never works that out: it only reads "# of Nearby Allies" from the build's settings, so "while you have an Ally in your Presence" counted for nothing.
@@ -231,6 +234,8 @@ The 0.6 and 0.4 split, all score limits, the unique discounts, the 2% life line,
 - Rare amulet: Spirit, maximum quality, + skill levels. Rings: all resistances, rarity, flat added damage. Gloves: + melee levels, life, attack speed. Boots: movement speed first, then resistances and life. Jewels: critical damage bonus, attack speed.
 
 ### By kind and damage type (counted from `engine/peers.lua`, 2026-12-28)
+
+- A build's weapon is the one in the weapon set its main skill is used with. Until 2027-01-02 it was the one in hand: 7 Spiral Volley builds counted as sword builds and a Hammer of the Gods as a wand one.
 
 68 attack builds, 31 spell, 3 minion; 26 deal most of their damage over time. The number is how many builds take it. The builds were picked for variety (3 per ascendancy), so this shows habits, not how popular something is.
 

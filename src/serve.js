@@ -34,10 +34,12 @@ const keep = require('./calccache.js')(path.join(process.env.PBV_STATE, 'last-ca
   'engine/server.lua', 'engine/peers.lua', 'engine/pob/manifest.xml', ...pob.FILES.map((f) => 'engine/pob/' + f),
   'upgrade-checker/pob/server.lua', 'src/serve.js', 'src/find.js', 'src/runes.js', 'src/obtainable.js', 'src/stonefist.js', 'web/mods.js', 'web/tiers.js'].map((f) => path.join(ROOT, f)));
 const kept = (req) => keep(req.xml, JSON.stringify({ ...req, xml: undefined }), () => ask(req));
+// both come with the load answer, which is there already for the build on the page: asking anything else would wait behind the tree advice.
+const loaded = (xml) => keep(xml, 'load', () => ask({ cmd: 'load', xml }));
 // what the build penetrates, by element; without an answer nothing is held back
-const penOf = (xml) => kept({ cmd: 'like', xml }).then((r) => r.pen, () => undefined);
+const penOf = (xml) => loaded(xml).then((r) => r.pen, () => undefined);
 // what the banners you have to plant add to your resistances, if any
-const bannerOf = (xml) => kept({ cmd: 'like', xml }).then((r) => r.banner, () => undefined);
+const bannerOf = (xml) => loaded(xml).then((r) => r.banner, () => undefined);
 
 // calc engine: a persistent PoB process speaking JSON lines (engine/server.lua)
 function calcEngine() {
@@ -68,6 +70,7 @@ function calcEngine() {
     return p;
   }
   return {
+    warm: proc,
     stop: () => { if (calc) calc.kill(); settle({ ok: false, error: 'The calculation was stopped.' }); },
     // one that takes three minutes is stuck, so the engine is restarted
     ask: (req) => new Promise((res) => {
@@ -88,7 +91,7 @@ function opened(xml) {
   turn.enterWith(open);
 }
 const current = () => { const mine = turn.getStore(); return () => mine === open; };
-const ask = (req) => { const live = current(); return calcJob((e) => (live() ? e.ask(req) : { ok: false, error: GONE }), false, req.cmd === 'load' || req.cmd === 'fight'); };
+const ask = (req) => { const live = current(); return calcJob((e) => (live() ? e.ask(req) : { ok: false, error: GONE }), false, ['load', 'fight', 'pick'].includes(req.cmd)); };
 
 // the finder engine holds one build at a time: one request uses it from load to verdict before the next.
 // Trying items leaves the build as it was, so the build it already holds is not loaded again.
@@ -121,13 +124,13 @@ function inSet(xml, s) {
 async function lossOf(xml, slot, set) {
   const drop = dropSkills(xml, slot);
   if (!drop) return null;
-  const load = (x) => keep(x, 'load', () => ask({ cmd: 'load', xml: x })), dps = (s) => (s.out && s.out.CombinedDPS) || 0;
-  const now = await load(await worn(xml));
+  const dps = (s) => (s.out && s.out.CombinedDPS) || 0;
+  const now = await loaded(await worn(xml));
   if (!now.ok) return null;
   const top = Math.max(1, ...now.skills.map(dps)), main = now.skills.find((s) => s.group === now.main);
   const lost = drop.names.map((name) => { const s = now.skills.find((x) => x.name === name), d = s ? dps(s) : 0; return { name, dps: d, share: d / top, main: drop.lostMain && (drop.names.length === 1 || main?.name === name) }; });
   if (!drop.lostMain) return { xml: await worn(drop.xml), unique: drop.unique, lost };
-  const left = await load(await worn(drop.xml));
+  const left = await loaded(await worn(drop.xml));
   if (!left.ok) return null;
   const tags = drop.xml.slice(...activeBlock(drop.xml, 'SkillSet', 'Skills', 'activeSkillSet')).match(/<Skill\b[^<>]*>/g) || [];
   const basic = (s) => /source="Default Attack"/.test(tags[s.inFile - 1] || 'source="Default Attack"');
@@ -142,7 +145,7 @@ const send = (res, code, body, type = 'application/json') => { res.writeHead(cod
 const readBody = (req) => new Promise((ok, no) => { let n = 0; const b = []; req.on('data', (c) => { n += c.length; if (n > 20e6) { no(new Error('too large')); req.destroy(); } else b.push(c); }); req.on('end', () => ok(Buffer.concat(b).toString())); });
 
 // both engines hold hundreds of MB and keep nothing a later request needs: let them go after 5 idle minutes
-const ENGINE_URL = /^\/api\/(calc|gems|tree|spirit|why|verdict|find|anoint|rate|runes)$/;
+const ENGINE_URL = /^\/api\/(calc|gems|tree|spirit|why|verdict|find|anoint|rate|runes|warm)$/;
 let busy = 0, rest = null;
 function engineUse(res) {
   clearTimeout(rest); busy++;
@@ -162,6 +165,8 @@ module.exports = http.createServer(async (req, res) => {
     if (!ours(req)) return send(res, 403, 'Forbidden', 'text/plain');
     if (ENGINE_URL.test(req.url)) engineUse(res);
     turn.enterWith(open);
+    // a build is about to be pasted: the engines need 3 to 4 seconds to start
+    if (req.method === 'POST' && req.url === '/api/warm') { calcs[0].warm(); finders[0].start().catch(() => {}); return send(res, 200, { ok: true }); }
     if (req.method === 'POST' && req.url === '/api/calc') {
       const raw = JSON.parse(await readBody(req)).xml;
       opened(raw);
@@ -255,15 +260,15 @@ module.exports = http.createServer(async (req, res) => {
         if (!s.ok) return send(res, 200, s);
         build = inSet(build, s); mine = inSet(xml, s); set = s.set;
       }
-      const loss = await lossOf(mine, slot, set);
+      const loss = await lossOf(mine, slot, set), live = current();
       const like = await kept({ cmd: 'like', xml: build }).catch(() => null);
       if (stream) { // matches go to the page as they are read, one JSON line each, then the whole answer as the last line
         res.writeHead(200, { 'Content-Type': 'application/x-ndjson' }).flushHeaders(); // the first match can be minutes away
         const line = (o) => res.write(JSON.stringify(o) + '\n');
-        line({ done: await inTurn((finder) => find(finder, build, slot, { ...(filters || {}), like, loss, progress: (fresh) => line({ fresh }) }), true).catch((e) => ({ ok: false, error: String(e.message || e) })) });
+        line({ done: await inTurn((finder) => find(finder, build, slot, { ...(filters || {}), like, loss, live, progress: (fresh) => line({ fresh }) }), true).catch((e) => ({ ok: false, error: String(e.message || e) })) });
         return res.end();
       }
-      return send(res, 200, await inTurn((finder) => find(finder, build, slot, { ...(filters || {}), like, loss }), true));
+      return send(res, 200, await inTurn((finder) => find(finder, build, slot, { ...(filters || {}), like, loss, live }), true));
     }
     // one slot's room for improvement; no trade searches
     if (req.method === 'POST' && req.url === '/api/rate') {
@@ -298,7 +303,7 @@ module.exports = http.createServer(async (req, res) => {
       return send(res, 200, { ok: u !== undefined, update: u ? { version: u.version, url: u.url } : null });
     }
     if (req.url === '/api/trade') return send(res, 200, status()); // what a running search is waiting for
-    if (req.url === '/api/ping') return send(res, 200, { ok: true, version: require('../package.json').version });
+    if (req.url === '/api/ping') return send(res, 200, { ok: true, version: require('../package.json').version, uncorrected: unpatched.length || undefined });
     // static files, kept inside web/
     const rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'build-viewer.html';
     const file = path.resolve(WEB, rel);

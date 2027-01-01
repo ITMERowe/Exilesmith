@@ -46,7 +46,7 @@ Every UI rule lives in this file. Read it before any UI work. Update it in the s
 
 ## Layout
 
-- The top bar has the name on the left, the tabs in the middle of the window, and Load build and Settings on the right. The page has 20 px at the sides and 12 px at the top.
+- The top bar has the name on the left, the tabs in the middle of the window, and Load build and Settings on the right. The home screen shows Settings too, so the theme and updates can be reached without a build. The page has 20 px at the sides and 12 px at the top.
 - Gear has two panels: equipment 320 px and results filling the rest. Stats are on Overview. Each panel scrolls by itself; the page does not.
 - Check item has a left column of at most 440 px and the verdicts beside it.
 - At 1100 px and below the panels stack in one column and the page scrolls.
@@ -79,6 +79,9 @@ Use these. Do not make a second version of any of them, and never leave a browse
 
 ## Loading
 
+- If a correction to Path of Building could not be made at start, a message says the numbers may be off.
+- Loading another build, or switching the weapon set, drops suggestions still being worked out for the old one.
+
 - While a search reads, the results area shows grey placeholder cards in the shape of a result (`.skel`); matches replace them as they are found, and one full row of them, as many as the width fits, stays below the list until the search ends. The pulse stops under reduced motion.
 - While Path of Building calculates a newly loaded build, each skill that will get numbers is its own real row with grey blocks over the icon, name, damage and supports (`.sk.wait`), so nothing moves size when they arrive; rows already final, such as spirit skills, show at once. A row that is waiting cannot be opened.
 
@@ -109,6 +112,7 @@ Use these. Do not make a second version of any of them, and never leave a browse
 - To the inventory's right, against the card's right edge, the rating list: one bordered card with a 32 px row per slot (name, verdict, item icon inside a radial bar filled to the item's rating out of 100: a rare's share of what a strong rare gives, else 1000/(10+gain score). The bar's colour follows that number alone, red to 33, yellow to 66, green from 67; the verdict word keeps its own colour; an empty slot is 0; no number is shown). From 1101 to 1400 px wide the verdict sits under the name. Pointing at or focusing a row, or a gear row in Next steps, outlines that item in the inventory with the 2 px `--gold` ring a picked slot has; clicking either opens that item's upgrades on the Gear page.
 - How an item is rated. A better item is measured with what the character's level can realistically get: each stat at the middle of its best tier reached by that level, a stat's two best tiers and anything the item's base can't roll left out. A rare's ring shows how much of that better item's worth it already has; from 85% it reads Good already, from 70% it is never urgent (Small gain or Room to improve), and the hover says the percentage. Uniques balance both sides: the gain a rare's stats would bring is cut by what would be lost (a granted skill, utility ones included, 40-90% by its share of your damage; each effect line 15%, 7% if a notable or keystone on the passive tree also gives it, nothing once that node is taken; 90% at most; the advice says when an effect is on the tree), and the ring and verdict come from what is left. The advice names what a rare would lose; a granted-skill unique reads Keep (green, like Good already), or Check trade-off when the stat gain is still large; one worn only for its stats is rated like a rare, in the game's order.
 - An item that gives a skill warns in the item search with the red `.brk` pill, "Replacing this removes X", before any search. Each listing and each Check an item card repeats it first among its pills, with the skill's damage, or "your main skill. Compared using Y". A pill never repeats what "You lose" lists (damage, resistances, movement speed, life leech); it is only for what is not there, such as "Not enough Int" or "Fire resistance is 70% until you plant Dread Banner". That last one shows when an item leaves a resistance at its cap only while a banner you have to place is up (or further under it), and turns an upgrade into a trade-off.
+- An empty slot is a button like a worn one: it opens the search for that slot. Empty weapon slots are not, the search needs a weapon to compare with.
 - A slot another item blocks (The Bringer of Rain, Thief's Torment) says "Blocked" in the gear rating, grey with an empty ring and no Upgrade button; its hover names the blocker. An item left in it is drawn grey and faint, an empty one says "Blocked" in its tile. The blocker itself is always "Check trade-off", because the rating does not count the slot it takes.
 - What comes off with an item is a red pill on listings and Check an item: "Your body armour comes off", "Your off-hand weapon comes off", "The passives this jewel holds up go too", "Stops Infernal Cry", "Charm slots 4 → 3: 1 charm comes off".
 - Stats Path of Building cannot read sit under the gains and losses as "Not counted", in the muted colour: they may be good or bad, so they get no arrow.
@@ -139,6 +143,7 @@ Use these. Do not make a second version of any of them, and never leave a browse
 - A Spirit skill has the same button. Its popover lists the supports to add, each with its gain, the reason in plain words and the Spirit it uses, then the free Spirit. What Path of Building cannot measure is not offered.
 
 - Two groups only: "Active skills" (left), then "Passive and Spirit skills" (right: those that reserve Spirit). Skills granted by items or the ascendancy sit in whichever fits; there is no group by source. A granted skill carries a neutral "from <item or passive node>" pill after its name; the Squire counts as passive. The Squire's row shows no damage figures and no support button (Path of Building would rate its skill as yours). In a narrow column a long name stays readable and its pills drop to the next line.
+- Overview says "N per hit" for the same skills, never a DPS.
 - A triggered skill with no rate of its own (Storm Caster, Bloodstalker's dagger) shows damage per hit, marked "Per hit" under its name, with no bar; its support gains are per hit and say so.
 
 - A skill row reads name, DPS with its unit (dropped in the two-column layout), a damage-type bar whose length is that skill's DPS against the strongest one, its supports, and a chevron. Rows that open tint on hover and while open. When most of a skill's damage is over time, a small neutral "DoT" pill sits before the number and there is no bar, because the bar only splits the hit; hovering names the poison, bleeding or ignite and its share. The number is always hits plus damage over time. A minion or companion row shows the minion's own damage, speed and crit, under the name of the beast you tamed; two different companions get a row each. Every row is 64 px with the same columns; a single column of skills is at most 1040 px wide and centred. The bar is 4 px and sits under its number, on a faint 88 px track, so a row reads as three groups (name, DPS, supports) 32 to 40 px apart, down to 16 px in the narrowest two-column window. Support icons are 6 px apart.
@@ -147,6 +152,8 @@ Use these. Do not make a second version of any of them, and never leave a browse
 - Skill and support gems show their poe2db icon in a round frame ringed in the gem's attribute colour (`gemicons.js`, built by `tools/build-gem-icons.js`). The images are linked from poe2db, never stored in the repo; a support gem is its icon alone and shows its name in a pill when hovered or focused; the ring and the pill take the gem's attribute colour (red Strength, green Dexterity, blue Intelligence); a gem with no icon shows its name. A skill gem held by another skill (Summon Squire, Enduring Legacy) sits in the same row at the same 32 px size, its art cut round inside a double ring: 2 px on the art, a gap, then a 1 px outer ring.
 
 ## Passive tree page
+
+- A build with no passives says so in place of the tree.
 
 - The buttons are "Plan next points", "Swap points" and "Anointment". The plan is a numbered route of up to about 20 points, each step measured on top of the ones before; picking a step draws the gold path up to it.
 
@@ -157,6 +164,7 @@ Use these. Do not make a second version of any of them, and never leave a browse
 ## Check item page
 
 - Support suggestions that include ancestral spirit echoes read "about +N%", with a hint saying what is assumed.
+- "Compare again" shows only once an item is pasted. Editing the text clears the last verdict and says to press it. Class names read as in the game ("Two Hand Mace").
 - Check item: the left column is the paste box (with Paste and Clear buttons) and, once pasted, the item drawn as its card; the right column is one verdict card per slot, with the item it replaces and the gain and lose lists. A paste, a drop or the Paste button compares at once; typing alone does not. There is no screenshot reading: that needs image recognition, which would make the app heavy.
 - Order of the Equipment list: worn gear, flasks and charms, then Jewels, then what only an ascendancy brings (Coins, Squire).
 - Jewels: the ones in allocated tree sockets are listed under Jewels, each clicked for its upgrades (the slot reads "Jewel", not its node number). A pasted jewel gets one verdict card per allocated socket, empty sockets included.

@@ -1,6 +1,5 @@
 // The upgrade finder, after upgrade-checker (GPL-3.0, src/features/pob.js): PoB works out which stats matter for your build
 // (resistances you're short of first), then every listing read from the trade site is judged in your build.
-// shortcut: cheapest 20 matches only, because weighted search needs a signed-in session.
 'use strict';
 const { listingToItem } = require('../upgrade-checker/src/core/listing.js');
 const { buildStatIndex } = require('../upgrade-checker/src/core/trade/stats.js');
@@ -55,8 +54,9 @@ async function call(path, body) {
   const kind = path.split('/')[1];
   const now = Date.now(), gap = last + 1500 - now, lim = (hold[kind] || 0) - now, pace = paced(now), budget = kind === 'data' ? 0 : room(now), ms = Math.max(0, gap, lim, pace, budget);
   waiting = ms > 1500 ? { until: now + ms, why: budget >= Math.max(lim, pace) ? 'budget' : lim >= pace ? 'limit' : 'pace' } : null;
-  await new Promise((r) => setTimeout(r, ms));
+  for (const end = now + ms; Date.now() < end && (kind === 'data' || alive());) await new Promise((r) => setTimeout(r, Math.min(1000, end - Date.now())));
   waiting = null;
+  if (kind !== 'data' && !alive()) throw new Error('Another build was loaded.');
   last = Date.now();
   if (sent.push(last) > BURST) sent.shift();
   spent5.push(last); // the stat list counts too, but never waits for room: the gear rating needs it
@@ -104,7 +104,7 @@ const search = async (body) => {
 };
 // Listings into `out` as they arrive: the remembered ones at once, the rest in tens (so a part-read search keeps what it read)
 // shortcut: one finder at a time (serve.js runs them in turn), so one module-level hook; the page's single-item search sets it to show matches as they are read
-let afterBatch = null;
+let afterBatch = null, alive = () => true; // alive: false once another build is on the page, and nothing more is sent for this one
 const listings = async (s, ids, out) => {
   const need = [];
   for (const id of ids) { const m = recall('l' + id); if (m) out.push(m); else need.push(id); }
@@ -479,7 +479,7 @@ async function stoneKey(engine, xml) {
 function activeBlock(xml, tag, holder, attr) {
   const want = (xml.match(new RegExp(`<${holder}\\b[^<>]*?\\b${attr}="(\\d+)"`)) || [])[1];
   const opens = [...xml.matchAll(new RegExp(`<${tag}\\b[^<>]*>`, 'g'))];
-  const m = opens.find((o) => new RegExp(`\\bid="${want}"`).test(o[0])) || opens[0];
+  const m = opens.find((o) => new RegExp(`\\bid="${want}"`).test(o[0])) || (!/\bid=/.test(opens[0]) && opens[want - 1]) || opens[0]; // passive trees have no id, only their place
   if (!m) return [0, xml.length];
   const end = xml.indexOf(`</${tag}>`, m.index);
   return [m.index, end < 0 ? xml.length : end];
@@ -543,18 +543,8 @@ function labelsFor(slot) {
   if (/^Weapon/.test(cls)) return [...new Set(Object.values(LIM).flatMap((a) => Object.keys(a.by)))].filter((l) => !ARMOUR_LABELS.has(l));
   return ['All Equipment'];
 }
-// names of the limited augments on every other piece in the item set in use, both weapon sets included
-function wornLimited(xml, slot) {
-  const block = xml.slice(...activeBlock(xml, 'ItemSet', 'Items', 'activeItemSet')), found = new Set();
-  for (const tag of block.match(/<Slot\b[^<>]*>/g) || []) {
-    const name = (tag.match(/\bname="([^"]*)"/) || [])[1], id = (tag.match(/\bitemId="([1-9]\d*)"/) || [])[1];
-    if (!name || name === slot || !id) continue; // the piece being searched for takes its augment with it
-    const at = xml.search(new RegExp(`<Item id="${id}"[^<>]*>`));
-    if (at < 0) continue;
-    for (const m of xml.slice(at, xml.indexOf('</Item>', at)).matchAll(/^\s*Rune: (.+?)\s*$/gm)) { const n = m[1].replace(/&apos;/g, "'").replace(/&amp;/g, '&'); if (LIM[n]) found.add(n); }
-  }
-  return [...found];
-}
+// names of the limited augments in every other slot; the piece being searched for takes its augment with it
+const wornLimited = (xml, slot) => [...new Set(runes.wornElse(xml, slot))].filter((n) => LIM[n]);
 const NOT_MAX = 20; // shortcut: a guess at how many filters the site takes; the rest are checked after reading. Raise it once a live search says more are fine
 // not: the "not" group for the search; marks: [{name, key, num}] to look for in what is read. marks lists the lines the search leaves out
 function limitedCheck(xml, slot) {
@@ -603,31 +593,22 @@ const tradeoff = (x) => (/^(upgrade|small)$/.test(x.verdict) && (x.dps.pct <= -1
 
 // The most listings one search reads: the site hands them out 10 a request and refuses after some 28 to 32 requests in 15 minutes
 const MOST = 50;
-// Every listing a search matches. The site returns 100 ids at most, so a bigger weapon search is cut into
-// damage bands (strongest first); anything else is read from both price ends. A list too long to read whole is read evenly.
-async function everyMatch(query, seen, raw) {
-  const ask = (filters, order = 'asc') => search({ query: { ...query, filters }, sort: { price: order } });
+// Every listing a search matches. The site returns 100 ids at most, so a bigger weapon search asks for the
+// strongest first; anything else is read from both price ends. A list too long to read whole is read evenly.
+// asked: this very search was made cheapest first already, and is remembered
+async function everyMatch(query, seen, raw, asked) {
+  const ask = (filters, sort = { price: 'asc' }) => search({ query: { ...query, filters }, sort });
   const read = async (s, most = MOST - raw.length) => {
     const ids = spread(s.result.filter((id) => !seen.has(id)), Math.max(0, most));
     for (const id of ids) seen.add(id);
     await listings(s, ids, raw);
   };
-  const first = await ask(query.filters);
+  const floor = query.filters.equipment_filters?.filters?.dps?.min, strongest = floor && !asked;
+  const first = await ask(query.filters, strongest ? { dps: 'desc' } : undefined);
   if (first.tooComplex) return 0;
-  const floor = query.filters.equipment_filters?.filters?.dps?.min;
-  if (first.total <= 100) await read(first);
-  else if (!floor) { await read(first, Math.ceil((MOST - raw.length) * 0.06) * 10); await read(await ask(query.filters, 'desc')); }
-  else {
-    const band = async (lo, hi) => {
-      if (raw.length >= MOST) return;
-      const filters = JSON.parse(JSON.stringify(query.filters));
-      filters.equipment_filters.filters.dps = hi ? { min: lo, max: hi } : { min: lo };
-      const s = await ask(filters);
-      const mid = hi ? Math.floor((lo + hi) / 2) : Math.floor(lo * 1.25);
-      if (s.total > 100 && mid > lo && (!hi || mid < hi)) { await band(mid, hi); await band(lo, mid); } else await read(s);
-    };
-    await band(floor);
-  }
+  if (strongest || first.total <= 100) await read(first);
+  else if (!floor) { await read(first, Math.ceil((MOST - raw.length) * 0.06) * 10); await read(await ask(query.filters, { price: 'desc' })); }
+  else await read(await ask(query.filters, { dps: 'desc' }));
   return first.total;
 }
 
@@ -713,13 +694,11 @@ async function findInner(engine, xml, slot, want = {}) {
   // The site lists cheapest first and hands out 100 at most. With a budget and more than that,
   // ask again above a third and two thirds of it, so dearer items are looked at too.
   const bands = [r];
-  // quick (the sweep over every item) takes a sample; a single item's search reads every match
-  const full = !want.quick;
   const fists = slot === 'Gloves' && stone.has(xml);
   // what your gloves give now is not what a listing shows once it is converted, so no "keeps" search for Stonefists
   const keep = auto && !fists && keeps(xml, slot, st, want.own);
   const price = extra.filters.trade_filters?.filters?.price;
-  if (price && r.total > 100 && !(full && !keep)) for (const part of [1 / 3, 2 / 3]) {
+  if (price && r.total > 100 && keep) for (const part of [1 / 3, 2 / 3]) {
     const filters = JSON.parse(JSON.stringify(extra.filters));
     filters.trade_filters.filters.price.min = Math.max(1, Math.round(price.max * part));
     const got = await search({ query: { status: { option: 'securable' }, filters, stats }, sort: { price: part > 0.5 ? 'desc' : 'asc' } }).catch(() => null); // the top band from the budget down
@@ -772,22 +751,10 @@ async function findInner(engine, xml, slot, want = {}) {
   };
   if (want.progress) afterBatch = async () => { const fresh = await judgeNew(); if (fresh.length) want.progress(fresh); };
   try {
-    if (keep || !full) await sample();
-    if (full) {
-      const sampled = raw.length;
-      matched = await everyMatch(keep ? better(keep.floors[keep.floors.length - 1]) : { status: { option: 'securable' }, filters: extra.filters, stats }, seen, raw);
-      matched += sampled; // the cheap sample was read as well
-    } else if (keep) {
-      let got;
-      for (const floor of keep.floors) {
-        const next = await search({ query: better(floor), sort: { price: 'asc' } });
-        if (next.tooComplex) break;
-        got = next;
-        if (got.total >= 20) break;
-      }
-      const ids = spread((got?.result || []).filter((id) => !seen.has(id)), 20);
-      await listings(got, ids, raw);
-    }
+    if (keep) await sample();
+    const sampled = raw.length;
+    matched = await everyMatch(keep ? better(keep.floors[keep.floors.length - 1]) : { status: { option: 'securable' }, filters: extra.filters, stats }, seen, raw, !keep);
+    matched += sampled; // the cheap sample was read as well
   } catch (e) {
     if (!raw.length) throw e;
     stopped = e.message; // what was read still counts
@@ -816,14 +783,15 @@ function note(line) {
   console.log(line);
   if (LOG) try { fs.appendFileSync(LOG, line + '\n'); } catch (_) { /* best effort */ }
 }
-function tradeLog(slot, mode, n, r, error) {
-  const line = `${new Date().toISOString()} | ${slot} | ${mode} | ${n.search} searches, ${n.fetch} fetches, ${n.data} stat lists, ${n.memo} answered from memory | ${r ? `${r.fetched} listings read of ${r.total} matching, ${r.read} judged` : 'failed: ' + error}`;
+function tradeLog(slot, n, r, error) {
+  const line = `${new Date().toISOString()} | ${slot} | ${n.search} searches, ${n.fetch} fetches, ${n.data} stat lists, ${n.memo} answered from memory | ${r ? `${r.fetched} listings read of ${r.total} matching, ${r.read} judged` : 'failed: ' + error}`;
   note(line);
 }
 async function find(engine, xml, slot, want = {}) {
   const t0 = { ...tally }, took = () => Object.fromEntries(Object.keys(tally).map((k) => [k, tally[k] - t0[k]]));
   let r, error = '';
-  try { r = await findInner(engine, xml, slot, want); r.sent = took(); return r; } catch (e) { error = e.message; throw e; } finally { afterBatch = null; tradeLog(slot, want.quick ? 'quick' : 'full', took(), r, error); }
+  alive = want.live || alive;
+  try { r = await findInner(engine, xml, slot, want); r.sent = took(); return r; } catch (e) { error = e.message; throw e; } finally { afterBatch = null; alive = () => true; tradeLog(slot, took(), r, error); }
 }
 // the unread lines worth telling the player; what an item forbids is said by what comes off
 const notCounted = (lines) => (lines || []).map(shown).filter((l) => !/^([A-Z][A-Za-z ]*: |Can.t use|Cannot use|Cannot load|Can have \d+ additional Instilled|Only (Soul Cores|Runes) can|This item gains bonuses)/.test(l));

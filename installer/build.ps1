@@ -27,7 +27,9 @@ Copy-Item package.json, setup.ps1, LICENSE, README.md $res
 Copy-Item engine\*.lua $res\engine
 Copy-Item engine\host\pobhost.exe, engine\host\pobhost.cs $res\engine\host
 # only what the app loads from it, not its docs, tests or tooling
-foreach ($p in 'src', 'pob', 'LICENSE', 'package.json') { Copy-Item "upgrade-checker\$p" "$res\upgrade-checker" -Recurse }
+foreach ($p in 'pob', 'LICENSE', 'package.json') { Copy-Item "upgrade-checker\$p" "$res\upgrade-checker" -Recurse }
+New-Item -ItemType Directory -Force "$res\upgrade-checker\src\core\trade" | Out-Null
+foreach ($p in 'pobengine.js', 'core\listing.js', 'core\parser.js', 'core\slots.js', 'core\ignore.js', 'core\statnorm.js', 'core\pobverdict.js', 'core\trade\stats.js') { Copy-Item "upgrade-checker\src\$p" "$res\upgrade-checker\src\$p" }
 
 # so nobody has to install Path of Building; same list of parts as setup.ps1
 $pob = "$res\pob-bundle"

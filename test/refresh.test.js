@@ -27,9 +27,11 @@ async function leftovers() {
   if (process.argv[2]) console.log({ alone, after, fewer });
   assert(alone > fewer && fewer > 0, 'the limit matters to this skill'); assert.strictEqual(after, alone, 'nothing of the build before is left');
 }
+// a group an item no longer gives is dropped while loading, so the engine's numbers move up one: the answer keeps the file's
+const gone = xml.replace('<Skill ', `<Skill enabled="true" mainActiveSkill="1" slot="Helmet" source="Item:99:Gone, Cap">${gem('Raise Shield', 'ShieldBlockPlayer')}</Skill><Skill `).replace('mainSocketGroup="1"', 'mainSocketGroup="2"');
 const answers = (env) => new Promise((done, fail) => {
   const p = spawn(path.join(engine, 'host', 'pobhost.exe'), ['../server.lua'], { cwd, windowsHide: true, env: { ...process.env, ENGINE_DIR: '..', HOST_DIR: '../host', ...env } });
-  const asks = [{ cmd: 'load', xml }, { cmd: 'pick', xml, set: 2 }, { cmd: 'spirit', xml, set: 2 }, { cmd: 'gems', xml, group: 2 }], got = [];
+  const asks = [{ cmd: 'load', xml }, { cmd: 'pick', xml, set: 2 }, { cmd: 'spirit', xml, set: 2 }, { cmd: 'gems', xml, group: 2 }, { cmd: 'pick', xml: gone, set: 2 }, { cmd: 'like', xml }], got = [];
   let buf = ''; p.stdout.setEncoding('utf8'); p.on('exit', () => fail(new Error('the engine stopped')));
   p.stdout.on('data', (c) => { buf += c; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (!l.startsWith('@@')) continue; got.push(JSON.parse(l.slice(2))); if (got.length === asks.length) { p.removeAllListeners('exit'); p.kill(); done(got); } else p.stdin.write(JSON.stringify(asks[got.length]) + '\n'); } });
   p.stdin.write(JSON.stringify(asks[0]) + '\n');
@@ -40,6 +42,8 @@ const answers = (env) => new Promise((done, fail) => {
   const names = short[0].ok && short[0].skills.map((s) => s.name);
   assert(names && names.includes('Lightning Arrow') && names.includes('Viper Strike'), short[0].error || 'the skills of both weapon sets are listed');
   assert.deepStrictEqual(short, whole);
+  assert.deepStrictEqual([short[1].group, short[4].group], [1, 2], 'the number in the file');
+  assert.strictEqual(short[5].me.weapon, 'Bow', 'the weapon the main skill is used with, not the one in hand');
   await leftovers();
   console.log('refresh ok');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -50,18 +50,22 @@ function card(title, detail, yes, no) {
 const latest = () => findUpdate(app.getVersion(), require('../package.json').hotfix);
 // a portable copy cannot be replaced by the installer, so it gets the download page
 const canInstall = (u) => u.setup && !fs.existsSync(path.join(ROOT, 'portable'));
+const SETUP = path.join(app.getPath('temp'), 'Exilesmith-Setup.exe');
+// the version last handed to the installer: still offered after that means it did not take, and another try at every start would never end
+const TRIED = () => path.join(app.getPath('userData'), 'update-tried.txt');
+const tried = () => { try { return fs.readFileSync(TRIED(), 'utf8'); } catch (_) { return ''; } };
 // downloads the installer and hands over to it; it reopens the app when it is done
 async function install(u, win, progress, stop) {
-  const setup = path.join(app.getPath('temp'), 'Exilesmith-Setup.exe');
   let shown = 0;
-  await download(u.setup, setup, (p) => {
+  await download(u.setup, SETUP, (p) => {
     if (win.isDestroyed() || p - shown < 0.01) return;
     shown = p;
     win.setProgressBar(p);
     progress(p);
   }, stop);
   stop?.throwIfAborted();
-  const child = spawn(setup, ['/update', path.dirname(process.execPath)], { detached: true, stdio: 'ignore' });
+  fs.writeFileSync(TRIED(), u.version);
+  const child = spawn(SETUP, ['/update', path.dirname(process.execPath)], { detached: true, stdio: 'ignore' });
   await once(child, 'spawn'); // throws when Windows or an antivirus refuses to run it
   child.unref();
   app.quit();
@@ -98,8 +102,9 @@ async function start() {
   up.show();
   // fades in like the installer's window
   for (let u = 0, t = Date.now(); u < 1 && !up.isDestroyed(); await new Promise((r) => setTimeout(r, 12))) { u = Math.min(1, (Date.now() - t) / 220); up.setOpacity(1 - (1 - u) ** 3); }
+  try { fs.rmSync(SETUP, { force: true }); } catch (_) { /* still running: the next start removes it */ }
   const u = await latest();
-  if (u && canInstall(u) && !up.isDestroyed()) {
+  if (u && canInstall(u) && tried() !== u.version && !up.isDestroyed()) {
     const mb = (n) => Math.round(n / 1048576), head = `Downloading ${u.version}`;
     const show = (p) => say(head, `${mb(p * u.setup.size)} of ${mb(u.setup.size)} MB`, p);
     show(0);
