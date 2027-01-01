@@ -38,5 +38,13 @@ const ask = (req) => new Promise((ok) => { next = ok; p.stdin.write(JSON.stringi
     return [/"name":"(Elemental|Cold) Penetration/.test(JSON.stringify([g.sockets, g.pair])), a.results.some((n) => n.stats.some((s) => /Penetrates \d+% Cold/.test(s)))];
   };
   assert.deepStrictEqual(await offers(19), [true, true]); assert.deepStrictEqual(await offers(20), [false, false]);
+  // a banner you plant is named, with what is left of the resistances without it; one Enduring Legacy holds up is not
+  const gem = (name, id) => `<Gem enabled="true" nameSpec="${name}" skillId="${id}ReservationPlayer" gemId="Metadata/Items/Gem${id === 'EnduringLegacy' ? 's' : ''}/SkillGem${id}${id === 'EnduringLegacy' ? 'Reservation' : ''}" level="14" quality="0" count="1"/>`;
+  const flags = async (held, up) => (await ask({ cmd: 'load', xml: build('Viper Strike', 'ViperStrikePlayer', '+200% to all Elemental Resistances')
+    .replace('</SkillSet>', `<Skill enabled="true" mainActiveSkill="1">${held ? gem('Enduring Legacy', 'EnduringLegacy') : ''}${gem('Dread Banner', 'DreadBanner')}</Skill></SkillSet>`)
+    .replace('<Input ', `<Input name="bannerPlanted" boolean="${up}"/><Input `) })).banner;
+  const dread = await flags(false, true);
+  assert.deepStrictEqual(dread.names, ['Dread Banner']); assert(dread.res.Fire.max > 0 && dread.res.Fire.left === 75, JSON.stringify(dread));
+  assert.deepStrictEqual([await flags(true, true), await flags(false, false)], [undefined, undefined]);
   console.log('dots ok'); p.kill();
 })().catch((e) => { console.error(e); p.kill(); process.exit(1); });

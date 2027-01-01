@@ -579,6 +579,13 @@ function markLimited(text, marks) {
 // Path of Building's verdict, plus life leech: it moves neither damage nor effective HP (needs setup.ps1's patch)
 function judge(before, after, opts) {
   const v = verdict.judge(before, after, opts);
+  // a resistance that stays at its cap only while a banner you have to place is up
+  for (const [el, give] of Object.entries((v && opts?.banner?.res) || {})) {
+    const cap = (s) => (s?.[`${el}ResistMax`] || 75) - give.max, left = (s) => Math.min(cap(s), (s?.[`${el}ResistTotal`] ?? s?.[`${el}Resist`] ?? Infinity) - give.total);
+    if (cap(after) - left(after) <= Math.max(0, cap(before) - left(before)) + 0.5 || v.breaks.some((t) => t.startsWith(`${el} res `))) continue;
+    v.breaks.push(`${el} resistance is ${Math.round(left(after))}% until you plant ${opts.banner.names.join(' and ')}`);
+    if (/^(upgrade|small)$/.test(v.verdict)) v.verdict = 'tradeoff';
+  }
   const a = before?.LifeLeechGainRate || 0, b = after?.LifeLeechGainRate || 0;
   const charms = Math.min(before?.Charms || 0, before?.CharmLimit || 0) - (after?.CharmLimit ?? Infinity);
   if (v && charms > 0) { v.breaks.push(`Charm slots ${before.CharmLimit} → ${after.CharmLimit}: ${charms} charm${charms > 1 ? 's come' : ' comes'} off`); if (/^(upgrade|small)$/.test(v.verdict)) v.verdict = 'tradeoff'; }
@@ -740,8 +747,8 @@ async function findInner(engine, xml, slot, want = {}) {
     return { status: { option: 'securable' }, filters, stats: [...(all2.length ? [{ type: 'and', filters: all2 }] : []), ...notg] };
   };
   // only the slot asked about: a ring for one finger says nothing about replacing the other
-  const slots = [slot], ci = verdict.hasCI(st), done = [];
-  const runeGain = runes.listingRunes(swap.run, xml, slot, (a, b) => judge(a, b, { ignoreChaos: ci }), want.like?.pen);
+  const slots = [slot], opts = { ignoreChaos: verdict.hasCI(st), banner: want.like?.banner }, done = [];
+  const runeGain = runes.listingRunes(swap.run, xml, slot, (a, b) => judge(a, b, opts), want.like?.pen);
   let judgedTo = 0, fetched = 0;
   const judgeNew = async () => {
     const from = judgedTo; judgedTo = raw.length;
@@ -750,7 +757,7 @@ async function findInner(engine, xml, slot, want = {}) {
     const out = items.length ? await swap.run(items.flatMap((x) => slots.map((s) => ({ slot: s, text: fists ? stone.convertItem(x.item.listingText) : x.item.listingText })))) : [];
     const marks = notg.length ? lim.marks : lim.all; // what the search did not leave out
     const fresh = items.map((it, i) => {
-      const judged = out.slice(i * slots.length, (i + 1) * slots.length).map((o, j) => o && o.ok ? { slot: slots[j], ...judge(o.before, o.after, { ignoreChaos: ci }) } : null).filter(Boolean);
+      const judged = out.slice(i * slots.length, (i + 1) * slots.length).map((o, j) => o && o.ok ? { slot: slots[j], ...judge(o.before, o.after, opts) } : null).filter(Boolean);
       const best = verdict.best(judged);
       return best ? { ...tradeoff(lessen(best, swap, it.item.listingText)), gone: out[i * slots.length].gone, unread: notCounted(out[i * slots.length].unread), price: it.price, icon: it.icon, seller: it.seller, base: it.base, runes: it.runes, asListed: out[i * slots.length].after, text: it.item.listingText, ...(markLimited(it.item.listingText, marks) && { limit: markLimited(it.item.listingText, marks) }), ...(fists && { fists: stone.convertItem(it.item.listingText) }) } : null;
     })

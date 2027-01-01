@@ -36,6 +36,8 @@ const keep = require('./calccache.js')(path.join(process.env.PBV_STATE, 'last-ca
 const kept = (req) => keep(req.xml, JSON.stringify({ ...req, xml: undefined }), () => ask(req));
 // what the build penetrates, by element; without an answer nothing is held back
 const penOf = (xml) => kept({ cmd: 'like', xml }).then((r) => r.pen, () => undefined);
+// what the banners you have to plant add to your resistances, if any
+const bannerOf = (xml) => kept({ cmd: 'like', xml }).then((r) => r.banner, () => undefined);
 
 // calc engine: a persistent PoB process speaking JSON lines (engine/server.lua)
 function calcEngine() {
@@ -195,6 +197,7 @@ module.exports = http.createServer(async (req, res) => {
       if (slots[1][0] === 'Body Armour' && normalOnly(xml) && !/^Rarity:\s*Normal/im.test(item)) return send(res, 200, SMITH);
       if (!free.length) return send(res, 200, blockedError(by[slots[1][0]], slots[1][0]));
       xml = await worn(xml);
+      const banner = await bannerOf(xml);
       if (slots[1][0] === 'Gloves' && stone.has(xml)) item = stone.convertItem(String(item));
       // anointments move to whatever amulet you buy, so both are compared without
       const amulet = slots[1][0] === 'Amulet';
@@ -214,7 +217,7 @@ module.exports = http.createServer(async (req, res) => {
           if (x?.ok) { m.after = x.after; m.gone = off.map((s) => OFF[s.replace(/ (Swap|Set 3)$/, '')] || 'The passives this jewel holds up go too'); }
         }
         for (const m of multi) m.gone = [...(m.gone || []), ...keystones(xml, m.slot)(item)];
-        return send(res, 200, { ok: true, results: multi.map((m) => ({ slot: m.slot, label: m.label, gone: m.gone, unread: notCounted(r.unread), ...judge(r.before, m.after, { ignoreChaos: ci }) })).map(tradeoff).sort((a, b) => b.score - a.score) });
+        return send(res, 200, { ok: true, results: multi.map((m) => ({ slot: m.slot, label: m.label, gone: m.gone, unread: notCounted(r.unread), ...judge(r.before, m.after, { ignoreChaos: ci, banner }) })).map(tradeoff).sort((a, b) => b.score - a.score) });
       }
       // a weapon is tried in every set that already uses its type, each with that set's skill and passives
       const found = slots[1][0].startsWith('Weapon') ? (await ask({ cmd: 'sets', xml, item })).sets : null;
@@ -234,7 +237,7 @@ module.exports = http.createServer(async (req, res) => {
         const ci = verdict.hasCI(info.stats);
         out = res;
         // every slot it fits, best first: the player decides which one to give up
-        all.push(...res.map((r, i) => r && r.ok ? { slot: names[i], skill: s && s.skill, bare: amulet, gone: r.gone, unread: notCounted(r.unread), ...lessen(judge(r.before, r.after, { ignoreChaos: ci }), swaps[i], item) } : null)
+        all.push(...res.map((r, i) => r && r.ok ? { slot: names[i], skill: s && s.skill, bare: amulet, gone: r.gone, unread: notCounted(r.unread), ...lessen(judge(r.before, r.after, { ignoreChaos: ci, banner }), swaps[i], item) } : null)
           .filter(Boolean).map(tradeoff).sort((a, b) => b.score - a.score));
       }
       return send(res, 200, all.length ? { ok: true, results: all } : { ok: false, error: (out.find((r) => r && r.error) || {}).error || 'Path of Building could not read this item.' });
@@ -280,7 +283,7 @@ module.exports = http.createServer(async (req, res) => {
     // the augments worth swapping in the gear of the set in use, each item's change measured with the earlier ones in place
     if (req.method === 'POST' && req.url === '/api/runes') {
       const build = await worn(JSON.parse(await readBody(req)).xml);
-      return send(res, 200, await keep(build, 'runes', async () => { const pen = await penOf(build); return inTurn((finder) => runes.advice(finder, build, pen)); }).catch((e) => ({ ok: false, error: String(e.message || e) })));
+      return send(res, 200, await keep(build, 'runes', async () => { const [pen, banner] = [await penOf(build), await bannerOf(build)]; return inTurn((finder) => runes.advice(finder, build, pen, banner)); }).catch((e) => ({ ok: false, error: String(e.message || e) })));
     }
     // every notable tried as the amulet's anointment, against the one it has now
     if (req.method === 'POST' && req.url === '/api/anoint') {

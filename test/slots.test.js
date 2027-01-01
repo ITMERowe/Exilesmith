@@ -69,6 +69,12 @@ const mace = (id) => item(id, 'RARE', 'Test Maul ' + id, 'Oak Greathammer', '100
   assert(F.judge(st({ CharmLimit: 3, Charms: 3 }), st({ CharmLimit: 1 }), {}).breaks.some((b) => b === 'Charm slots 3 → 1: 2 charms come off'));
   assert(!F.judge(st({ CharmLimit: 3, Charms: 1 }), st({ CharmLimit: 1 }), {}).breaks.length);
 }
+{ // capped only while a banner is planted: said when an item causes it, not when it was so before, and not without a banner
+  const st = (total) => ({ CombinedDPS: 100, TotalEHP: 100, Life: 100, FireResist: 79, FireResistTotal: total, FireResistMax: 79 });
+  const banner = { names: ['Dread Banner'], res: { Fire: { total: 25, max: 4, left: 75 } } }, says = (a, b, o) => F.judge(st(a), st(b), o).breaks;
+  assert.deepStrictEqual(says(101, 95, { banner }), ["Fire resistance is 70% until you plant Dread Banner"]);
+  assert.deepStrictEqual([says(101, 100, { banner }), says(95, 95, { banner }), says(101, 95, {})], [[], [], []]);
+}
 
 (async () => {
   const engine = createEngine({ log: () => {}, appPath: path.join(__dirname, '../upgrade-checker'), packaged: false });

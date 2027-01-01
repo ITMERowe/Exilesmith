@@ -1315,6 +1315,8 @@ function renderSugg(){
   // stats: resistances short of the cap, the next passives, Spirit left over
   const stats=[];
   for(const [key,el] of [['FireResist','Fire'],['ColdResist','Cold'],['LightningResist','Lightning']]){
+    const bn=window.ENG&&window.ENG_BANNER, left=bn?.res?.[el]?.left;
+    if(ps[key]>=75&&left<74.5){const who=bn.names.join(' and '); stats.push(step(statIcon(el),`${el} resistance`,`${Math.round(left)}% without ${who}`,`${Math.round(75-left)}% short`,`${el} resistance\nIt reaches 75% only while ${who} is planted. The numbers here count it as planted.`,'','','Res'));continue}
     if(ps[key]==null||ps[key]>=75)continue;
     const on=SUGG.rows.filter(r=>(r.mods||[]).some(m=>m.includes(el+' Resistance')||m.includes('all Elemental Resistances'))).map(r=>r.slot.replace(/ (Swap|Set 3)$/,''));
     stats.push(step(statIcon(el),`${el} resistance`,`${Math.round(ps[key])}% of 75%`,`${Math.round(75-ps[key])}% short`,`${el} resistance\n`+(on.length?`Get it on: ${on.join(', ')}.`:'Rings, amulet, belt and armour can roll it.'),'','','Res'));
@@ -1625,7 +1627,7 @@ async function runEngine(xml,d){
     const r=await (await fetch('/api/calc',{method:'POST',body:JSON.stringify({xml})})).json();
     if(window.LAST!==d)return; // another build was loaded meanwhile
     if(!r.ok)throw new Error(r.error||'engine error');
-    window.WAIT=false; window.GIVEN={xml,keystones:r.keystones||[],renamed:r.renamed||{}}; window.ENG_STATS=r.stats; window.ENG_MAIN=r.main; window.ENG={}; window.ENGN={}; // by name, the strongest of two alike, and by place in the file
+    window.WAIT=false; window.GIVEN={xml,keystones:r.keystones||[],renamed:r.renamed||{}}; window.ENG_STATS=r.stats; window.ENG_BANNER=r.banner; window.ENG_MAIN=r.main; window.ENG={}; window.ENGN={}; // by name, the strongest of two alike, and by place in the file
     for(const s of r.skills){const e=window.ENGN[s.inFile]={...s.out,name:s.name,group:s.group,parts:s.parts,hands:[['Main hand',s.MainHand],['Off hand',s.OffHand]].filter(h=>h[1]&&h[1].AverageDamage)}; if(!(allDps(window.ENG[s.name])>allDps(e)))window.ENG[s.name]=e}
     render(d); showSuggest(); if(!SUGG.busy)calcDone(); // gear and suggestions are its last part
   }catch(e){if(window.LAST!==d)return; window.WAIT=false; window.ENG=null; render(d); setMsg("Path of Building couldn't calculate this build, so these are the saved numbers. "+e.message,true); showSuggest()}

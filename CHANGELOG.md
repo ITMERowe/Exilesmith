@@ -39,6 +39,12 @@ The numbers now match poe.ninja, builds load several times faster, and every sug
 - Gear ratings failed after a restart while the trade site had you locked out
 - Maximum hit showed "NaNk" with Chaos Inoculation
 
+### Hotfix 1
+
+- A resistance that only reaches its cap while a banner you place is planted now says so, in Next steps, Check an item and trade results, for example "Fire resistance is 70% until you plant Dread Banner". An item that causes this is a trade-off, not an upgrade
+- The banners counted as planted are listed under "Assumed true" in the support suggestions
+- Elemental penetration is no longer suggested once your passives, jewels, gear and supports already give 20% for that element
+
 ## 0.3.5
 
 Damage over time, companions and Rage now count, and passive suggestions grow your tree toward what your main skill deals.

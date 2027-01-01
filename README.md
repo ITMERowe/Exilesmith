@@ -23,6 +23,7 @@ Exilesmith is a fan project. It is not affiliated with or endorsed by Grinding G
 - Suggests augments (runes, soul cores, idols) for the gear you wear and for items on trade.
 - Weighs suggestions by what top builds like yours use.
 - Knows what uniques take away or give: blocked slots, skills, keystones and anointments.
+- Warns when a resistance is only at its cap while a banner you place is planted.
 - Suggests the next passives as a route toward what your main skill deals, and respec swaps that show what you gain and lose.
 - Checks a single item you paste (copied in game or from trade): shows its item card and a verdict for each slot it could replace.
 

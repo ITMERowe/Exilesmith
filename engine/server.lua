@@ -317,6 +317,43 @@ local function given()
   end
   return list, renamed
 end
+-- The banners that count as planted though you have to place them. The ones Enduring Legacy holds are always up.
+local function planted()
+  local out = {}
+  if not build.configTab.input.bannerPlanted then return out end
+  for _, g in ipairs(build.skillsTab.socketGroupList) do
+    local mine, kept = {}, false
+    for _, inst in ipairs(g.enabled ~= false and g.gemList or {}) do
+      local e = inst.enabled ~= false and (inst.grantedEffect or inst.gemData and inst.gemData.grantedEffect)
+      if e and e.id == "EnduringLegacyReservationPlayer" then kept = true
+      elseif e and not e.support and e.skillTypes and e.skillTypes[SkillType.Banner] then mine[#mine + 1] = { inst = inst, name = e.name } end
+    end
+    for _, b in ipairs(kept and {} or mine) do out[#out + 1] = b end
+  end
+  return out
+end
+-- What those banners add to each elemental resistance and its cap, and what is left without them. Leaves the build
+-- calculated without them, so ask for it last.
+local function unplanted()
+  local list, names, res, any = planted(), {}, {}, false
+  if #list == 0 then return nil end
+  local function read()
+    local o, r = build.calcsTab.mainOutput, {}
+    for _, el in ipairs({ "Fire", "Cold", "Lightning" }) do r[el] = { total = o[el .. "ResistTotal"] or o[el .. "Resist"] or 0, max = (o[el .. "Resist"] or 0) + (o["Missing" .. el .. "Resist"] or 0) } end
+    return r
+  end
+  local with = read()
+  for _, b in ipairs(list) do b.inst.enabled = false; names[#names + 1] = b.name end
+  build.modFlag = true; build.buildFlag = true; runCallback("OnFrame")
+  local without = read()
+  for _, b in ipairs(list) do b.inst.enabled = true end
+  for el, a in pairs(with) do
+    local b = without[el]
+    res[el] = { total = a.total - b.total, max = a.max - b.max, left = math.min(b.total, b.max) }
+    any = any or res[el].total > 0 or res[el].max > 0
+  end
+  return any and { names = names, res = res } or nil
+end
 local function basis()
   local skipped, assumed, ids = {}, {}, {}
   for _, slot in ipairs(build.itemsTab.orderedSlots) do
@@ -343,6 +380,7 @@ local function basis()
   local withered = build.configTab.input.multiplierWitheredStackCount or 0
   if withered > 0 then assumed[#assumed + 1] = withered .. " Withered" end
   if (build.configTab.input.multiplierNearbyAlly or 0) > 0 then assumed[#assumed + 1] = "Ally near you" end
+  for _, b in ipairs(planted()) do assumed[#assumed + 1] = b.name .. " planted" end
   local rage = build.calcsTab.mainOutput and build.calcsTab.mainOutput.Rage or 0
   if rage > 0 then assumed[#assumed + 1] = rage .. " Rage" end
   table.sort(skipped); table.sort(assumed)
@@ -1486,7 +1524,7 @@ local function handle(req)
       if type(o[k]) == "number" and o[k] == o[k] and math.abs(o[k]) < math.huge then stats[k] = o[k] end
     end
     local keystones, renamed = given()
-    return { ok = true, main = orig, skills = skills, stats = stats, keystones = keystones, renamed = next(renamed) and renamed or nil }
+    return { ok = true, main = orig, skills = skills, stats = stats, keystones = keystones, renamed = next(renamed) and renamed or nil, banner = unplanted() }
   end
   -- the build in a few words, and what builds like it wear; tools/build-peers.js asks the same for each top build
   if req.cmd == "like" then
@@ -1501,7 +1539,7 @@ local function handle(req)
       for slot, name in pairs(x.p.uniques) do count(wear, slot, name) end
       for slot, lines in pairs(x.p.rares) do rares[slot] = (rares[slot] or 0) + 1; for line in pairs(lines) do count(stats, slot, line) end end
     end
-    return { ok = me ~= nil, me = me, n = #list, wear = wear, stats = stats, rares = rares, pen = penetration() }
+    return { ok = me ~= nil, me = me, n = #list, wear = wear, stats = stats, rares = rares, pen = penetration(), banner = unplanted() }
   end
   -- the fight poe.ninja assumes for this build. Its settings follow the gems used, the evade chance and a few stats: read from
   -- the 102 top builds, tools/check-ninja.js measures how well

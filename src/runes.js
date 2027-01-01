@@ -144,10 +144,10 @@ function listingRunes(run, xml, slot, judge, pen) {
 const SLOTS = ['Weapon 1', 'Weapon 2', 'Helmet', 'Body Armour', 'Gloves', 'Boots', 'Belt'], KIND = { SoulCore: 'Soul core', AbyssalEye: 'Abyssal eye' };
 // Every item of the set in use. The item that gains most is changed first, written into the build, and the rest are measured
 // again with it in place: two pieces that fix the same resistance are not both advised, and a Limited augment goes in once.
-async function advice(engine, xml, pen) {
+async function advice(engine, xml, pen, banner) {
   const { slotText, parts, judge } = require('./find.js');
   const level = Number((xml.match(/<Build\b[^<>]*?\blevel="(\d+)"/) || [])[1]) || 100;
-  const first = (await engine.loadBuild(xml)).stats || {}, opts = { ignoreChaos: verdict.hasCI(first) }, jd = (a, b) => judge(a, b, opts);
+  const first = (await engine.loadBuild(xml)).stats || {}, opts = { ignoreChaos: verdict.hasCI(first), banner }, jd = (a, b) => judge(a, b, opts);
   const picks = [], orders = {};
   let cur = xml, last = first, left = [...SLOTS.filter((s) => !(s === 'Gloves' && stone.has(xml))), ...tattoos(xml).map((t) => t.slot)];
   while (left.length) {
